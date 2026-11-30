@@ -38,10 +38,12 @@ Start with [model results](model-results.md) for the measured outcomes and their
 | [Validation log](validation.md) | Dated automated, browser, native, package, and live integration checks. |
 | [Evaluation commands](../evals/README.md) | Running suites, opt-ins, artifacts, and historical integration scripts. |
 
-Committed JSON receipts summarize local measurements and identify source/configuration
-snapshots by hash. Their raw `evals/results/` paths identify local retained evidence,
-not files available in a fresh clone. Repeated known tasks and adaptive pilots are
-kept separate from the original fresh-task comparisons.
+Committed JSON receipts are kept in `docs/evidence/`. They summarize local measurements
+and identify source/configuration snapshots by hash. Their raw `evals/results/` paths
+identify local retained evidence, not files available in a fresh clone. Receipts are not
+rewritten after capture, so a path recorded inside one as `docs/<name>.json` refers to
+the file now at `docs/evidence/<name>.json`. Repeated known tasks and adaptive pilots
+are kept separate from the original fresh-task comparisons.
 
 ## Develop Smok
 

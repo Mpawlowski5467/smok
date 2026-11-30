@@ -2,7 +2,7 @@
 
 This report applies the predeclared engineering gates. The three fresh tasks and the known byte-windows regression are separate samples. It makes no model recommendation or default change.
 
-A separate [post-run audit](engineering-contract-audit.json) corrected one false
+A separate [post-run audit](evidence/engineering-contract-audit.json) corrected one false
 rejection caused by an unspecified exception type. **Audited outcomes are Qwen 5/6
 and Gemma 5/6**. The original Qwen 4/6, Gemma 5/6 scores and failed combined gate
 remain below. The saved repairs, attempts, usage, and original reports are unchanged;
@@ -16,7 +16,7 @@ The fresh gate requires at least 5/6 complete passes per model, at least one pas
 
 ## Fresh tasks
 
-Gate: **FAIL**. [Complete JSON evidence](engineering-fresh-results.json) · [Raw report](../evals/results/engineering-freeze-20261128T141159.650077Z/source/evals/results/20261128T141207.878688Z-phase13/report.json).
+Gate: **FAIL**. [Complete JSON evidence](evidence/engineering-fresh-results.json) · [Raw report](../evals/results/engineering-freeze-20261128T141159.650077Z/source/evals/results/20261128T141207.878688Z-phase13/report.json).
 
 Raw report SHA-256: `5bf3161485ff4cbbea283217039ef0be810e68c9ca6ed45ddd2645ec2b7e89e4`.
 
@@ -65,7 +65,7 @@ All attempts, including any interrupted or retried work:
 
 ## Known byte-windows regression
 
-Gate: **PASS**. [Complete JSON evidence](engineering-byte-results.json) · [Raw report](../evals/results/engineering-freeze-20261128T141159.650077Z/source/evals/results/20261128T143539.549963Z-phase12/report.json).
+Gate: **PASS**. [Complete JSON evidence](evidence/engineering-byte-results.json) · [Raw report](../evals/results/engineering-freeze-20261128T141159.650077Z/source/evals/results/20261128T143539.549963Z-phase12/report.json).
 
 Raw report SHA-256: `c132af2c61fee75d6665a9090517800de9c552f98256e4ea9cf4b2acd622afa4`.
 
@@ -104,7 +104,7 @@ Gemma scheduler repeat 2 still accepts invalid outer containers; Qwen rotation
 repeat 2 still mishandles an integer row. Every saved evidence file remained
 unchanged. These inspected tasks are known regressions for subsequent work.
 
-[Contract-audit receipt](engineering-contract-audit.json) (SHA-256 `1abcdf3603e4b2e8593d253c550acdb7852c0ed253c96b08e1133a3c8bfc1b3c`). This receipt does not change any raw score or computed gate above.
+[Contract-audit receipt](evidence/engineering-contract-audit.json) (SHA-256 `1abcdf3603e4b2e8593d253c550acdb7852c0ed253c96b08e1133a3c8bfc1b3c`). This receipt does not change any raw score or computed gate above.
 
 ## Interpretation limits
 
@@ -118,4 +118,4 @@ unchanged. These inspected tasks are known regressions for subsequent work.
 
 Exact profiles, model metadata, task fingerprints, command/hash evidence, latency components, complete per-case usage, and full all-attempt budgets are retained in the linked JSON artifacts. Full context samples and raw provider/tool traces remain at the raw report/evidence paths.
 
-The [post-run integrity receipt](engineering-integrity-results.json) verifies all 144 frozen files, the archive, runtime, profiles, model/server metadata, and native executable hashes. Raw report and attempt paths point to ignored local evidence; they are not public downloadable attachments.
+The [post-run integrity receipt](evidence/engineering-integrity-results.json) verifies all 144 frozen files, the archive, runtime, profiles, model/server metadata, and native executable hashes. Raw report and attempt paths point to ignored local evidence; they are not public downloadable attachments.

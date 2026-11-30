@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{
     menu::{Menu, MenuItem},
@@ -31,6 +31,7 @@ struct Host {
     workspaces: Mutex<HashMap<String, Workspace>>,
     active: Mutex<Option<String>>,
     launching: Mutex<()>,
+    quitting: Mutex<()>,
     stopping: AtomicBool,
     next: AtomicUsize,
     options: Vec<String>,
@@ -38,24 +39,89 @@ struct Host {
 
 type SharedHost = Arc<Host>;
 
-fn stop(server: &Server) {
-    if let Some(mut child) = server.lock().unwrap().take() {
-        #[cfg(unix)]
+// Stopping waits this long in total, across every project server, before it
+// force-kills whatever is left.
+const STOP_GRACE: Duration = Duration::from_secs(3);
+const STOP_POLL: Duration = Duration::from_millis(25);
+
+// Each sidecar leads its own process group (see launch_workspace), so one signal
+// reaches the server together with the processes it started in that group.
+#[cfg(unix)]
+fn signal_group(child: &mut Child, signal: libc::c_int) {
+    let id = child.id() as libc::pid_t;
+    // A group id stays valid while any member is alive, even once its leader has
+    // been reaped.
+    let delivered = id > 1 && unsafe { libc::killpg(id, signal) } == 0;
+    // No such group: signal the process alone, and only while it is unreaped so
+    // the id cannot belong to anything else.
+    if !delivered && matches!(child.try_wait(), Ok(None)) {
         unsafe {
-            libc::kill(child.id() as i32, libc::SIGTERM);
+            libc::kill(id, signal);
         }
-        for _ in 0..300 {
-            if child.try_wait().ok().flatten().is_some() {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+// Finished means the server has exited and, on Unix, its group is empty.
+fn finished(child: &mut Child) -> bool {
+    if matches!(child.try_wait(), Ok(None)) {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        let id = child.id() as libc::pid_t;
+        if id > 1 && unsafe { libc::killpg(id, 0) } == 0 {
+            return false;
         }
+    }
+    true
+}
+
+// Ask every server to exit, share one grace period between them, then force-kill
+// the groups that remain. Blocks the caller for at most about STOP_GRACE.
+fn stop_children(mut children: Vec<Child>) {
+    for child in &mut children {
+        #[cfg(unix)]
+        signal_group(child, libc::SIGTERM);
+        #[cfg(not(unix))]
         let _ = child.kill();
-        let _ = child.wait();
+    }
+    let deadline = Instant::now() + STOP_GRACE;
+    loop {
+        children.retain_mut(|child| !finished(child));
+        if children.is_empty() || Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(STOP_POLL);
+    }
+    for mut child in children {
+        #[cfg(unix)]
+        signal_group(&mut child, libc::SIGKILL);
+        #[cfg(not(unix))]
+        let _ = child.kill();
+        // Reap off-thread: a killed process is collected at once, and one that
+        // cannot be collected must not hold up the caller.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+}
+
+fn stop(server: &Server) {
+    // Release the lock before waiting so the watcher thread is not held up.
+    let child = server.lock().unwrap().take();
+    if let Some(child) = child {
+        stop_children(vec![child]);
     }
 }
 
 fn stop_all(host: &SharedHost) {
+    // One shutdown at a time. A second caller, such as the exit event arriving
+    // while Quit is still stopping servers, waits for the first and then finds
+    // nothing left to stop.
+    let _quitting = host
+        .quitting
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     // Include sidecars that are still starting. Never wait for the launch lock
     // here: the launcher may be waiting on the native main thread we're on.
     let workspaces: Vec<_> = {
@@ -63,13 +129,26 @@ fn stop_all(host: &SharedHost) {
         host.stopping.store(true, Ordering::Release);
         entries.drain().map(|(_, value)| value).collect()
     };
-    let tasks: Vec<_> = workspaces
+    let children = workspaces
         .into_iter()
-        .map(|workspace| std::thread::spawn(move || stop(&workspace.server)))
+        .filter_map(|workspace| workspace.server.lock().unwrap().take())
         .collect();
-    for task in tasks {
-        let _ = task.join();
+    stop_children(children);
+}
+
+// Quit from the tray menu: hide the window at once and stop the servers off the
+// main thread, so the UI never waits for them. The exit event that follows finds
+// nothing left to stop.
+fn quit_app(app: &tauri::AppHandle, host: &SharedHost) {
+    if let Some(window) = app.get_window("main") {
+        let _ = window.hide();
     }
+    let app = app.clone();
+    let host = host.clone();
+    std::thread::spawn(move || {
+        stop_all(&host);
+        app.exit(0);
+    });
 }
 
 // Native UI calls stay on the main thread. Every project retains its own webview
@@ -126,7 +205,11 @@ fn reply(stream: &Reply, id: &str, result: Result<serde_json::Value, String>) {
     let _ = stream.flush();
 }
 
-fn show_failure(app: &tauri::AppHandle, title: &str, message: String) {
+fn show_failure(app: &tauri::AppHandle, host: &SharedHost, title: &str, message: String) {
+    // A launch interrupted by quitting is not a failure worth a dialog.
+    if host.stopping.load(Ordering::Acquire) {
+        return;
+    }
     let title = title.to_string();
     let _ = app.run_on_main_thread(move || {
         let dialog = rfd::AsyncMessageDialog::new()
@@ -241,7 +324,7 @@ fn watch_server(app: tauri::AppHandle, host: SharedHost, key: String, workspace:
                     std::thread::spawn(move || {
                         let path = if key == "hub" { None } else { Some(PathBuf::from(key)) };
                         if let Err(error) = launch_workspace(&handle, &host, path) {
-                            show_failure(&handle, "Smok could not reopen this project", error);
+                            show_failure(&handle, &host, "Smok could not reopen this project", error);
                             if active { open_hub(&handle, &host); }
                         }
                     });
@@ -342,6 +425,10 @@ fn launch_workspace(
     if let Some(path) = &workspace {
         command.arg("--workspace").arg(path);
     }
+    // Lead a new process group, so stopping can signal the server together with
+    // the processes it starts in that group.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let stdout = child.stdout.take().ok_or("Server did not provide stdout")?;
     let stdin = Arc::new(Mutex::new(
@@ -459,7 +546,7 @@ fn open_hub(app: &tauri::AppHandle, host: &SharedHost) {
     let host = host.clone();
     std::thread::spawn(move || {
         if let Err(error) = launch_workspace(&app, &host, None) {
-            show_failure(&app, "Smok could not open Projects", error);
+            show_failure(&app, &host, "Smok could not open Projects", error);
         }
     });
 }
@@ -485,6 +572,7 @@ fn main() {
         workspaces: Mutex::new(HashMap::new()),
         active: Mutex::new(None),
         launching: Mutex::new(()),
+        quitting: Mutex::new(()),
         stopping: AtomicBool::new(false),
         next: AtomicUsize::new(0),
         options,
@@ -517,7 +605,7 @@ fn main() {
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "show" => show_current(app, &menu_host, false),
                     "projects" => show_current(app, &menu_host, true),
-                    "quit" => app.exit(0),
+                    "quit" => quit_app(app, &menu_host),
                     _ => {}
                 })
                 .build(app)?;
@@ -525,7 +613,7 @@ fn main() {
             let launch_host = setup_host.clone();
             std::thread::spawn(move || {
                 if let Err(error) = launch_workspace(&handle, &launch_host, workspace) {
-                    show_failure(&handle, "Smok could not start", error);
+                    show_failure(&handle, &launch_host, "Smok could not start", error);
                 }
             });
             Ok(())

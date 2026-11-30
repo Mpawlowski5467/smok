@@ -60,7 +60,9 @@ menu offers **Show Smok**, **Projects**, and **Quit Smok**. The project button o
 switching, opening, or creating projects in the same window. Each project retains
 its chat and draft while its independent server keeps background work running.
 Closing the window hides it; quitting stops all project servers, turns, and background
-processes and releases session locks. Each server also monitors the native parent
+processes and releases session locks. Quit signals each server's process group, allows
+about three seconds in total for a clean stop, and then force-kills whatever remains;
+this timing has not yet been verified in a rebuilt app. Each server also monitors the native parent
 process and shuts down if it disappears. See [projects](projects.md) for switching
 in the current browser tab, recent-project storage, and recovery. This local build is ad-hoc signed, not notarized for
 external distribution. Apple Silicon macOS is the verified native target.

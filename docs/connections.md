@@ -106,6 +106,14 @@ putting keys in prompts, model IDs, checked-in YAML, or URL query strings. A nat
 desktop app launched from the Finder may not inherit your terminal's environment;
 use Settings or launch it from the configured environment.
 
+Smok uses a provider key for its own requests to that provider. The key's environment
+variable is removed from host shell commands, extension hooks, background jobs, and
+language servers that Smok starts, so a project test that needs a provider key will not
+see it. Other variables, such as `GITHUB_TOKEN`, are passed through. A project server
+started for another project begins from the environment as it was before saved keys
+were injected, so one project's saved keys do not reach another. See
+[architecture](architecture.md#tool-execution) for the exact scope.
+
 Choose the provider, discover its models, and use the returned exact model ID.
 Discovery contacts the selected endpoint and sends its authentication, but does
 not generate text. A model-list response is evidence of listing access, not of
@@ -303,7 +311,9 @@ outside the sandbox. Their app-server interface does not offer the CLI's
 Read-only runs explicitly ignore those rules.
 
 Smok checks the native account type before starting a task and excludes API-key
-environment variables unless API billing is explicitly enabled. Do not switch
+environment variables unless API billing is explicitly enabled. When it is enabled,
+each CLI receives only its own provider's key: Codex receives `OPENAI_API_KEY`, and
+Claude Code receives `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. Do not switch
 native sign-in methods while a task starts: a separate `codex exec` process loads
 its own native credentials after that check. Smok does not enforce
 `forced_login_method`, because a mismatch can [log the native user out](https://learn.chatgpt.com/docs/auth#enforce-a-login-method-or-workspace).

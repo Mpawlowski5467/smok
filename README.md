@@ -184,7 +184,7 @@ in place. The larger working context is an opt-in profile, not a changed global 
 Read the [model results and methodology](docs/model-results.md),
 [Phase 12 contract audit](docs/phase12-contract-audit.md), and
 [parser recovery results](docs/phase12-parser-resolution.md). Compact plans/results and hashes are
-committed under `docs/`. Full local model traces, generated workspaces, and frozen
+committed under `docs/evidence/`. Full local model traces, generated workspaces, and frozen
 archives stay in ignored `evals/results/`; they are not included in this repository.
 
 ## Checks and development

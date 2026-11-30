@@ -209,7 +209,7 @@ profiles. Unsupported adapters/settings fail rather than silently dropping an ov
 Neither explicit sampling controls nor a repeated command promise identical output.
 See the [sampling audit](phase12-parser-resolution.md#sampling-audit).
 For live results measured on this machine, see [validation](validation.md) and the
-[compact results artifact](evaluation-results.json). In this single local trial,
+[compact results artifact](evidence/evaluation-results.json). In this single local trial,
 lean-coding reduced accounted tokens by 32.8% on tuning and 17.6% on holdout. Both
 profiles completed 4/5 held-out tasks, with correct code on all five; both timed out
 on dependency ordering. The example remains an opt-in candidate, not a promoted default.

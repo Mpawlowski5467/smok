@@ -3,6 +3,82 @@
 Updated 30 November 2026. These changes are an unreleased working-tree update to
 0.12.2. Historical phase reports retain their original runtime and results.
 
+## Harness hardening — 30 November 2026
+
+**Context handling.** The repository outline and todo list are now sent after the
+conversation on each request instead of inside the system prompt; pinned files stay
+in the system prompt. The aim is to keep provider prompt caches and local-model KV
+caches valid when the outline or todos change. When context reaches the compaction
+threshold, tool outputs over 1,500 characters in exchanges older than `keep_recent`
+are cleared first: the first 300 characters are kept and the full text stays
+retrievable with `read_output`. A summary request is spent only if that is not enough.
+The step is reported as a `context_pruned` event. A response consisting only of
+read-only lookups (`read_file`, `list_dir`, `grep`, `glob`, `read_output`, `repo_map`)
+runs them concurrently, and re-reading an unchanged file range returns a short
+"unchanged" note. These changes are covered by scripted-model tests. The layout change
+was also measured on a local Ollama server: for the request that follows a todo update,
+prompt evaluation fell from 6.17 s to 0.15 s on `qwen2.5-coder:3b` and from 8.09 s to
+0.25 s on `gemma4:26b` (medians of three unique repeats, about 8–9 thousand prompt
+tokens, one machine). The Anthropic cache-hit rate, the saving from pruning, and the
+effect of concurrent reads have not been measured live. See
+[architecture](architecture.md#context-persistence-and-budgets).
+
+**Checkpoints.** Limits no longer fail the turn. A file over 16 MiB or a special file
+is skipped, reported as not restorable, and left untouched by undo. A workspace over
+50,000 files or 1 GiB runs the turn without a checkpoint and says so. Files that
+Smok's own file tools change are recorded even when Git ignores them, so undo restores
+an edited `.env`. Each boundary's file map is stored once instead of inline in the
+history file, which previously grew and was rewritten on every turn; unchanged files
+are no longer re-read between snapshots. `smok --cleanup-apply` packs the object
+store. See [the CLI reference](cli.md#checkpoints-and-undo).
+
+**Desktop app server.** Session listing, verification, and watch-only views now take a
+snapshot of live state on the event loop before any file work moves to a worker
+thread; previously a sidebar refresh during a branch or resume could fail. The status
+update sent about three times a second per open chat no longer serializes the
+conversation, re-reads checkpoint history, or re-parses the bundled model profiles,
+and reuses its context and cost previews for up to two seconds. New read-only
+endpoints back file suggestions, text search across chats, and a longer history
+window; the interface for them is not built yet.
+
+**Model errors.** A missing Ollama model now names the model and the `ollama pull`
+command instead of a generic HTTP 404, and a rejected tool request says the model may
+not support tool calling. Response bodies are still never echoed.
+
+**Provider keys.** Host shell commands, extension hooks, background jobs, and language
+servers start without any variable named as a provider `api_key_env` (bundled
+profiles, resolved custom profiles, and keys saved in the GUI). Other variables, such
+as `GITHUB_TOKEN`, pass through. A project's own tests that need a provider key will
+not see it. Child project servers start from the pre-injection environment, and each
+native CLI receives only its own provider's billing key. See
+[architecture](architecture.md#tool-execution).
+
+**Cleanup.** `smok --cleanup` lists, and `smok --cleanup-apply` removes, tool-output
+archives and team-run folders older than `--older-than DAYS` (default 30), plus
+expired share snapshots. Worktrees are unregistered through Git. Sessions and
+checkpoints are never removed. See [the CLI reference](cli.md#storage-cleanup).
+
+**Other fixes.**
+
+- Checkpoint blobs are written directly to the object store instead of starting one
+  Git process per file; Git is still used as a fallback when a direct write fails.
+- Worker time limits pause while an approval request is waiting for the user.
+- Escalation to the next model restarts the current request and keeps earlier turns.
+- Finished background jobs free their slot; the limit of four counts running jobs only.
+- Share listing skips damaged files and deletes expired snapshots.
+- Shutdown closes every resource: a failure closing one does not leave the others
+  open, and a second close is a no-op.
+- Desktop Quit signals each project server's process group, waits about three seconds
+  in total, then force-kills what remains. The tray Quit does this off the main thread.
+
+Deterministic Python tests cover the context changes, cleanup, and the Python fixes
+listed above. For provider keys they cover shell commands, custom and saved key names,
+the child-server launch environment, and native billing keys; hooks run through the
+same shell path, while background jobs and language servers call the same filter
+without a dedicated test. The desktop Quit change passes `cargo check` and
+`cargo fmt --check`, and its stop routine was exercised against test processes outside
+the app. It has not been verified in a rebuilt app.
+
 ## Automatic model context limits — 30 November 2026
 
 Smok discovers reported limits and separates model capacity, runtime allocation or
@@ -88,7 +164,7 @@ control in the main workspace. Each native message is a separate run; it does no
 inherit Smok chat history, budgets or checkpoints. Existing native permission and
 billing checks still apply. Model changes are locked while a run or switch is pending.
 
-The [read-only inventory](models-local-inventory.json) found **12 installed Ollama
+The [read-only inventory](evidence/models-local-inventory.json) found **12 installed Ollama
 models**: ten chat models and two embedding models. All twelve appear; embeddings
 are disabled for chat. Both accounts are signed in: the official Codex bundled
 catalog supplies eight choices, and Claude Code supplies three aliases. The custom
@@ -99,8 +175,8 @@ were found in the standard locations checked. See the [connection guide](connect
 
 Validation passed **956 Python tests** (two optional Chromium cases skipped) and
 **43 unique browser scenarios** across the full suite and final targeted checks.
-The rebuilt app passed [bundle](models-native-bundle.json) and
-[lifecycle](models-native-lifecycle.json) checks. Both account selections were
+The rebuilt app passed [bundle](evidence/models-native-bundle.json) and
+[lifecycle](evidence/models-native-lifecycle.json) checks. Both account selections were
 verified in the native interface; Smok is open with GPT-6.1-Sol selected and no
 prompt submitted. See [validation details](validation.md#unified-model-picker-unreleased-0122-source).
 
@@ -115,8 +191,8 @@ the API-key step remains explicit. See the [connection guide](connections.md).
 
 Validation passed **938 Python tests** (two unrelated opt-in Chromium cases skipped),
 **33 browser UI scenarios**, production builds, Ruff, local package checks, and
-the final [native bundle](auth-native-bundle.json) and
-[shutdown checks](auth-native-lifecycle.json). The 13 new browser scenarios use
+the final [native bundle](evidence/auth-native-bundle.json) and
+[shutdown checks](evidence/auth-native-lifecycle.json). The 13 new browser scenarios use
 simulated authorization; tests do not sign into real accounts or make paid model
 requests. The rebuilt app is open on Model connections and detects the existing
 Codex account. See [validation details](validation.md#provider-browser-sign-in-unreleased-0122-source).
@@ -136,11 +212,11 @@ behavior. The six Workbench UI scenarios passed again after the final Codex fiel
 validation. Two opt-in Chromium cases are skipped in the default full Python run
 and passed in the explicit browser run. TypeScript, production builds, Ruff and
 local package checks passed. See [validation](validation.md#workbench-unreleased-0122-source)
-and [recorded evidence](workbench-validation.json).
+and [recorded evidence](evidence/workbench-validation.json).
 
-The rebuilt native app passed [bundle and Workbench checks](workbench-native-bundle.json),
-[repeated repository scans](workbench-native-scans.json), and
-[shutdown/parent-death checks](workbench-native-lifecycle.json). The packaged browser
+The rebuilt native app passed [bundle and Workbench checks](evidence/workbench-native-bundle.json),
+[repeated repository scans](evidence/workbench-native-scans.json), and
+[shutdown/parent-death checks](evidence/workbench-native-lifecycle.json). The packaged browser
 initially looked inside its bundle for Chromium; the corrected build uses the
 installed cache unless explicitly overridden. These checks use disposable fixtures,
 not paid model calls. This is a local ad-hoc-signed build, not a published release.
@@ -152,7 +228,7 @@ not paid model calls. This is a local ad-hoc-signed build, not a published relea
   Long-source subprocess regression
   coverage and repeated packaged chat scans now exercise the path the earlier bundle
   checks missed. The desktop wrapper also offers restart after an unexpected server exit;
-  [native UI checks](functionality-native-ui.json) confirmed a responsive prompt,
+  [native UI checks](evidence/functionality-native-ui.json) confirmed a responsive prompt,
   workspace recovery, and acceptance notes preserved across the new port.
 - Council candidate numbers match the displayed choices. First-action approvals are
   visible even without chat messages. Setup results scroll on small screens, and
@@ -169,12 +245,12 @@ not paid model calls. This is a local ad-hoc-signed build, not a published relea
   isolated worker changes remain separately attributed. Command success still does not
   prove coverage of final file bytes.
 - Real Docker validation passed workspace writes, protected metadata, read-only system
-  files, disabled networking, and timeout cleanup. See [evidence](functionality-docker.json).
+  files, disabled networking, and timeout cleanup. See [evidence](evidence/functionality-docker.json).
 - Codex and Claude Code subscription runs passed real disposable-file reads. Codex
   read-only execution now ignores inherited command rules and user configuration;
   a separate actual write attempt was denied by its sandbox. Custom native model
   catalogs are labeled rather than treated as verified subscription defaults. See
-  [native evidence](functionality-native-connections.json) and [permission limits](connections.md#native-permissions-and-retention).
+  [native evidence](evidence/functionality-native-connections.json) and [permission limits](connections.md#advanced-native-run-permissions-and-retention).
 
 The final full Python run passed 841 tests; all 14 browser scenarios passed. Hosted
 model qualification, SSH, and physical microphone checks remain unverified.
@@ -279,7 +355,7 @@ use native account limits rather than Smok chat budgets. Their history is volati
 Smok journals and checkpoints do not capture those runs. Native task resume,
 automatic escalation, and native-to-Smok history transfer are not implemented.
 
-[Read-only native checks](connections-native-status.json) found both installed
+[Read-only native checks](evidence/connections-native-status.json) found both installed
 subscription accounts authenticated and obtained Codex's model catalog. These
 checks started no native task and generated no tokens. The [connections guide](connections.md)
 explains sign-in, explicit Codex model selection, permissions, API billing, and

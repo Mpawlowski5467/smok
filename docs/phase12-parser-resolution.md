@@ -8,12 +8,12 @@ successful public check on the final files, and a completed turn.
 
 ## Published runtime baseline
 
-The [review-sequence pilot](phase12-review-parser-pilot-results.json) passed in
+The [review-sequence pilot](evidence/phase12-review-parser-pilot-results.json) passed in
 220.30 seconds with 11 requests. Its separate
-[three-repeat plan](phase12-review-parser-validation-plan.json) keeps the same
+[three-repeat plan](evidence/phase12-review-parser-validation-plan.json) keeps the same
 runtime, model, fixture, and original limits: 4,096 output tokens, 180 seconds per
 request, 300 seconds per turn, and 16 calls including compaction and review.
-The [fixed results](phase12-review-parser-validation-results.json) contain **one
+The [fixed results](evidence/phase12-review-parser-validation-results.json) contain **one
 complete pass out of three**: two call-limit failures at 206.19 and 281.55 seconds,
 then a pass at 106.44 seconds with 10 calls. Every planned attempt finished and was
 audited against its frozen source and unchanged model metadata before edits began.
@@ -64,7 +64,7 @@ fingerprints and selected-profile exports. Null omits a field; zero is preserved
 Older reports are validated against their original hashes before absent optional
 controls are normalized for comparison/export. No saved report is rewritten.
 
-The [recovery pilot](phase12-parser-recovery-pilot-plan.json) uses the new runtime
+The [recovery pilot](evidence/phase12-parser-recovery-pilot-plan.json) uses the new runtime
 with [this explicit Gemma profile](../examples/models/phase12-parser-gemma.yaml):
 temperature 1.0, top-p 0.95, lean/minimal/no thinking, and the original per-attempt
 limits. Installed top-k metadata remains 64; Smok does not send a top-k override.
@@ -80,11 +80,11 @@ model repair quality.
 
 ## Recovery trial results
 
-The [recovery pilot result](phase12-parser-recovery-pilot-results.json) is a complete
+The [recovery pilot result](evidence/phase12-parser-recovery-pilot-results.json) is a complete
 pass in **176.87 seconds / 13 calls**. It recovered from two malformed tool calls,
 fixed the parser, checked the final files, and completed within the original limits.
 
-The separate [fixed validation](phase12-parser-recovery-validation-results.json)
+The separate [fixed validation](evidence/phase12-parser-recovery-validation-results.json)
 finished all three planned repetitions at **1/3 complete passes**. Repeat 1 exhausted
 the response allowance before applying a repair (115.54 seconds, four calls).
 Repeat 2 passed (129.65 seconds, 12 calls). Repeat 3 reached the call limit with an
@@ -95,7 +95,7 @@ and these results do not establish an improvement over the earlier 1/3 baseline.
 
 ## Lower-temperature experiment
 
-The [temperature-zero pilot plan](phase12-parser-greedy-pilot-plan.json) changes only
+The [temperature-zero pilot plan](evidence/phase12-parser-greedy-pilot-plan.json) changes only
 the profile's temperature from 1.0 to 0.0 relative to the recovery trials. It retains
 top-p 0.95, the same runtime and final fixture, and 4,096 output tokens / 300 seconds
 / 16 calls. This tests whether more concentrated sampling reduces unfinished drafts;
@@ -105,7 +105,7 @@ this experimental setting distinct from the vendor-sampling trial and global def
 Even repeated success on this known task would not establish fresh-project quality
 or guarantee deterministic output.
 
-The [temperature-zero result](phase12-parser-greedy-pilot-results.json) failed after
+The [temperature-zero result](evidence/phase12-parser-greedy-pilot-results.json) failed after
 **88.27 seconds / five calls** with an output-token truncation. No repair was applied.
 It does not support selecting temperature zero, and no repeated validation was run
 for that profile.
@@ -119,14 +119,14 @@ of its pending tool calls; earlier successful actions remain, and the retry cons
 the original time, token, and request limits. A second truncation fails. Structured
 summaries retain their existing validation and do not use the task-response retry.
 
-The [budget pilot](phase12-parser-budget-pilot-results.json) still failed: invalid
+The [budget pilot](evidence/phase12-parser-budget-pilot-results.json) still failed: invalid
 compaction after **75.42 seconds / 14 calls**, with the original history retained.
 It rewrote the lexer but left an invalid newline in an assignment key accepted.
 This failed pilot remains part of the evidence.
 
 Shared coding guidance was then shortened to ask for one complete implementation,
 narrow changes to the failing function, and `re.fullmatch` for whole-string Python
-validation. The [focused pilot](phase12-parser-focused-pilot-results.json) passed in
+validation. The [focused pilot](evidence/phase12-parser-focused-pilot-results.json) passed in
 **90.55 seconds / 16 calls**, including independent correctness, final-file public
 verification, and turn completion. It had no call-budget margin. No task-specific
 solution, generated-file edit, reference repair, or grader change was supplied.
@@ -138,7 +138,7 @@ truncated tool calls, retained earlier work, the single-retry cap, original dead
 shared budgets, exact context-hint accounting, and skipped impossible compaction.
 These tests do not establish model repair quality.
 
-The separate [focused validation](phase12-parser-focused-validation-results.json)
+The separate [focused validation](evidence/phase12-parser-focused-validation-results.json)
 finished at **1/3 complete passes**. Repeat 1 passed in 133.79 seconds / 13 calls.
 Repeat 2 reached 16 calls in 167.22 seconds with an incorrect lexer. Repeat 3 reached
 16 calls in 148.37 seconds with independently correct code, but its final edit had
@@ -148,7 +148,7 @@ not pooled into the fixed run. These results do not establish improved completio
 
 ## Separate working-context validation
 
-The [64K-context plan](phase12-parser-context-validation-plan.json) freezes three
+The [64K-context plan](evidence/phase12-parser-context-validation-plan.json) freezes three
 repetitions on the same runtime, task, model, and sampling controls. It changes only
 Smok's working context from **32,768 to 65,536**. The installed model's `/api/show`
 metadata reports a 262,144-token capacity. This profile changes the harness's working
@@ -162,7 +162,7 @@ under all original Phase 12 controls. Per-attempt limits remain 4,096 output tok
 48 requests / 800,000 accounted tokens. All three attempts must finish unchanged and
 be audited before any further runtime edits. No model default is changed.
 
-The [fixed results](phase12-parser-context-validation-results.json) are **3/3 complete
+The [fixed results](evidence/phase12-parser-context-validation-results.json) are **3/3 complete
 passes**: **89.16 / 87.88 / 98.68 seconds**, using **14 / 13 / 13 calls**. All three
 passed independent correctness, scope, tool checks, verification on their final files,
 and turn completion. The run used 40 of 48 requests and 379,993 accounted input/output
@@ -173,14 +173,14 @@ The 64K configuration is therefore available as an explicit, measured option for
 this known regression. The smaller-context fixed run remains 1/3, and a three-attempt
 sample does not establish general reliability or isolate causation. Fresh-project
 qualification and current-runtime byte-range repetitions remain open. The
-[evidence index](phase12-parser-evidence.json) retains all nine new runs and 17 finished
+[evidence index](evidence/phase12-parser-evidence.json) retains all nine new runs and 17 finished
 attempts, alongside the prior trial index, without pooling their outcomes.
 
 Final publication checks passed **614 Python tests in 29.65 seconds**, Ruff lint and
 formatting for 166 Python files, the offline lock check, the production frontend,
 and **two browser tests in 5.4 seconds**. The rebuilt 0.12.2 Apple Silicon app passed
 the bundled-server check without generation. See [validation](validation.md) and the
-[receipt](phase12-parser-artifacts.json) for scope and package checks.
+[receipt](evidence/phase12-parser-artifacts.json) for scope and package checks.
 
 To create a new local run with these controls:
 

@@ -124,6 +124,25 @@ symlinked metadata paths, and workspace tools reserve case aliases of `.git` and
 without that scope require renewed approval. Prepared shell actions also reject a
 changed execution scope. These are capability checks, not host OS isolation.
 
+`secrets` keeps model-provider credentials out of processes that the model or a
+project can start. Host `run_shell` commands, extension hooks, background jobs, and
+language servers start without any environment variable named as a provider
+`api_key_env`: the bundled profiles, each custom profile once it has been resolved,
+and keys saved in the GUI, plus `SMOK_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. The filter
+matches variable names only. Other variables, such as `GITHUB_TOKEN`, pass through,
+and a provider key exported under a name that no profile declares is not recognized.
+A project's own tests that need a provider key will not see it when Smok runs them.
+A child project server starts from the environment as it was before Smok injected any
+saved key, so one project's saved keys do not reach another project. Native CLIs
+receive a fixed list of variables; when API billing is enabled, Codex additionally
+receives only `OPENAI_API_KEY` and Claude Code only `ANTHROPIC_API_KEY` and
+`ANTHROPIC_AUTH_TOKEN`. Deterministic tests cover shell commands, custom and saved key
+names, the child-server launch environment, and native billing keys
+(`tests/test_secret_environment.py`, `tests/test_token_savings.py`); hooks use the
+same shell path, and background jobs and language servers call the same filter without
+a dedicated test. This removes keys from the child's starting environment; it is not
+OS isolation, and a host command can still read any file your user can read.
+
 Plan mode filters mutation tools out of schemas and rejects guessed or previously
 prepared mutation calls. LSP requests are read-only, but the approved server process
 runs on the host and can have its own effects. The client rejects `workspace/applyEdit`.
@@ -223,6 +242,7 @@ Current events include:
 | `self_check_started` | Changed paths and recorded command outcomes |
 | `mode_changed`, `permissions_changed` | Client-selected mode/policy |
 | `context_usage`, `context_report` | Preflight count/source and estimated component shares |
+| `context_pruned` | Older tool outputs cleared without a model request; count and before/after estimates |
 | `compaction_started`, `compaction_finished`, `compaction_skipped` | Compaction and reduction evidence |
 | `todos_updated`, `handoff_created`, `session_list` | Planning state, exported path, saved sessions |
 | `cost_preview`, `usage_report`, `budget_exhausted` | Configured-price estimates, totals, and limits |
@@ -318,12 +338,60 @@ Ollama's native adapter sends its chosen `num_ctx`; Codex requests the supported
 window while Smok reserves the catalog's usable percentage. Unknown capacities
 remain unknown. Runtime facts never become saved manual profile overrides.
 
-`Context` partitions history at complete tool exchanges. Pins are fresh file content;
-the repo map and todo list are separate system context. The context X-ray reports
-system, schema, history, tool output, summary, map, pin, and todo shares. Compaction
-uses a separate tool-free model request and validates a bounded structured summary
-before committing it. Failed, truncated, nonreducing, or tool-bearing summaries leave
-history intact. Already compacted prefixes alone are never repeatedly summarized.
+`Context` partitions history at complete tool exchanges. Pins are fresh file content
+and remain in the system prompt. The repository outline and todo list are not part of
+the system prompt: `Context.volatile` sends them after the conversation on each task
+request, next to the remaining-time hint, and they are never written to saved history.
+The system prompt therefore no longer changes when the outline or todos change. The
+purpose is to keep the request prefix identical between requests, which a provider
+prompt cache or a local model's KV cache needs in order to reuse the conversation.
+The context X-ray still reports system, schema, history, tool output, summary, map,
+pin, and todo shares.
+
+When the estimated input plus the output allowance exceeds `compact_at` of the working
+limit, the loop first calls `Context.prune`, which makes no model request. In exchanges
+older than the last `keep_recent` groups, each tool result over 1,500 characters is
+replaced by its first 300 characters, a note with the original length, and a
+`read_output` reference to the full text. The loop emits `context_pruned` with the
+number of cleared results and the before/after estimates. Read records for files whose
+`read_file` result was cleared are dropped, so the next read returns the content again
+and an edit requires that fresh read. A summary request is spent only when nothing is
+left to clear and the context is still over the threshold.
+
+A model response made only of read-only lookups (`read_file`, `list_dir`, `grep`,
+`glob`, `read_output`, `repo_map`) runs them concurrently and returns the results in
+call order. A response containing any other tool, an approval request, or a matching
+hook runs sequentially as before, so a read after a write observes that write.
+Re-reading a file range that was already returned, while the file bytes and its read
+record are unchanged, returns a one-line "unchanged" note in place of the content.
+The note still satisfies read-before-edit. Compaction, pruning of that read, context
+drops, undo, a write, and resume all cause the next read to return the content.
+
+These four behaviors are covered by scripted-model tests
+(`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,
+`tests/test_parallel_reads.py`, `tests/test_token_savings.py`).
+
+One of them has also been measured against a live local server. On 30 November 2026,
+`scripts/measure_prefix_cache.py` sent Smok's real system prompt, tool schemas, and
+serialized messages to Ollama and timed the request that immediately follows a todo
+update, three unique repeats per layout, with the server's cache already warm:
+
+| Model | Prompt tokens | Old layout, prompt evaluation | New layout, prompt evaluation |
+| --- | ---: | ---: | ---: |
+| `qwen2.5-coder:3b` | 8,165 | 6.17 s (5.70–6.74) | 0.15 s (0.15–0.16) |
+| `gemma4:26b` | 9,482 | 8.09 s (7.18–8.16) | 0.25 s (0.24–1.30) |
+
+Values are medians with the observed range; the raw runs are in
+[evidence](evidence/prefix-cache-gemma4-26b.json) and
+[evidence](evidence/prefix-cache-qwen2.5-coder-3b.json). This is one machine, one
+synthetic conversation of about 8–9 thousand tokens, and two models; it measures the
+server's reported prompt evaluation, not answer quality or a whole task. The Anthropic
+cache-hit rate, the saving from pruning, and the effect of concurrent reads have not
+been measured with a live model.
+
+Compaction uses a separate tool-free model request and validates a bounded structured
+summary before committing it. Failed, truncated, nonreducing, or tool-bearing summaries
+leave history intact. Already compacted prefixes alone are never repeatedly summarized.
 Large histories can be folded incrementally after switching to a smaller working limit.
 Handoff folds a copy of history and exports editable JSON without replacing the session.
 

@@ -90,8 +90,9 @@ When adding a case or reporting an improvement:
 4. Treat inspected cases as known regressions. Qualify a tuned profile on additional
    fresh tasks before making broader claims. Explicitly export a profile; do not
    silently promote it to a workspace default.
-5. Commit concise plans/results and interpretation under `docs/`. Keep raw journals,
-   generated workspaces, source archives, and credentials out of Git.
+5. Commit concise JSON plans/results under `docs/evidence/` and their interpretation
+   under `docs/`. Keep raw journals, generated workspaces, source archives, and
+   credentials out of Git.
 
 ## Repository layout
 
@@ -103,7 +104,8 @@ evals/           Fixtures, reference repairs, graders, runners, qualification
 tests/           Deterministic Python regression suite
 scripts/         Desktop build and native/package verification
 examples/        Opt-in profiles, settings, and extensions
-docs/            Guides, screenshots, plans, and compact results
+docs/            Guides and screenshots
+docs/evidence/   Committed JSON plans, results, and receipts
 assets/          Supplied dragon artwork
 ```
 
