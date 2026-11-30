@@ -11,6 +11,17 @@ from smok.state import state_path
 from smok.tools.files import ToolError
 
 EXCLUDE = [".", ":(exclude).smok", ":(exclude).smok/**", ":(exclude).venv", ":(exclude).venv/**"]
+PATCH_LIMIT = 2 * 1024 * 1024
+
+
+def patch_bytes(patch):
+    """Exact Git output of a patch from Worktrees.patch, including bytes that are not UTF-8."""
+    return patch.encode("utf-8", errors="surrogateescape")
+
+
+def patch_text(patch):
+    """Display form of such a patch: undecodable bytes become U+FFFD, so it is valid JSON."""
+    return patch_bytes(patch).decode("utf-8", errors="replace")
 
 
 def git(root, *args, env=None, input=None, limit=4 * 1024 * 1024, check=True):
@@ -246,37 +257,79 @@ class Worktrees:
             raise ToolError("Not a managed candidate.")
         git(self.root, "worktree", "remove", "--force", str(path))
 
+    def save_patch(self, name, patch):
+        """Write the bytes Git produced, so the file applies even when sources are not UTF-8."""
+        target = self.directory / name
+        target.write_bytes(patch_bytes(patch))
+        return target
+
     def patch(self, path, baseline, *, details=False):
-        final, _ = snapshot(path)
-        patch = git(
-            path,
-            "diff",
-            "--binary",
-            "--no-ext-diff",
-            "--no-textconv",
-            baseline,
-            final,
-            "--",
-            *EXCLUDE,
-            limit=2 * 1024 * 1024,
-        ).decode("utf-8", errors="strict")
+        """Diff a candidate worktree against its baseline.
+
+        The returned text keeps undecodable bytes as surrogate escapes; use patch_bytes or
+        save_patch for the exact patch and patch_text for display. With details, a patch
+        that cannot be captured is reported as patch_error (patch is None) instead of
+        raised, because the worker's own result must survive that limitation.
+        """
+
+        def diff(final):
+            return git(
+                path,
+                "diff",
+                "--binary",
+                "--no-ext-diff",
+                "--no-textconv",
+                baseline,
+                final,
+                "--",
+                *EXCLUDE,
+                limit=float("inf"),
+            )
+
         if not details:
-            return patch
-        names = git(
-            path,
-            "diff",
-            "--no-renames",
-            "--name-only",
-            "-z",
-            baseline,
-            final,
-            "--",
-            *EXCLUDE,
-        )
-        return {
-            "diff": patch[:100_000],
-            "changed_files": [os.fsdecode(name) for name in names.split(b"\0") if name],
-            "complete": True,
-            "diff_truncated": len(patch) > 100_000,
-            "patch": patch,
+            raw = diff(snapshot(path)[0])
+            if len(raw) > PATCH_LIMIT:
+                raise ToolError("Git workspace output exceeds the capture limit.")
+            return raw.decode("utf-8", errors="surrogateescape")
+        report = {
+            "diff": "",
+            "changed_files": [],
+            "complete": False,
+            "diff_truncated": False,
+            "patch": None,
         }
+        try:
+            final, _ = snapshot(path)
+            raw = diff(final)
+            names = git(
+                path,
+                "diff",
+                "--no-renames",
+                "--name-only",
+                "-z",
+                baseline,
+                final,
+                "--",
+                *EXCLUDE,
+            )
+        except (ToolError, OSError, ValueError) as exc:
+            return report | {
+                "patch_error": "The worker's changes could not be captured as a patch: "
+                + str(exc)[:1000]
+                + f" They remain in {path}."
+            }
+        # Evidence is shown and journaled as JSON, so it cannot carry undecodable bytes.
+        shown = raw[:400_000].decode("utf-8", errors="replace")
+        report |= {
+            "diff": shown[:100_000],
+            "changed_files": [
+                name.decode("utf-8", errors="replace") for name in names.split(b"\0") if name
+            ],
+            "diff_truncated": len(raw) > 400_000 or len(shown) > 100_000,
+        }
+        if len(raw) > PATCH_LIMIT:
+            return report | {
+                "patch_error": f"The patch is {len(raw)} bytes, above the {PATCH_LIMIT}-byte "
+                f"limit, so no patch file was saved. The changes remain in {path}."
+            }
+        return report | {"complete": True, "patch": raw.decode("utf-8", errors="surrogateescape")}

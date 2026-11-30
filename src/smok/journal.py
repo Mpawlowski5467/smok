@@ -18,6 +18,53 @@ MAX_SESSION = 256 * 1024 * 1024
 ID_PATTERN = r"\d{8}T\d{6}Z-[a-f0-9]{8}"
 MAX_IMAGE_DATA = 4 * ((2 * 1024 * 1024 + 2) // 3)
 SCHEMA_VERSION = 3
+INDEX_VERSION = 1
+
+
+def index_path(path):
+    """Listing sidecar beside a session's active journal: a rebuildable cache, never a source."""
+    return path.with_name(path.stem + ".index.json")
+
+
+def load_index(path):
+    try:
+        if path.is_symlink() or path.stat().st_size > 65536:
+            return None
+        entry = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if (
+        not isinstance(entry, dict)
+        or entry.get("version") != INDEX_VERSION
+        or any(type(entry.get(key)) is not int for key in ("inode", "size", "mtime_ns"))
+        or any(type(entry.get(key)) is not bool for key in ("state", "internal"))
+        or not isinstance(entry.get("head"), str)
+        or not isinstance(entry.get("title"), str | None)
+    ):
+        return None
+    return entry
+
+
+def save_index(path, entry):
+    # Atomic but not fsynced: after a crash a missing or damaged sidecar is simply rebuilt.
+    descriptor, temporary = tempfile.mkstemp(prefix=".pending-", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(entry, stream, ensure_ascii=False)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def journal_prefix(path, covered=0):
+    """Digest of the header record, and whether `covered` bytes end exactly on a record."""
+    with path.open("rb") as stream:
+        head = hashlib.sha256(stream.readline(MAX_RECORD + 1)).hexdigest()
+        if covered:
+            stream.seek(covered - 1)
+            return head, stream.read(1) == b"\n"
+    return head, False
 
 
 def sync_directory(path):
@@ -80,6 +127,8 @@ class Journal:
             "workspace": str(self.root),
             "schema_version": SCHEMA_VERSION,
         }
+        # Listing sidecar state: written only once this journal is known to be valid.
+        self._indexed, self._head, self._internal = False, None, False
         try:
             if resume:
                 header, state, valid_bytes = self.read(self.path, expand=False)
@@ -91,19 +140,28 @@ class Journal:
                 self._header, self._last_state = header, self._store_images(state)
                 # A process crash may leave an incomplete last record. Discard only that suffix.
                 self.stream.truncate(valid_bytes)
+                if "title" not in header:
+                    # Only an untitled session can be a worker's; keep that listing flag.
+                    try:
+                        info = os.fstat(self.stream.fileno())
+                        self._internal = self._index(self.path, info)["internal"]
+                    except (ValueError, OSError):
+                        pass
                 self.write(Event("session_resumed", {"id": self.id}))
             else:
                 self.write(Event("session_started", self._header))
                 sync_directory(self.path.parent)
+            self._indexed = True
         except BaseException:
             self.close()
             raise
 
     @staticmethod
-    def records(path, *, strict=False):
+    def records(path, *, strict=False, offset=0):
         if path.is_symlink() or path.stat().st_size > MAX_SESSION:
             raise ValueError("Session path is redirected or exceeds the 256 MiB segment limit.")
         with path.open("rb") as stream:
+            stream.seek(offset)
             while raw := stream.readline(MAX_RECORD + 1):
                 if len(raw) > MAX_RECORD:
                     raise ValueError("Session record exceeds the 16 MiB limit.")
@@ -137,6 +195,99 @@ class Journal:
         if expand and state is not None:
             state = cls.expand(path.parent.parent.parent, state)
         return header, state, valid_bytes
+
+    @classmethod
+    def _index(cls, path, info):
+        """Listing entry for a journal: its sidecar when current, else folded from records.
+
+        A journal only grows by appending (rotation replaces the file), so a sidecar that
+        covers a verified prefix of the same file is advanced by reading just the records
+        after it. Anything else is rebuilt from the start, and the result is saved.
+        """
+        if info.st_size > MAX_SESSION:
+            raise ValueError("Session exceeds the 256 MiB segment limit.")
+        sidecar = index_path(path)
+        entry = load_index(sidecar)
+        saved = dict(entry) if entry else None
+        stamp = (info.st_ino, info.st_size, info.st_mtime_ns)
+        if entry and (entry["inode"], entry["size"], entry["mtime_ns"]) == stamp:
+            return entry
+        if entry and entry["inode"] == info.st_ino and 0 < entry["size"] <= info.st_size:
+            head, boundary = journal_prefix(path, entry["size"])
+            if head != entry["head"] or not boundary:
+                entry = None
+        else:
+            entry = None
+        covered = entry["size"] if entry else 0
+        for record, size in cls.records(path, offset=covered):
+            kind, data = record.get("type"), record["data"]
+            if entry is None:
+                if kind != "session_started":
+                    raise ValueError("Missing session header.")
+                title = data.get("title")
+                entry = {
+                    "version": INDEX_VERSION,
+                    "head": journal_prefix(path)[0],
+                    "workspace": data.get("workspace"),
+                    "schema_version": data.get("schema_version"),
+                    "title": title if isinstance(title, str) else None,
+                    "state": False,
+                    "model": None,
+                    "turns": 0,
+                    "internal": False,
+                }
+            if kind == "session_state":
+                entry.update(state=True, model=data.get("model"), turns=data.get("turns", 0))
+            elif kind == "branch_created":
+                entry["title"] = str(data.get("title", "Branched session"))[:100]
+            elif kind == "turn_started" and data.get("internal"):
+                entry["internal"] = True
+            elif kind == "turn_started" and entry["title"] is None:
+                entry["title"] = str(data.get("prompt", "New session"))[:90]
+            covered += size
+        if entry is None:
+            raise ValueError("Missing session header.")
+        # A size beyond the stat means records arrived mid-scan; leave the stamp unmatched.
+        entry.update(
+            inode=info.st_ino,
+            size=covered,
+            mtime_ns=info.st_mtime_ns if covered == info.st_size else 0,
+        )
+        if entry != saved:
+            try:
+                save_index(sidecar, entry)
+            except (OSError, ValueError):
+                pass  # A read-only state directory still lists; it just stays uncached.
+        return entry
+
+    def _save_index(self):
+        """Record what a listing needs, so it need not parse this journal again."""
+        if not self._indexed:
+            return
+        try:
+            info = os.fstat(self.stream.fileno())
+            if self._head is None:
+                self._head = journal_prefix(self.path)[0]
+            state = self._last_state
+            save_index(
+                index_path(self.path),
+                {
+                    "version": INDEX_VERSION,
+                    "inode": info.st_ino,
+                    "size": info.st_size,
+                    "mtime_ns": info.st_mtime_ns,
+                    "head": self._head,
+                    "workspace": self._header.get("workspace"),
+                    "schema_version": self._header.get("schema_version"),
+                    "title": self._header.get("title"),
+                    "state": state is not None,
+                    "model": state.get("model") if state else None,
+                    "turns": state.get("turns", 0) if state else 0,
+                    "internal": self._internal,
+                },
+            )
+        except (OSError, ValueError):
+            pass  # The sidecar is only a cache; the journal itself is already durable.
 
     @staticmethod
     def expand(root, value):
@@ -224,7 +375,7 @@ class Journal:
                 os.unlink(temporary)
         previous, self.stream = self.stream, replacement
         previous.close()
-        self._header = header
+        self._header, self._head = header, None
         sync_directory(self.path.parent)
 
     @classmethod
@@ -291,11 +442,14 @@ class Journal:
             self._header["title"] = event.data.get("title", "Branched session")[:100]
         elif event.type == "turn_started" and not event.data.get("internal"):
             self._header.setdefault("title", event.data.get("prompt", "New session")[:90])
+        elif event.type == "turn_started":
+            self._internal = True
         if event.type in {"session_state", "session_started"}:
             os.fsync(self.stream.fileno())
 
     def save(self, state):
         self.write(Event("session_state", state))
+        self._save_index()
 
     def check_state(self, state, *, reserve=0):
         """Fail before paid generation if its usage boundary cannot be persisted."""
@@ -307,6 +461,7 @@ class Journal:
             )
 
     def close(self):
+        self._save_index()
         self.stream.close()
         if self.lock is not None:
             os.close(self.lock)
@@ -314,9 +469,15 @@ class Journal:
 
     @classmethod
     def list(cls, root):
+        """Newest 100 sessions of this workspace, read from sidecars instead of whole journals.
+
+        `worker` marks a team worker's own session: every turn it records is internal, so
+        it never received a title. Those live beside the user's chats for read-only roles.
+        """
         directory = state_path(root, "sessions")
         if not directory.exists():
             return []
+        workspace = str(root.resolve())
         rows = []
         for path in sorted(
             directory.glob("*.jsonl"), key=lambda p: p.lstat().st_mtime, reverse=True
@@ -326,22 +487,27 @@ class Journal:
             if path.is_symlink():
                 continue
             try:
-                header, state, _ = cls.read(path)
-                if header.get("workspace") != str(root.resolve()):
+                info = path.stat()
+                entry = cls._index(path, info)
+                if entry.get("workspace") != workspace:
                     continue
                 rows.append(
                     {
                         "id": path.stem,
-                        "model": state.get("model") if state else None,
-                        "resumable": header.get("schema_version") in {2, SCHEMA_VERSION}
-                        and state is not None,
-                        "turns": state.get("turns", 0) if state else 0,
-                        "updated": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(),
+                        "model": entry.get("model"),
+                        "resumable": entry.get("schema_version") in (2, SCHEMA_VERSION)
+                        and entry["state"],
+                        "turns": entry.get("turns", 0),
+                        "updated": datetime.fromtimestamp(info.st_mtime, UTC).isoformat(),
+                        "title": entry["title"],
+                        "worker": entry["internal"] and entry["title"] is None,
                     }
                 )
             except (ValueError, OSError):
                 continue
-        return rows[:100]
+            if len(rows) == 100:
+                break
+        return rows
 
     @classmethod
     def latest(cls, root):

@@ -157,16 +157,31 @@ Merge the relevant fields into `.smok/settings.json`:
       "args": ["--stdio"],
       "env_vars": ["SERVICE_API_KEY"],
       "timeout_seconds": 30,
-      "read_only": ["lookup"]
+      "read_only": ["lookup"],
+      "enabled_tools": ["lookup", "create_ticket"]
     },
     "remote": {
       "url": "https://mcp.example.com/mcp",
       "headers_env": {"Authorization": "SMOK_MCP_AUTHORIZATION"},
       "timeout_seconds": 30
     }
-  }
+  },
+  "mcp_schema_budget": 24000
 }
 ```
+
+`enabled_tools` is an optional per-server allowlist of the server's own tool names.
+Without it every discovered tool is exposed; with it only the listed tools are, and
+the others are neither validated nor sent to the model. Changing the list changes the
+server configuration, so a remembered connection approval no longer applies.
+
+The specs of connected MCP tools accompany every model request, so their total size
+is bounded by `mcp_schema_budget` (serialized characters; default 24000, allowed
+1000–1000000). Tools are considered in the order servers were first connected and, per
+server, in discovery order; each one is included if it still fits. The rest are omitted
+and cannot be called. The omission is never silent: the `mcp_connect` result names the
+omitted tools, and the system prompt, `/extensions`, and `list_extensions` report how
+many each server lost. Prefer narrowing `enabled_tools` to raising the budget.
 
 Set `SMOK_MCP_AUTHORIZATION` to the complete header value (for example `Bearer …`).
 Secrets are resolved at connection time and are not put into the approval display.
@@ -191,6 +206,12 @@ behavior, not a sandbox. MCP subprocesses run on the **host**, even when shell t
 use Docker. HTTP servers execute remotely. Sampling, elicitation, and automatic
 side-effect retries are not enabled. Timeout/disconnect requires explicit reconnect;
 inspect state before retrying an action that may already have completed.
+
+The one exception is a tool in `read_only`: if its call times out or the connection
+drops, Smok reconnects once and repeats that call once, and the result says so. The
+reconnect reuses only the exact configuration the approved connection was started
+with, and only if the server returns the same tool specs as before; otherwise, and
+after a second failure, the server is left disconnected for an explicit `mcp_connect`.
 
 Discovery is capped at 200 tools and 10 pages per server. Local JSON Schema references
 are supported; external references are refused. Text and structured results use the
