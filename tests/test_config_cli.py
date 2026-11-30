@@ -37,7 +37,7 @@ def test_missing_key_and_invalid_selector(monkeypatch):
         "providers: []",
         "models: {bad: 3}",
         "default_model: 4",
-        "providers: {custom: {adapter: openai_compat}}\ndefault_model: custom/test",
+        "providers: {incomplete: {adapter: openai_compat}}\ndefault_model: incomplete/test",
     ],
 )
 def test_invalid_config_has_actionable_error(tmp_path, monkeypatch, content):

@@ -16,10 +16,10 @@ import yaml
 from smok.models.profiles import ModelConfig
 
 if __package__:
-    from .reporting import cell, table_row
+    from .reporting import attempt_summary, cell, table_row
     from .suite import digest
 else:
-    from reporting import cell, table_row
+    from reporting import attempt_summary, cell, table_row
     from suite import digest
 
 # Export only tested runtime controls, never credentials, endpoint settings, or defaults.
@@ -308,6 +308,17 @@ def qualify(
             "no_clear_preference",
             "This sample does not show a clear candidate advantage.",
         )
+    attempts = attempt_summary(
+        report, {identifier for cases in selected.values() for identifier in cases.values()}
+    )
+    if verdict == "candidate_supported" and (
+        attempts["interrupted"] or attempts["unfinished"] or attempts["retries"]
+    ):
+        verdict, reason = (
+            "exploratory_interrupted",
+            "The apparent advantage includes interrupted or retried cases. "
+            "Run a fresh fixed matrix before selecting this profile.",
+        )
     return {
         "schema_version": 2 if cross_model else 1,
         "comparison": "models" if cross_model else "variants",
@@ -327,6 +338,8 @@ def qualify(
             set(changed) - set(PROFILE_FIELDS) - {"name", "model", "adapter"}
         ),
         "run_status": report["status"],
+        "attempts": attempts,
+        "all_attempt_run_budget": report.get("budget"),
         "source_fingerprint": report["source_fingerprint"],
         "run_fingerprint": report["fingerprint"],
         "smok_version": report["smok_version"],
@@ -391,6 +404,11 @@ def markdown(result):
         "",
         f"Coverage: {result['paired_cases']}/{result['planned_pairs']} pairs across "
         f"{result['distinct_tasks']} tasks. Run status: {result['run_status']}.",
+        "",
+        f"Interrupted attempts: {result.get('attempts', {}).get('interrupted', 0)}; "
+        f"retries: {result.get('attempts', {}).get('retries', 0)}. "
+        "Per-profile totals below cover recorded cases; the JSON all_attempt_run_budget "
+        "retains whole-run consumption, including interruptions.",
         "",
         "| Profile | Pass | Correct | Verified | Completed | Requests | Tokens | Elapsed |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",

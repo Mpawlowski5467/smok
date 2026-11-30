@@ -1,21 +1,202 @@
 """Bounded journal projections for browsers, external CLI watchers, and snapshots."""
 
+import fcntl
 import json
+import os
 import re
 from collections import deque
+from contextlib import contextmanager
+from datetime import UTC, datetime
 
-from smok.journal import ID_PATTERN, MAX_RECORD, MAX_SESSION
-from smok.state import state_path
-from smok.types import Event, messages_from_data
+from smok.journal import ID_PATTERN, Journal
+from smok.state import state_path, write_json
+from smok.types import Event, messages_from_data, messages_to_data
+
+
+def excerpt(value, limit=320):
+    """Plain, bounded excerpts only; never serialize images or provider state."""
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value[: limit * 4].split())
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+def session_projection(root, identifier):
+    """Small sidebar projection without loading private image blobs or model calls."""
+    if not re.fullmatch(ID_PATTERN, identifier):
+        raise ValueError("Invalid session ID.")
+    path = state_path(root, "sessions", identifier + ".jsonl")
+    header, state, title = None, {}, "New session"
+    request, reply, completion, turn_seen = "", "", None, False
+    outcomes = deque(maxlen=3)
+    for segment in Journal.history_paths(path):
+        first = True
+        for item, _ in Journal.records(segment, strict=segment != path):
+            kind, data = item.get("type"), item["data"]
+            if first:
+                if (
+                    kind != "session_started"
+                    or data.get("workspace") != str(root)
+                    or data.get("id") != identifier
+                ):
+                    raise ValueError("Session belongs to another workspace.")
+                first = False
+                header = data
+                title = data.get("title", title)
+            if data.get("worker"):
+                continue
+            if kind == "session_state":
+                state = data
+            elif kind == "branch_created":
+                title = data.get("title", "Branched session")
+            elif kind == "turn_started" and not data.get("internal"):
+                request, reply, completion, turn_seen = (
+                    excerpt(data.get("prompt")),
+                    "",
+                    "running",
+                    True,
+                )
+                outcomes.clear()
+                if title == "New session":
+                    title = request
+            elif kind == "text_delta":
+                reply = (reply + str(data.get("text", "")))[:1280]
+            elif kind == "tool_call":
+                # The next assistant text is a new message after its tool work.
+                reply = ""
+            elif kind == "tool_result":
+                outcomes.append(
+                    {
+                        "tool": excerpt(data.get("name"), 60),
+                        "status": "error" if data.get("is_error") else "completed",
+                    }
+                )
+            elif kind == "turn_finished":
+                completion = excerpt(data.get("reason"), 60)
+            elif kind == "error":
+                completion = "error"
+    state_request, state_reply = "", ""
+    for message in state.get("messages", [])[-40:]:
+        role = message.get("role")
+        text = " ".join(
+            excerpt(block.get("text"))
+            for block in message.get("content", [])[:16]
+            if block.get("type") == "text"
+        )
+        if role == "user" and text:
+            state_request, state_reply = excerpt(text), ""
+        elif role == "assistant" and text:
+            state_reply = excerpt(text)
+    if not turn_seen:
+        # A rotated/compacted journal may only retain its conversation checkpoint.
+        request, reply = state_request, state_reply
+    elif completion != "running" and request == state_request and state_reply:
+        # Completed turns use the final persisted answer, after any narrated tool work.
+        reply = state_reply
+    if header is None:
+        raise ValueError("Missing session header.")
+    return {
+        "id": identifier,
+        "title": excerpt(title, 90) or "New session",
+        "model": state.get("model"),
+        "resumable": header.get("schema_version") in {2, 3} and bool(state),
+        "turns": state.get("turns", 0),
+        "updated": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(),
+        "summary": {
+            "request": request,
+            "reply": excerpt(reply),
+            "outcomes": list(outcomes),
+            "completion": completion,
+        },
+    }
+
+
+@contextmanager
+def inactive_journal(root, identifier):
+    """Hold both supported writer locks without opening or changing the journal."""
+    if not re.fullmatch(ID_PATTERN, identifier):
+        raise ValueError("Invalid session ID.")
+    descriptors = []
+    try:
+        for suffix, flags in ((".lock", os.O_RDWR | os.O_CREAT), (".jsonl", os.O_RDONLY)):
+            descriptor = os.open(
+                state_path(root, "sessions", identifier + suffix), flags | os.O_NOFOLLOW, 0o600
+            )
+            descriptors.append(descriptor)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise ValueError(
+                    "This chat is open in another Smok process. "
+                    "Close it there before moving it to Trash."
+                ) from exc
+        yield
+    finally:
+        for descriptor in reversed(descriptors):
+            os.close(descriptor)
+
+
+class SessionTrash:
+    """Reversible local visibility metadata; session journals stay untouched."""
+
+    def __init__(self, root):
+        self.root = root
+
+    def read(self):
+        path = state_path(self.root, "gui-session-trash.json")
+        if not path.exists():
+            return {}
+        if path.stat().st_size > 1_000_000:
+            raise ValueError("Chat Trash metadata exceeds its size limit.")
+        value = json.loads(path.read_text())
+        if not isinstance(value, dict) or any(
+            not re.fullmatch(ID_PATTERN, key) or not isinstance(stamp, str) or len(stamp) > 40
+            for key, stamp in value.items()
+        ):
+            raise ValueError("Invalid chat Trash metadata.")
+        return value
+
+    def contains(self, identifier):
+        return identifier in self.read()
+
+    def set(self, identifier, trashed):
+        if not re.fullmatch(ID_PATTERN, identifier):
+            raise ValueError("Invalid session ID.")
+        path = state_path(self.root, "gui-session-trash.json")
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        descriptor = os.open(
+            state_path(self.root, "gui-session-trash.lock"),
+            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW,
+            0o600,
+        )
+        try:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise ValueError(
+                    "Chat Trash is being updated in another window. Try again."
+                ) from exc
+            data = self.read()
+            if trashed:
+                data.setdefault(identifier, datetime.now(UTC).isoformat())
+            else:
+                data.pop(identifier, None)
+            if len(json.dumps(data).encode()) > 1_000_000:
+                raise ValueError("Chat Trash is full. Restore a chat before adding another.")
+            write_json(path, data)
+            return {"id": identifier, "trashed": trashed, "trashed_at": data.get(identifier)}
+        finally:
+            os.close(descriptor)
 
 
 def append_event(events, event):
     item = event.to_dict() if isinstance(event, Event) else event
-    if item["type"] == "text_delta":
+    if item["type"] in {"text_delta", "reasoning_delta"}:
         if (
             events
-            and events[-1]["type"] == "text_delta"
+            and events[-1]["type"] == item["type"]
             and events[-1]["data"].get("worker") == item["data"].get("worker")
+            and events[-1]["data"].get("kind") == item["data"].get("kind")
         ):
             events[-1] = {
                 **item,
@@ -28,28 +209,28 @@ def append_event(events, event):
     events.append(item)
 
 
-def journal_view(root, identifier, *, checkpoint=None):
+def journal_view(root, identifier, *, checkpoint=None, private=False):
     if not re.fullmatch(ID_PATTERN, identifier):
         raise ValueError("Invalid session ID.")
     path = state_path(root, "sessions", identifier + ".jsonl")
-    if path.stat().st_size > MAX_SESSION:
-        raise ValueError("Session exceeds 256 MiB.")
     events, state, selected = deque(maxlen=400), None, None
     finished = None
     title, count = "New session", 0
-    with path.open("rb") as stream:
-        while raw := stream.readline(MAX_RECORD + 1):
-            if len(raw) > MAX_RECORD:
-                raise ValueError("Session record exceeds 16 MiB.")
-            if not raw.endswith(b"\n"):
-                break
-            item = json.loads(raw)
-            if not isinstance(item, dict) or not isinstance(item.get("data"), dict):
-                raise ValueError("Invalid session record.")
+    paths = Journal.history_paths(path)
+    for segment in paths:
+        segment_first = True
+        for item, _ in Journal.records(segment, strict=segment != path):
             kind, data = item.get("type"), item["data"]
-            if not count and (kind != "session_started" or data.get("workspace") != str(root)):
+            if segment_first and (
+                kind != "session_started"
+                or data.get("workspace") != str(root)
+                or data.get("id") != identifier
+            ):
                 raise ValueError("Session belongs to another workspace.")
+            segment_first = False
             count += 1
+            if kind == "session_started" and title == "New session":
+                title = data.get("title", title)
             if kind == "session_state":
                 state = data
                 if finished == checkpoint and selected is None:
@@ -61,17 +242,23 @@ def journal_view(root, identifier, *, checkpoint=None):
                 title = data.get("title", "Branched session")[:100]
             if kind == "turn_started" and not data.get("internal") and title == "New session":
                 title = data.get("prompt", "New session")[:90]
-            append_event(events, item)
+            append_event(events, Journal.expand(root, item))
     state = selected if checkpoint is not None else state
     if state:
-        messages_from_data(state.get("messages"))
+        state = Journal.expand(root, state)
+        parsed = messages_from_data(state.get("messages"))
+        if not private:
+            state = {**state, "messages": messages_to_data(parsed)}
+    info = path.stat()
     return {
         "id": identifier,
         "title": title,
         "state": state,
         "events": list(events),
         "record_count": count,
-        "truncated_events": count > 400,
+        "journal_revision": f"{info.st_ino}:{info.st_size}:{info.st_mtime_ns}",
+        "truncated_events": count > 400
+        or bool(next(Journal.records(path))[0]["data"].get("segment")),
     }
 
 
@@ -86,7 +273,7 @@ def share_projection(view, *, include_tools=False):
                 blocks.append({"type": "text", "text": b["text"]})
             elif b["type"] == "image":
                 blocks.append({"type": "text", "text": "[Image omitted from share]"})
-            elif include_tools:
+            elif include_tools and b["type"] in {"tool_call", "tool_result"}:
                 blocks.append(b)
         if blocks:
             messages.append({"role": message["role"], "content": blocks})

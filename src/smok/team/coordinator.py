@@ -13,6 +13,7 @@ from smok.models import create_adapter
 from smok.models.base import ModelError
 from smok.models.profiles import resolve_model
 from smok.permissions import PermissionPolicy
+from smok.python_runtime import inherit_runtime
 from smok.state import state_path, write_json
 from smok.team.config import EDIT_TOOLS, READ_TOOLS, TeamConfig
 from smok.team.worktrees import Worktrees, snapshot
@@ -58,6 +59,7 @@ class Team:
         self.emit = emit or (lambda event: None)
         self.semaphore = asyncio.Semaphore(self.config.max_workers)
         self.approval_lock = asyncio.Lock()
+        self.worker_limits, self.paused, self.pauses = set(), {}, 0
         self.driving = False
         self.snapshot_recorded = False
         self.denied_in_turn = False
@@ -156,8 +158,27 @@ class Team:
             },
         }
 
+    @contextlib.asynccontextmanager
+    async def awaiting_user(self):
+        """Worker time limits measure work, not how long the user takes to answer."""
+        clock = asyncio.get_running_loop().time
+        self.pauses += 1
+        for limit in self.worker_limits - self.paused.keys():
+            if limit.when() is not None:
+                self.paused[limit] = max(0.0, limit.when() - clock())
+                limit.reschedule(None)
+        try:
+            yield
+        finally:
+            self.pauses -= 1
+            if not self.pauses:
+                for limit, remaining in self.paused.items():
+                    if limit in self.worker_limits:
+                        limit.reschedule(clock() + remaining)
+                self.paused.clear()
+
     async def approve_child(self, prepared):
-        async with self.approval_lock:
+        async with self.awaiting_user(), self.approval_lock:
             data = prepared.permission_data()
             data.update(
                 backend=self.agent.tools.sandbox.backend, image=self.agent.tools.sandbox.image
@@ -234,6 +255,8 @@ class Team:
             )
             registry = ToolRegistry(Workspace(root), mode="build" if role == "edit" else "plan")
             registry.sandbox = self.agent.tools.sandbox
+            registry.settings.sandbox = self.agent.tools.sandbox
+            inherit_runtime(registry.settings, self.agent.tools.settings)
             registry.mode_ceiling = lambda: self.agent.tools.mode
             registry.allowed_tools = (
                 (EDIT_TOOLS if role == "edit" else READ_TOOLS) if tools is None else tools
@@ -267,8 +290,10 @@ class Team:
                 "session": journal.id if journal else None,
                 "check": None,
             }
+            limit = None
             try:
-                async with asyncio.timeout(self.config.timeout_seconds):
+                async with asyncio.timeout(self.config.timeout_seconds) as limit:
+                    self.worker_limits.add(limit)
                     for prompt in prompts or [task]:
                         async with aclosing(child.run(prompt, internal=True)) as events:
                             async for event in events:
@@ -309,12 +334,23 @@ class Team:
             except (ToolError, OSError, ValueError) as exc:
                 result["errors"].append(str(exc)[:2000])
             finally:
+                self.worker_limits.discard(limit)
                 try:
                     await registry.close()
                 finally:
                     if journal:
                         journal.close()
                     self.agent.save()
+                    self.emit(
+                        Event(
+                            "worker_evidence",
+                            {
+                                "id": identifier,
+                                "workspace": str(root),
+                                "checks": registry.shell_evidence[-50:],
+                            },
+                        )
+                    )
             result.update(summary=final_text(child), usage=child.usage.export())
             self.emit(
                 Event(
@@ -395,7 +431,20 @@ class Team:
             )
             result = await self.worker(**spec, root=path)
             if spec["role"] == "edit":
-                patch = await checkpoint_operation(lambda: worktrees.patch(path, baseline))
+                details = await checkpoint_operation(
+                    lambda: worktrees.patch(path, baseline, details=True)
+                )
+                patch = details.pop("patch")
+                self.emit(
+                    Event(
+                        "worker_evidence",
+                        {
+                            "id": result.get("id", f"{worktrees.id}-{index}"),
+                            "workspace": str(path),
+                            **details,
+                        },
+                    )
+                )
                 patch_path = worktrees.directory / f"worker-{index}.patch"
                 patch_path.write_text(patch)
                 result["patch"] = str(patch_path)
@@ -413,14 +462,20 @@ class Team:
 
     def evidence(self):
         # Deterministic compact handoff: no additional summarizer call can consume the next rung.
-        return json.dumps(
-            {
-                "task": self.agent.current_prompt[:6000],
-                "recent_exchanges": messages_to_data(self.agent.messages[-6:], images=False),
-                "commands": self.agent.tools.shell_evidence[-6:],
-            },
-            ensure_ascii=False,
-        )[-12000:]
+        value = {
+            "task": self.agent.current_prompt[:6000],
+            "recent_exchanges": messages_to_data(self.agent.messages[-6:], images=False),
+            "commands": self.agent.tools.shell_evidence[-6:],
+        }
+        # Drop the oldest evidence first; slicing the text would cut the task and the JSON.
+        while len(text := json.dumps(value, ensure_ascii=False)) > 12000:
+            if value["recent_exchanges"]:
+                value["recent_exchanges"].pop(0)
+            elif value["commands"]:
+                value["commands"].pop(0)
+            else:
+                value["task"] = value["task"][: len(value["task"]) // 2]
+        return text
 
     async def run(self, prompt, *, images=None):
         if self.driving:
@@ -473,6 +528,8 @@ class Team:
                 )
             current = prompt
             final = None
+            # Escalation restarts this request, not the conversation before it.
+            earlier = len(self.agent.messages)
             for index, model in enumerate(models):
                 self.escalated = index > 0
                 if self.active_config != model:
@@ -522,7 +579,7 @@ class Team:
                         "handoff": handoff,
                     },
                 )
-                self.agent.messages = []
+                self.agent.messages = self.agent.messages[:earlier]
                 self.agent.tools.workspace.read_hashes.clear()
                 current = (
                     prompt

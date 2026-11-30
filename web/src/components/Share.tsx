@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, Link, Trash2 } from 'lucide-react';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
@@ -73,7 +73,15 @@ export function ShareDialog({
     [busy, setBusy] = useState(false),
     [created, setCreated] = useState(''),
     [issue, setIssue] = useState('');
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
   const report = (error: string) => {
+    if (!alive.current) return;
     setIssue(error);
     onError(error);
   };

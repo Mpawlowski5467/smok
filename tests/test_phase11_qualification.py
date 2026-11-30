@@ -137,6 +137,27 @@ def reseal(report):
     report["fingerprint"] = suite.digest(report["spec"])
 
 
+def test_resumed_interrupted_samples_cannot_silently_support_a_profile():
+    report = report_fixture()
+    case = report["plan"][1]
+    report["attempts"] = [
+        {**case, "status": "interrupted", "evidence": "interrupted"},
+        {**case, "status": "finished", "evidence": "retry"},
+    ]
+    report["budget"] = {"requests": 99, "usage": {"requests": 99}}
+    result = qualify.qualify(report)
+    assert result["verdict"] == "exploratory_interrupted"
+    assert result["attempts"]["interrupted"] == result["attempts"]["retries"] == 1
+    assert result["all_attempt_run_budget"]["requests"] == 99
+    assert "Interrupted attempts: 1; retries: 1" in qualify.markdown(result)
+
+
+def test_interruption_in_unselected_profile_does_not_change_comparison():
+    report = report_fixture()
+    report["attempts"] = [{"id": "unselected", "status": "interrupted"}]
+    assert qualify.qualify(report)["verdict"] == "candidate_supported"
+
+
 def fail(row, *, code=True, verify=True, stop="time_limit"):
     row.update(passed=False, check_passed=code, stop_reason=stop)
     row["verification"]["passed"] = verify

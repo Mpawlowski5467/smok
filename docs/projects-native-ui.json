@@ -1,0 +1,21 @@
+{
+  "smok_version": "0.12.2",
+  "date": "2026-11-29",
+  "platform": "Apple Silicon macOS",
+  "passed": true,
+  "external_inference_requests": 0,
+  "checks": [
+    "Native app opens Projects welcome without an automatic directory dialog",
+    "Existing Smok project opens in its own window with GPT-6-Astra selection preserved",
+    "Resuming the saved chat enables normal model, permission, composer and tool controls",
+    "Workspace project button opens welcome and retains Back to smok",
+    "Three-step new-project guide accepts name, parent, goal, audience and optional stack",
+    "New project opens in an independent window on a distinct authenticated loopback origin",
+    "Generated PROJECT.md contains the entered goal, audience and TypeScript preference",
+    "Chat preview reports the empty chat accurately",
+    "Moving a disposable chat to Trash shows Undo and creates a usable replacement chat",
+    "Undo restores the disposable chat to the sidebar",
+    "Removing the disposable project from recents leaves a clear files-unchanged notice",
+    "Quit closes native windows before owned disposable fixture cleanup"
+  ]
+}

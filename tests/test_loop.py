@@ -54,7 +54,10 @@ async def test_read_write_shell_and_followup_share_one_loop(tmp_path):
     events = [e async for e in model_agent.run("Update it")]
     assert (tmp_path / "a.txt").read_text() == "new"
     assert sum(e.type == "permission_requested" for e in events) == 2
-    assert events[-1].data == {"reason": "complete", "iterations": 4}
+    assert events[-1].data["reason"] == "complete"
+    assert events[-1].data["iterations"] == 4
+    assert events[-1].data["seconds"] >= 0
+    assert events[-1].data["finished_at"] > 0
     assert "new" in [e.data["content"] for e in events if e.type == "tool_result"][-1]
     assert model_agent.model.histories[-1][-1].content[0].tool_call_id == "c1"
 
@@ -121,7 +124,9 @@ async def test_malformed_call_can_recover(tmp_path):
 async def test_iteration_cap_stops_looping(tmp_path):
     model_agent = agent(tmp_path, [[call("list_dir", {}), STOP]] * 3, max_iterations=2)
     events = [e async for e in model_agent.run("Loop")]
-    assert events[-1].data == {"reason": "iteration_limit", "iterations": 2}
+    assert events[-1].data["reason"] == "iteration_limit"
+    assert events[-1].data["iterations"] == 2
+    assert events[-1].data["seconds"] >= 0
     assert len(model_agent.model.histories) == 2
 
 

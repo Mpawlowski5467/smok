@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/dragon_logo.png" width="112" alt="Smok dragon"></p>
 <h1 align="center">Smok</h1>
-<p align="center"><strong>A small dragon for your code.</strong><br>Local models and hosted APIs. One coding loop.</p>
+<p align="center"><strong>A small dragon for your code.</strong><br>Local models, connected accounts, and hosted APIs. One coding loop.</p>
 <p align="center">
   <a href="https://github.com/Mpawlowski5467/smok/actions/workflows/checks.yml"><img src="https://github.com/Mpawlowski5467/smok/actions/workflows/checks.yml/badge.svg" alt="Checks"></a>
   <img src="https://img.shields.io/badge/Python-3.12%2B-blue" alt="Python 3.12 or newer">
@@ -17,6 +17,11 @@ Tauri desktop app; all three share the same Python agent core.
 six further evaluation and reliability milestones. The code has automated regression
 coverage and local model measurements. Model-generated repairs can still be wrong
 or incomplete; the [results below](#model-evaluation-results) include those failures.
+See the [current engineering status](docs/current-status.md) for the unreleased
+reliability update, validation evidence, and remaining release gates.
+
+The desktop welcome screen supports [multiple projects and guided setup](docs/projects.md).
+Chats include [local previews and reversible Trash](docs/sessions.md).
 
 ![Smok showing a proposed edit, approval controls, and workspace context](docs/screenshots/approval-desktop.png)
 
@@ -31,11 +36,11 @@ the approval workflow; it is separate from the live model evaluations.*
 | **Reviewable execution** | Plan/build modes, per-action approvals, scoped `AGENTS.md`, stale-read checks, unified diffs, recorded command results, and a self-review before completion. |
 | **Recovery** | Shadow Git checkpoints, conflict-aware undo, persisted sessions, resume, and retention of partial work when a turn stops. |
 | **Context and budgets** | File pins, context inspection, structured compaction, editable handoffs, token/cost accounting, and request, turn, and time limits. |
-| **Model controls** | Anthropic and OpenAI-compatible adapters, configurable endpoints, prompt/tool/edit presets, optional reasoning and sampling controls, and explicit profile export. |
+| **Model controls** | Local and hosted API adapters, connected Codex/Claude subscriptions in the same chat, configurable endpoints, prompt/tool/edit presets, optional reasoning and sampling controls, and explicit profile export. |
 | **Extensions** | MCP stdio/HTTP servers, skills, Markdown commands, recipes, approved hooks, web fetching/search, and Playwright MCP integration. |
 | **Team workflows** | Role routing, workers, councils in isolated worktrees, explicit candidate acceptance, background processes, and an optional SSH/Docker runner. |
 | **Interfaces** | Streaming CLI/JSONL, React browser UI, Tauri desktop wrapper, session/context panels, setup diagnostics, image input, and optional browser dictation. |
-| **Evaluation** | 34 tasks across the Phase 7/10/11/12 suites, independent graders, final-file verification, bounded runs, paired comparisons, and recorded failures. |
+| **Evaluation** | 37 tasks across the Phase 7/10/11/12/13 suites, independent graders, final-file verification, bounded runs, paired comparisons, and recorded failures. |
 
 See [architecture](docs/architecture.md), [extensions](docs/extensions.md),
 [teamwork](docs/teamwork.md), and [GUI](docs/gui.md) for behavior and integration limits.
@@ -43,7 +48,8 @@ See [architecture](docs/architecture.md), [extensions](docs/extensions.md),
 ## Quick start
 
 Requires **Python 3.12+, [uv](https://docs.astral.sh/uv/), Git, ripgrep (`rg`)**, and
-a running tool-capable model endpoint. The `lsp` extra adds the Python language server.
+a tool-capable local/API model or a supported subscription with its official coding
+CLI installed. The `lsp` extra adds the Python language server.
 Node is needed for frontend development or rebuilding assets, not for using the
 bundled browser interface. Native builds additionally require Rust and platform tools.
 
@@ -90,9 +96,22 @@ See the [CLI reference](docs/cli.md) for permissions, exit codes, budgets, and s
 | `ollama/MODEL` | OpenAI-compatible, `127.0.0.1:11434/v1` | Optional `OLLAMA_API_KEY` |
 | `local/MODEL` | OpenAI-compatible, `127.0.0.1:1234/v1` | Optional `SMOK_API_KEY` |
 | `anthropic/MODEL` | Anthropic Messages | `ANTHROPIC_API_KEY` |
-| `openai/MODEL` | OpenAI Chat Completions | `OPENAI_API_KEY` |
+| `openai/MODEL` | OpenAI Responses | `OPENAI_API_KEY` |
+| `openai-chat/MODEL` | OpenAI Chat Completions | `OPENAI_API_KEY` |
 | `gemini/MODEL` | Gemini's OpenAI-compatible route | `GEMINI_API_KEY` |
 | `openrouter/MODEL` | OpenRouter | `OPENROUTER_API_KEY` |
+| `native:codex:MODEL` | Official Codex CLI as a model transport; Smok runs the tool loop | Codex subscription sign-in |
+| `native:claude-code:MODEL` | Official Claude Code CLI as a model transport; Smok runs the tool loop | Claude subscription sign-in |
+
+The **Connections** panel also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
+Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs. Sign in through the
+official Codex or Claude Code installation, then choose that account's model in
+**Active model**. Switching models keeps the same chat, context, permissions,
+Workbench, and workspace tools. Account responses appear when each structured
+model call completes; CLI retries and token/output allowances are not provider hard
+caps, and subscription usage has no Smok dollar price. These account routes never
+fall back to API billing. Separate native runs remain an explicit advanced option. See
+[model connections](docs/connections.md) for the full provider list, setup, and billing boundaries.
 
 Use a model ID available at your endpoint. Keys come from environment variables or
 the GUI's local key settings; `.env` files are not loaded automatically.
@@ -170,7 +189,7 @@ archives stay in ignored `evals/results/`; they are not included in this reposit
 
 ## Checks and development
 
-The current Python regression suite passes **614 tests**. CI runs deterministic
+The current Python regression suite passes **712 tests**. CI runs deterministic
 Python checks, the frontend build, browser scenarios, and wheel/source verification;
 it does not spend a live model API budget. See [validation](docs/validation.md) for
 dated results, exact scope, and remaining checks.
@@ -197,9 +216,11 @@ signed/notarized releases.
 ## Permissions and data
 
 Smok stores sessions, tool outputs, checkpoints, and local settings under `.smok/`
-in each workspace. Add that directory to your project's ignore file. GUI-saved keys
-are owner-only local files, **not encrypted keychain entries**. Model requests go to
-the selected provider; using a hosted model sends the selected context to that service.
+in each workspace. Add that directory to your project's ignore file. By default,
+GUI-saved keys use owner-only local files, **not encrypted storage**. Optional OS
+credential storage requires an [explicit migration](docs/gui.md#settings-and-credentials).
+Model requests go to the selected provider; using a hosted model sends the selected
+context to that service.
 
 Approvals and path checks are not operating-system isolation. The default shell runs
 as your user. An optional Docker backend isolates shell commands only; model HTTP
@@ -215,6 +236,16 @@ and the [roadmap](docs/roadmap.md).
 
 The immediate next work is fresh-task qualification after tuning, repeated byte-range
 validation on the current runtime, and broader platform/provider validation.
-The source and dragon artwork do not yet have a selected open-source license.
 `smok-harness` is the Python distribution name and `smok` is the command; this source
 publication does not publish a package or a signed desktop release.
+
+## License
+
+Smok's original source code and documentation are licensed under
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE) for scope and attribution. Dependencies
+and external provider tools retain their own licenses and terms.
+
+The supplied dragon artwork, its copies, and derived application icons are
+**excluded** from that license grant: authorship and reuse permission have not
+been established. See [brand provenance](docs/brand.md). Artwork clearance and
+dependency notices remain requirements before public binary distribution.

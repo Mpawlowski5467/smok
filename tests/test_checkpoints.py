@@ -1,5 +1,6 @@
 import asyncio
 import os
+import shutil
 import subprocess
 
 import pytest
@@ -268,3 +269,248 @@ def test_changed_ignore_rule_does_not_hide_previously_snapshotted_file(tmp_path)
     checkpoints.undo()
     assert (tmp_path / "a").read_text() == "before"
     assert not (tmp_path / ".gitignore").exists()
+
+
+def replace_node(path, kind):
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+    if kind == "directory":
+        (path / "nested").mkdir(parents=True)
+        (path / "nested/module.py").write_text("directory contents")
+    elif kind == "symlink":
+        path.symlink_to("elsewhere")
+    else:
+        path.write_text("file contents")
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ("file", "directory"),
+        ("directory", "file"),
+        ("symlink", "directory"),
+        ("directory", "symlink"),
+    ],
+)
+def test_checkpoint_type_transitions_restore_and_undo(tmp_path, old, new):
+    path = tmp_path / "module"
+    replace_node(path, old)
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    baseline = checkpoints.finish()["after"]["entries"]
+    checkpoints.begin()
+    replace_node(path, new)
+    changed = checkpoints.finish()["after"]["entries"]
+    assert baseline != changed
+    checkpoints.restore_to(1)
+    assert checkpoints._snapshot()["entries"] == baseline
+    checkpoints.undo()  # Undo the restore itself, including its directory transitions.
+    assert checkpoints._snapshot()["entries"] == changed
+    checkpoints.undo()
+    assert checkpoints._snapshot()["entries"] == baseline
+
+
+@pytest.mark.parametrize("extra", ["new.txt", "ignored.txt", "empty-directory"])
+def test_transition_undo_preserves_untracked_descendants(tmp_path, extra):
+    path = tmp_path / "module"
+    path.write_text("original")
+    (tmp_path / ".gitignore").write_text("ignored.txt\n")
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    replace_node(path, "directory")
+    checkpoints.finish()
+    addition = path / extra
+    if extra == "empty-directory":
+        addition.mkdir()
+    else:
+        addition.write_text("later user work")
+    with pytest.raises(ToolError, match="files changed since"):
+        checkpoints.undo()
+    assert addition.exists()
+    assert (path / "nested/module.py").read_text() == "directory contents"
+
+
+def test_transition_undo_rolls_back_after_restore_failure(tmp_path, monkeypatch):
+    path = tmp_path / "module"
+    replace_node(path, "directory")
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    replace_node(path, "file")
+    after = checkpoints.finish()["after"]["entries"]
+    restore = checkpoints._restore
+    failed = False
+
+    def fail_once(name, entry):
+        nonlocal failed
+        if name.endswith("module.py") and not failed:
+            failed = True
+            raise OSError("injected restore failure")
+        restore(name, entry)
+
+    monkeypatch.setattr(checkpoints, "_restore", fail_once)
+    with pytest.raises(OSError, match="injected"):
+        checkpoints.undo()
+    assert checkpoints._snapshot()["entries"] == after
+    assert checkpoints.list()[0]["undone"] is False
+
+
+def test_directory_replaced_by_external_symlink_never_snapshots_target(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "private.txt").write_text("unrelated data")
+    path = root / "module"
+    replace_node(path, "directory")
+    checkpoints = Checkpoints(root)
+    checkpoints.begin()
+    shutil.rmtree(path)
+    path.symlink_to(outside, target_is_directory=True)
+    after = checkpoints.finish()["after"]["entries"]
+    assert set(after) == {"module"} and after["module"]["kind"] == "symlink"
+    checkpoints.undo()
+    assert (path / "nested/module.py").read_text() == "directory contents"
+    assert (outside / "private.txt").read_text() == "unrelated data"
+
+
+def test_empty_directory_transition_survives_later_turn_and_both_undos(tmp_path):
+    path = tmp_path / "module"
+    path.write_text("before")
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    path.unlink()
+    path.mkdir()
+    record = checkpoints.finish()
+    assert record["after"]["entries"]["module"] == {"kind": "directory"}
+    checkpoints.begin()
+    path.rmdir()
+    path.write_text("later file")
+    checkpoints.finish()
+    checkpoints.undo()
+    assert path.is_dir() and not list(path.iterdir())
+    checkpoints.undo()
+    assert path.read_text() == "before"
+
+
+def test_empty_directory_transition_preserves_external_descendants(tmp_path):
+    path = tmp_path / "module"
+    path.write_text("before")
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    path.unlink()
+    path.mkdir()
+    checkpoints.finish()
+    (path / "user.txt").write_text("preserve")
+    with pytest.raises(ToolError, match="files changed since"):
+        checkpoints.undo()
+    assert (path / "user.txt").read_text() == "preserve"
+
+
+def add_repository(parent, name, *, gitlink=True):
+    directory = parent / name
+    directory.mkdir()
+    init_repo(directory)
+    (directory / "file.py").write_text("committed\n")
+    git(directory, "add", "file.py")
+    git(directory, "commit", "-qm", "fixture")
+    if gitlink:
+        commit = git(directory, "rev-parse", "HEAD").decode().strip()
+        git(parent, "update-index", "--add", "--cacheinfo", "160000", commit, name)
+    return directory
+
+
+@pytest.mark.parametrize("outer_git", [False, True])
+def test_checkpoint_captures_nested_repository_changes_without_modifying_indexes(
+    tmp_path, outer_git
+):
+    if outer_git:
+        init_repo(tmp_path)
+    module = add_repository(tmp_path, "module", gitlink=outer_git)
+    nested = add_repository(module, "nested")
+    (module / ".gitignore").write_text("ignored.txt\n")
+    (module / "ignored.txt").write_text("ignored private fixture")
+    (module / "loose.txt").write_text("untracked before\n")
+    (module / "file.py").write_text("dirty before\n")
+    repositories = [module, nested] + ([tmp_path] if outer_git else [])
+    indexes = {path: (path / ".git/index").read_bytes() for path in repositories}
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    (module / "file.py").write_text("changed\n")
+    (nested / "file.py").write_text("nested changed\n")
+    (module / "loose.txt").unlink()
+    (nested / "new.txt").write_text("created\n")
+    signature, diff, paths = checkpoints.review()
+    assert signature and "+nested changed" in diff
+    assert set(paths) == {
+        "module/file.py",
+        "module/loose.txt",
+        "module/nested/file.py",
+        "module/nested/new.txt",
+    }
+    record = checkpoints.finish()
+    assert "module/ignored.txt" not in record["after"]["entries"]
+    assert not any(".git" in path.split("/") for path in record["after"]["entries"])
+    checkpoints.undo()
+    assert (module / "file.py").read_text() == "dirty before\n"
+    assert (module / "loose.txt").read_text() == "untracked before\n"
+    assert (nested / "file.py").read_text() == "committed\n"
+    assert not (nested / "new.txt").exists()
+    assert (module / "ignored.txt").read_text() == "ignored private fixture"
+    assert all((path / ".git/index").read_bytes() == raw for path, raw in indexes.items())
+
+
+def test_submodule_listing_never_follows_an_outside_directory_link(tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (outside / "private.txt").write_text("outside fixture")
+    init_repo(root)
+    module = add_repository(root, "module")
+    (module / "outside").symlink_to(outside, target_is_directory=True)
+    checkpoints = Checkpoints(root)
+    checkpoints.begin()
+    (module / "file.py").write_text("changed\n")
+    record = checkpoints.finish()
+    assert record["after"]["entries"]["module/outside"]["kind"] == "symlink"
+    assert not any(name.startswith("module/outside/") for name in record["after"]["entries"])
+    checkpoints.undo()
+    assert (outside / "private.txt").read_text() == "outside fixture"
+
+
+def test_checkpoint_handles_initialized_submodule_git_pointer_file(tmp_path):
+    init_repo(tmp_path)
+    module = add_repository(tmp_path, "module")
+    metadata = tmp_path / ".git/modules/module"
+    metadata.parent.mkdir()
+    shutil.move(module / ".git", metadata)
+    (module / ".git").write_text("gitdir: ../.git/modules/module\n")
+    git(module, "config", "core.worktree", str(module))
+    original_index = (metadata / "index").read_bytes()
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    (module / "file.py").write_text("changed\n")
+    assert checkpoints.finish()["changes"] == ["module/file.py"]
+    checkpoints.undo()
+    assert (module / "file.py").read_text() == "committed\n"
+    assert (module / ".git").is_file()
+    assert (metadata / "index").read_bytes() == original_index
+
+
+def test_uninitialized_submodule_is_empty_or_explicitly_refused(tmp_path):
+    init_repo(tmp_path)
+    module = add_repository(tmp_path, "module")
+    shutil.rmtree(module)
+    checkpoints = Checkpoints(tmp_path)
+    # Missing and empty submodules have no source bytes to capture.
+    checkpoints.begin()
+    assert checkpoints.finish()["changes"] == []
+    module.mkdir()
+    checkpoints.begin()
+    assert checkpoints.finish()["changes"] == []
+    (module / "unavailable.txt").write_text("preserve local data")
+    with pytest.raises(ToolError, match="Initialize or repair the submodule"):
+        checkpoints.begin()
+    assert checkpoints.lock is None
+    assert (module / "unavailable.txt").read_text() == "preserve local data"

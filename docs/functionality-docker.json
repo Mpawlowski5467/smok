@@ -1,0 +1,18 @@
+{
+  "date": "2026-11-29",
+  "passed": true,
+  "runtime": "Docker via OrbStack",
+  "server_version": "29.8.2",
+  "image": "python:3.12-slim",
+  "image_id": "sha256:a39549e211a16149edf74e5fdc9ef03a6767e46cd987c5048b6659b6c9904c94",
+  "external_inference_requests": 0,
+  "elapsed_seconds": 1.554,
+  "checks": [
+    "real container writes are visible in disposable workspace",
+    "Git and Smok metadata stay read-only",
+    "container system filesystem stays read-only",
+    "only loopback network is available",
+    "timed-out container is removed",
+    "no container remains bound to fixture workspace"
+  ]
+}

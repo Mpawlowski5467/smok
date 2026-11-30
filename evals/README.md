@@ -7,6 +7,20 @@ complete passes with an explicit 64K-context Gemma profile; its 32K-context vali
 remains **1/3**. These are known regressions, separate from the original comparison
 and from fresh-project qualification. Failed pilots and fixed validations are retained.
 
+The additional `--suite phase13` contains three fresh holdout workflows:
+`tenant-round-robin` repairs fair scheduling and input validation,
+`streaming-digests` implements bounded file reads and hash selection, and
+`rectangular-rotation` checks rectangular shapes and independent deep copies. Each
+task permits edits to two package modules, keeps public tests read-only, and requires
+the exact public check command after final edits. Independent graders verify edge
+cases and scope separately. Adding this suite does not change historical suite results.
+
+```sh
+uv run python evals/run.py --suite phase13 --list --split holdout
+uv run python evals/run.py --suite phase13 --split holdout \
+  --model ollama/YOUR_INSTALLED_MODEL --variant baseline --allow-tools --allow-shell
+```
+
 Version 0.12 adds `--suite phase12`: four original projects and alternating complete
 model/variant execution order. `qualify.py --candidate-model MODEL` compares two
 explicit model/profile pairs within one run and exports a `baseline` or `candidate`
@@ -82,6 +96,16 @@ self-check count, check output, and Phase 2 undo results. Phase 2 additionally r
 specified tools to have succeeded. Events and pre-undo generated files are saved under
 Git-ignored `evals/results/`. `check_passed` measures file correctness even at a limit;
 `passed` additionally requires a completed turn and the task's tool/undo checks.
+
+Reports also show retained attempt counts, interruptions, unfinished attempts, retries,
+and all-attempt budget consumption. Case scores and per-profile summaries use the
+final recorded result per case, including failures; a retry is not another independent
+repeat. Interrupted work
+still contributes to the whole-run budget even if a later attempt finishes the case.
+`qualify.py` downgrades an otherwise supported candidate to `exploratory_interrupted`
+when its selected comparison includes interrupted, unfinished, or retried attempts.
+Run a fresh fixed matrix before using that apparent advantage to select a profile.
+These additions preserve earlier reports and results rather than rewriting their scores.
 
 These are smoke evals, not a general coding benchmark. Temporary directories separate
 fixture data but do not sandbox host commands or generated Python. Usage includes

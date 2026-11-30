@@ -1,5 +1,6 @@
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from importlib.resources import files
 from pathlib import Path
@@ -7,6 +8,7 @@ from urllib.parse import urlparse
 
 import yaml
 
+from smok.secrets import protect
 from smok.tuning import EDIT_FORMATS, PROMPT_STYLES, TOOL_SETS
 
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
@@ -24,6 +26,9 @@ class ModelConfig:
     max_output_tokens: int = 4096
     timeout_seconds: float = 180.0
     context_window: int = 32768
+    context_mode: str = "auto"
+    context_limits: dict = field(default_factory=dict)
+    context_identity: str | None = None
     compact_at: float = 0.8
     keep_recent: int = 4
     chars_per_token: float = 3.0
@@ -41,10 +46,11 @@ class ModelConfig:
     prices: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self):
+        protect(self.api_key_env)
         for name, upper in (("temperature", 2), ("top_p", 1)):
             value = getattr(self, name)
             if value is not None and (
-                self.adapter != "openai_compat"
+                self.adapter not in {"openai_compat", "openai_responses", "ollama"}
                 or isinstance(value, bool)
                 or not isinstance(value, (int, float))
                 or not 0 <= value <= upper
@@ -57,12 +63,22 @@ class ModelConfig:
         if self.reasoning_effort is not None and (
             not isinstance(self.reasoning_effort, str)
             or self.reasoning_effort not in REASONING_EFFORTS
-            or self.adapter != "openai_compat"
+            or self.adapter not in {"openai_compat", "openai_responses", "ollama"}
         ):
             raise ValueError(
                 "reasoning_effort requires an OpenAI-compatible adapter and a supported "
                 "effort name, or null for the provider default. Model support varies."
             )
+        if self.adapter == "ollama" and self.reasoning_effort not in {
+            None,
+            "none",
+            "low",
+            "medium",
+            "high",
+        }:
+            raise ValueError("Ollama reasoning effort must be none, low, medium, high, or null.")
+        if self.context_mode not in {"auto", "manual"}:
+            raise ValueError("context_mode must be auto or manual.")
         for name, choices in (
             ("prompt_style", PROMPT_STYLES),
             ("tool_set", TOOL_SETS),
@@ -117,7 +133,7 @@ class ModelConfig:
                 raise ValueError("Prices must be finite nonnegative numbers.")
 
     def api_key(self) -> str | None:
-        key = os.getenv(self.api_key_env)
+        key = os.getenv(self.api_key_env) if self.api_key_env else None
         if self.key_required and not key:
             raise ValueError(f"Set {self.api_key_env} in your shell before using {self.name}.")
         return key
@@ -149,6 +165,8 @@ def resolve_model(
     name = selector or os.getenv("SMOK_MODEL") or data["default_model"]
     if not isinstance(name, str):
         raise ValueError("The model name must be a provider/model string.")
+    if name.startswith("native:"):
+        return _native_model(name, data["models"].get(name, {}), base_url=base_url)
     provider, sep, model = name.partition("/")
     if not sep or not model or provider not in data["providers"]:
         raise ValueError(
@@ -156,6 +174,8 @@ def resolve_model(
             + ", ".join(data["providers"])
         )
     profile = {**data["providers"][provider], **data["models"].get(name, {})}
+    if profile.get("context_mode") == "auto":
+        profile.pop("context_window", None)
     if not isinstance(profile.get("base_url", ""), str) or not profile.get("base_url"):
         raise ValueError("Each provider must define a base_url.")
     if not isinstance(profile.get("base_url_env", ""), str):
@@ -167,7 +187,7 @@ def resolve_model(
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username:
         raise ValueError("The base URL must be an HTTP(S) endpoint without embedded credentials.")
     adapter = profile.get("adapter")
-    if adapter not in {"anthropic", "openai_compat"}:
+    if adapter not in {"anthropic", "openai_compat", "openai_responses", "ollama"}:
         raise ValueError(f"Unknown adapter: {adapter}")
     tokens = profile.get("max_output_tokens", 4096)
     timeout = profile.get("timeout_seconds", 180)
@@ -184,6 +204,9 @@ def resolve_model(
         token_parameter=parameter,
         max_output_tokens=tokens,
         timeout_seconds=timeout,
+        context_mode=profile.get(
+            "context_mode", "manual" if "context_window" in profile else "auto"
+        ),
         **{
             key: profile[key]
             for key in (
@@ -207,3 +230,54 @@ def resolve_model(
             if key in profile
         },
     )
+
+
+def _native_model(name, profile, *, base_url=None):
+    profile = dict(profile)
+    if profile.get("context_mode") == "auto":
+        profile.pop("context_window", None)
+    match = re.fullmatch(r"native:(codex|claude-code):([A-Za-z0-9][A-Za-z0-9._:/+-]*)", name)
+    if not match or len(name) > 200:
+        raise ValueError("Choose a valid connected account model from the model picker.")
+    if base_url:
+        raise ValueError(
+            "Connected account models use the official CLI; remove the endpoint override."
+        )
+    values = dict(
+        name=name,
+        model=match[2],
+        adapter="native_cli",
+        base_url=f"native://{match[1]}",
+        api_key_env="",
+        key_required=False,
+        local=False,
+        vision=True,
+        context_window=65536,
+        max_output_tokens=8192,
+        context_mode=profile.get(
+            "context_mode", "manual" if "context_window" in profile else "auto"
+        ),
+    )
+    # Native transport/authentication are fixed. Saved profiles may tune Smok's
+    # context and tools, but cannot redirect subscription credentials or billing.
+    defaults = ModelConfig(**values)
+    tunable = {
+        "context_window",
+        "context_mode",
+        "max_output_tokens",
+        "timeout_seconds",
+        "compact_at",
+        "keep_recent",
+        "chars_per_token",
+        "repo_map_tokens",
+        "prompt_style",
+        "tool_set",
+        "edit_format",
+        "vision",
+    }
+    for key, value in profile.items():
+        if key in tunable:
+            values[key] = value
+        elif not hasattr(defaults, key) or value != getattr(defaults, key):
+            raise ValueError(f"Connected account profiles cannot override {key}.")
+    return ModelConfig(**values)

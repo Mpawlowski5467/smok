@@ -38,6 +38,7 @@ def load_tasks(suite="phase7"):
         "phase10": "phase10_tasks.json",
         "phase11": "phase11_tasks.json",
         "phase12": "phase12_tasks.json",
+        "phase13": "phase13_tasks.json",
     }[suite]
     rows = json.loads((HERE / filename).read_text())
     seen = set()

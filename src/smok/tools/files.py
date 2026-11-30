@@ -7,6 +7,13 @@ from pathlib import Path
 
 MAX_FILE_BYTES = 16 * 1_048_576
 MAX_OUTPUT_CHARS = 24_000
+PROTECTED_NAMES = frozenset({".git", ".smok"})
+
+
+def protected_name(name: str) -> bool:
+    # Reserve aliases on every platform so a workspace has the same boundary when
+    # moved between case-sensitive and case-insensitive filesystems.
+    return name.casefold() in PROTECTED_NAMES
 
 
 class ToolError(Exception):
@@ -34,6 +41,7 @@ class Workspace:
         if not self.root.is_dir():
             raise ValueError("Workspace must be a directory.")
         self.read_hashes: dict[Path, str] = {}
+        self.read_views: dict[Path, tuple[str, set[tuple[int, int]]]] = {}
         self.output_limit = MAX_OUTPUT_CHARS
 
     def output(self, text):
@@ -43,7 +51,7 @@ class Workspace:
         candidate = (self.root / raw).resolve()
         if not candidate.is_relative_to(self.root):
             raise ToolError("Path is outside the workspace.")
-        if any(p in {".git", ".smok"} for p in candidate.relative_to(self.root).parts):
+        if any(protected_name(p) for p in candidate.relative_to(self.root).parts):
             raise ToolError("Smok and Git metadata are protected from file tools.")
         return candidate
 
@@ -63,7 +71,18 @@ class Workspace:
         resolved = self.resolve(path)
         raw = self._read(resolved)
         text = raw.decode("utf-8")
-        self.read_hashes[resolved] = hashlib.sha256(raw).hexdigest()
+        digest = hashlib.sha256(raw).hexdigest()
+        # read_hashes is cleared whenever earlier results may have left the context
+        # (compaction, drops, undo), which also invalidates these served ranges.
+        served_digest, ranges = self.read_views.get(resolved, (None, set()))
+        current = self.read_hashes.get(resolved) == digest == served_digest
+        if current and (offset, limit) in ranges:
+            return (
+                f"{path}: unchanged since your earlier read_file of this range (offset "
+                f"{offset}, limit {limit}). That result above is still current; use it."
+            )
+        self.read_hashes[resolved] = digest
+        self.read_views[resolved] = (digest, (ranges if current else set()) | {(offset, limit)})
         lines = text.splitlines()
         selected = lines[offset - 1 : offset - 1 + limit]
         output = "\n".join(f"{i} | {line}" for i, line in enumerate(selected, start=offset))
@@ -78,7 +97,7 @@ class Workspace:
         entries: list[str] = []
         with os.scandir(resolved) as scan:
             for entry in scan:
-                if entry.name in {".git", ".smok"}:
+                if protected_name(entry.name):
                     continue
                 suffix = "@" if entry.is_symlink() else "/" if entry.is_dir() else ""
                 entries.append(entry.name + suffix)

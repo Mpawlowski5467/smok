@@ -29,10 +29,12 @@ def test_release_policy_excludes_private_build_and_unsafe_paths(name):
     assert allowed_path(".env.example")
 
 
-def archives(root, *, wheel_extra=None, changed_source=False, link=False):
+def archives(root, *, wheel_extra=None, changed_source=False, link=False, license_mutation=None):
     content = {
         "src/smok/__init__.py": b'__version__ = "0.9.0"\n',
         "README.md": b"Smok",
+        "LICENSE": b"Apache License fixture",
+        "NOTICE": b"Smok source license; supplied artwork excluded",
         "pyproject.toml": b"",
         "uv.lock": b"",
         "docs/setup.md": b"Setup",
@@ -57,6 +59,10 @@ def archives(root, *, wheel_extra=None, changed_source=False, link=False):
             [{"id": "one", "check_file": "checks/one.py"}]
         ).encode(),
         "evals/phase12_solutions.json": b'{"one": {}}',
+        "evals/phase13_tasks.json": json.dumps(
+            [{"id": "one", "check_file": "checks/one.py"}]
+        ).encode(),
+        "evals/phase13_solutions.json": b'{"one": {}}',
         "evals/checks/one.py": b"assert True",
     }
     for name, data in content.items():
@@ -64,14 +70,31 @@ def archives(root, *, wheel_extra=None, changed_source=False, link=False):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     wheel, sdist = root / "build.whl", root / "build.tar.gz"
-    metadata = b"Name: smok-harness\nVersion: 0.9.0\n"
+    metadata = (
+        b"Name: smok-harness\nVersion: 0.9.0\nLicense-Expression: Apache-2.0\n"
+        b"License-File: LICENSE\nLicense-File: NOTICE\n"
+    )
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("smok/__init__.py", content["src/smok/__init__.py"])
-        archive.writestr("smok_harness-0.9.0.dist-info/METADATA", metadata)
+        wheel_metadata = metadata
+        if license_mutation == "wheel-metadata":
+            wheel_metadata = metadata.replace(b"Apache-2.0", b"MIT")
+        archive.writestr("smok_harness-0.9.0.dist-info/METADATA", wheel_metadata)
+        for name in ("LICENSE", "NOTICE"):
+            if name == "NOTICE" and license_mutation == "missing-wheel-notice":
+                continue
+            data = content[name]
+            if name == "NOTICE" and license_mutation == "stale-wheel-notice":
+                data = b"outdated artwork license scope"
+            archive.writestr("smok_harness-0.9.0.dist-info/licenses/" + name, data)
         if wheel_extra:
             archive.writestr(wheel_extra, b"unexpected")
     with tarfile.open(sdist, "w:gz") as archive:
         for name, data in {**content, "PKG-INFO": metadata}.items():
+            if name == "NOTICE" and license_mutation == "missing-source-notice":
+                continue
+            if name == "PKG-INFO" and license_mutation == "source-metadata":
+                data = data.replace(b"License-File: NOTICE\n", b"")
             member = tarfile.TarInfo("smok_harness-0.9.0/" + name)
             if changed_source and name == "README.md":
                 data = b"stale bytes"
@@ -101,6 +124,22 @@ def test_release_checks_detect_packaging_regressions(tmp_path, mutation):
     else:
         with pytest.raises(ValueError):
             verify(tmp_path, wheel, sdist, "0.9.0")
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "wheel-metadata",
+        "missing-wheel-notice",
+        "stale-wheel-notice",
+        "missing-source-notice",
+        "source-metadata",
+    ],
+)
+def test_release_preserves_license_metadata_and_artwork_exclusion(tmp_path, mutation):
+    wheel, sdist = archives(tmp_path, license_mutation=mutation)
+    with pytest.raises(ValueError, match="license|missing required"):
+        verify(tmp_path, wheel, sdist, "0.9.0")
 
 
 def test_release_versions_reject_a_stale_frontend_lock(tmp_path):

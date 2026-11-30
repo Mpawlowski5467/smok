@@ -56,7 +56,18 @@ async def council(team, task, models, *, check=None, judge=None):
     async def run_candidate(index, config):
         path = await checkpoint_operation(lambda: worktrees.create(f"candidate-{index}", baseline))
         result = await team.worker(task, "edit", model=config, root=path, check=check)
-        patch = await checkpoint_operation(lambda: worktrees.patch(path, baseline))
+        details = await checkpoint_operation(lambda: worktrees.patch(path, baseline, details=True))
+        patch = details.pop("patch")
+        team.emit(
+            Event(
+                "worker_evidence",
+                {
+                    "id": result.get("id", f"{worktrees.id}-{index}"),
+                    "workspace": str(path),
+                    **details,
+                },
+            )
+        )
         patch_path = worktrees.directory / f"candidate-{index}.patch"
         patch_path.write_text(patch)
         return {
@@ -191,17 +202,22 @@ def replay_source(root, session):
     if not re.fullmatch(ID_PATTERN, session):
         raise ValueError("Replay needs a saved session ID from --sessions.")
     path = state_path(root, "sessions", session + ".jsonl")
-    header, state, valid = Journal.read(path)
+    header, state, _ = Journal.read(path)
     if header.get("workspace") != str(root):
         raise ValueError("Replay source belongs to a different workspace.")
     tasks, legacy, base = [], [], None
     snapshot_seen, snapshot_late = False, False
-    with path.open("rb") as stream:
-        for raw in stream:
-            if stream.tell() > valid:
-                break
-            event = json.loads(raw)
+    for segment in Journal.history_paths(path, bounded=False):
+        first = True
+        for event, _ in Journal.records(segment, strict=segment != path):
             data = event["data"]
+            if first and (
+                event["type"] != "session_started"
+                or data.get("workspace") != str(root)
+                or data.get("id") != session
+            ):
+                raise ValueError("Replay archive belongs to a different session or workspace.")
+            first = False
             if event["type"] == "replay_snapshot" and not snapshot_seen:
                 snapshot_seen = True
                 base = data.get("commit")
@@ -240,7 +256,18 @@ async def replay(team, session, *, base=None, check=None, system=""):
         extra_system=system,
         prompts=tasks,
     )
-    patch = await checkpoint_operation(lambda: worktrees.patch(path, base))
+    details = await checkpoint_operation(lambda: worktrees.patch(path, base, details=True))
+    patch = details.pop("patch")
+    team.emit(
+        Event(
+            "worker_evidence",
+            {
+                "id": result.get("id", worktrees.id),
+                "workspace": str(path),
+                **details,
+            },
+        )
+    )
     patch_path = worktrees.directory / "replay.patch"
     patch_path.write_text(patch)
     original_text = ""

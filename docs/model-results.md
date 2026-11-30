@@ -9,7 +9,7 @@ sample sizes limit comparisons. Historical results belong to their frozen runtim
 ## What counts as success
 
 **Complete pass = independent correctness + allowed edit scope + completed turn.**
-Phase 10–12 additionally require the permitted public test command to succeed on the
+Phase 10–13 additionally require the permitted public test command to succeed on the
 final source snapshot. A later edit invalidates an earlier passing check. A timeout,
 call limit, truncated response, invalid compaction, or missing final check remains a
 failed attempt even if an independent grader finds correct code.
@@ -18,6 +18,30 @@ All attempts are counted, including failed trials. Repeated tasks are not indepe
 new projects. Once a task is inspected for tuning, it becomes a known regression;
 its historical `holdout` label does not make later runs fresh qualification evidence.
 Adaptive pilots and fixed repeated validations are reported separately.
+
+## Engineering reliability update: November 28, 2026
+
+The unreleased 0.12.2 update was tested on three new multi-file projects—repair,
+feature, and refactor—with two repetitions for each installed model. The frozen
+original scores were **Qwen 4/6 and Gemma 5/6**. All twelve turns completed, stayed
+within scope, and ran the required public checks on their final source bytes; none
+was interrupted or retried. The original combined qualification gate failed.
+
+A [post-run contract audit](engineering-contract-audit.json) found that the rotation
+prompt did not prescribe an exception type for invalid rotation counts, while its
+grader required `ValueError`. Accepting `TypeError` there corrected one false
+rejection. Both graders were rerun against all twelve saved repairs without new
+inference or repair edits. The **audited scores are 5/6 for each model**, with the
+original reports and gate preserved. Gemma still missed scheduler input validation;
+Qwen still missed invalid-grid validation in its other refactoring attempt.
+
+The separate known byte-range regression passed **3/3** with Gemma, in 112.53,
+32.16, and 31.40 seconds, using 15, 7, and 7 requests. It is not added to the fresh
+sample. See the [complete engineering results](engineering-model-results.md) for
+per-case outcomes, original gates, usage, and frozen identities.
+
+This is a small local sample and does not establish a model ranking or change a
+default. Future runs of these inspected tasks are known regressions.
 
 ## Original controlled comparisons
 
@@ -79,7 +103,7 @@ and 17 finished attempts without pooling their differing configurations.
 | Exact local selector | Recorded experience |
 | --- | --- |
 | `ollama/qwen3.6:27b-mlx` | Main Phase 7/10/11/12 comparisons. No-thinking helped selected known repairs, but release selection and parser follow-ups still failed. |
-| `ollama/gemma4:26b` | Repeated release/join and rename/event successes. Original Phase 12 score was 1/8; the latest known-parser validation passed 3/3 with 64K context, while 32K remained 1/3. Byte handling needs current-runtime coverage. |
+| `ollama/gemma4:26b` | Repeated release/join and rename/event successes. Original Phase 12 score was 1/8; the latest known-parser validation passed 3/3 with 64K context, while 32K remained 1/3. The separate November engineering byte-range regression passed 3/3; broader validation remains open. |
 | `ollama/qwen3.6:35b-a3b-coding` | Release-selection pilots failed with truncation or incorrect repairs; Phase 12 no-thinking parser pilot timed out after 13 requests. |
 | `ollama/qwen3.8:27b` | Parser pilot completed but reordered duplicate keys incorrectly. A planned eight-case repair run was stopped after three timeouts and one byte-range pass; one case was interrupted and three unstarted. A separate low-reasoning/8,192-output/600-second parser pilot timed out without applying a repair. |
 

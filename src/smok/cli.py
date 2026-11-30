@@ -3,7 +3,7 @@ import asyncio
 import json
 import re
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import yaml
@@ -25,6 +25,7 @@ from smok.journal import Journal
 from smok.loop import Agent
 from smok.models import create_adapter
 from smok.models.base import ModelError
+from smok.models.context_limits import token_limit
 from smok.models.profiles import REASONING_EFFORTS, resolve_model
 from smok.permissions import PermissionPolicy, command_matches, deny
 from smok.settings import PERMISSION_MODES, ProjectSettings
@@ -84,6 +85,29 @@ def terminal_text(value: str) -> str:
     value = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", value)
     value = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
     return "".join(c for c in value if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) < 160))
+
+
+def _context_preferences(config, preferences, *, output_preference=None):
+    """Apply new intent without replaying policy derived from an older preference."""
+    preferences = dict(preferences)
+    if (
+        "context_window" not in preferences
+        and preferences.get("context_mode", config.context_mode) == "manual"
+        and config.context_limits.get("mode") == "manual"
+    ):
+        manual = token_limit(config.context_limits.get("manual_context_tokens"), minimum=1024)
+        if manual is not None:
+            preferences["context_window"] = manual
+    if output_preference is None and "max_output_tokens" not in preferences:
+        output_preference = token_limit(config.context_limits.get("configured_output_tokens"))
+    limits = {
+        key: value
+        for key, value in config.context_limits.items()
+        if key not in {"mode", "manual_context_tokens", "configured_output_tokens"}
+    }
+    if output_preference is not None:
+        limits["configured_output_tokens"] = output_preference
+    return replace(config, context_limits=limits, **preferences)
 
 
 class Terminal:
@@ -183,6 +207,13 @@ class Terminal:
             case "compaction_finished":
                 self.console.print(
                     f"History estimate: {data['before_estimated_tokens']:,} → "
+                    f"{data['after_estimated_tokens']:,} tokens.",
+                    style=BONE,
+                )
+            case "context_pruned":
+                self.console.print(
+                    f"Cleared {data['results']} older tool output(s): "
+                    f"{data['before_estimated_tokens']:,} → "
                     f"{data['after_estimated_tokens']:,} tokens.",
                     style=BONE,
                 )
@@ -290,9 +321,24 @@ def parser():
     cli.add_argument("--base-url", help="Override the initially selected provider's endpoint")
     cli.add_argument("--doctor", action="store_true", help="Check setup without creating a session")
     cli.add_argument(
+        "--cleanup",
+        action="store_true",
+        help="List old tool outputs, team runs, and expired shares; removes nothing",
+    )
+    cli.add_argument("--older-than", type=int, default=30, metavar="DAYS", help="Cleanup retention")
+    cli.add_argument(
+        "--cleanup-apply", action="store_true", help="Remove the items --cleanup lists"
+    )
+    cli.add_argument(
         "--probe-model",
         action="store_true",
         help="With --doctor, request the configured endpoint's model list; no generation",
+    )
+    cli.add_argument(
+        "--smoke-model",
+        action="store_true",
+        help="With --doctor, test generation and a file read in a disposable folder "
+        "(up to 3 requests, 16000 tokens, 45 seconds; API charges may apply)",
     )
     cli.add_argument("--max-iterations", type=int, default=12)
     cli.add_argument(
@@ -439,6 +485,8 @@ def mode_bindings(agent, emit):
 async def run_cli(args):
     if args.probe_model and not args.doctor:
         raise ValueError("--probe-model requires --doctor.")
+    if args.smoke_model and not args.doctor:
+        raise ValueError("--smoke-model requires --doctor.")
     if args.doctor and (
         args.runner or args.gui or args.resume or args.continue_session or args.handoff
     ):
@@ -519,6 +567,29 @@ async def run_cli(args):
             base_url=args.base_url,
             probe=args.probe_model,
         )
+        if args.smoke_model and result["ok"]:
+            from types import SimpleNamespace
+
+            from smok.gui.config import Configuration
+            from smok.gui.setup_check import generation_check
+
+            service = SimpleNamespace(
+                root=args.workspace.resolve(),
+                config=Configuration(
+                    args.workspace,
+                    model=args.model,
+                    config_path=args.config,
+                    base_url=args.base_url,
+                ),
+                factory=create_adapter,
+            )
+            generated = await generation_check(service)
+            result.update(
+                {key: generated[key] for key in ("generation_requests", "limits", "usage")}
+            )
+            result["checks"].extend(generated["checks"])
+            result["ok"] = generated["ok"]
+        result["generation_requested"] = args.smoke_model
         if args.json:
             print(json.dumps(result, ensure_ascii=False))
         else:
@@ -534,7 +605,12 @@ async def run_cli(args):
                 )
                 if check["remedy"]:
                     console.print(Text(terminal_text("  " + check["remedy"]), style="dim"))
-            console.print("No session created. No model generation requested.")
+            if args.smoke_model:
+                console.print(
+                    f"No session created. Model requests: {result['generation_requests']}."
+                )
+            else:
+                console.print("No session created. No model generation requested.")
         return 0 if result["ok"] else 2
     budget = RunBudget(args.max_turns, args.budget_tokens, args.budget_usd)
     workspace = Workspace(args.workspace)
@@ -563,6 +639,8 @@ async def run_cli(args):
         if saved and not args.model and not args.config:
             allowed = {
                 "context_window",
+                "context_mode",
+                "context_limits",
                 "max_output_tokens",
                 "compact_at",
                 "keep_recent",
@@ -579,7 +657,24 @@ async def run_cli(args):
             saved_context = saved.get("context_settings", {})
             if not isinstance(saved_context, dict) or set(saved_context) - allowed:
                 raise ValueError("Invalid saved context settings.")
-            config = replace(config, **saved_context)
+            saved_context = dict(saved_context)
+            observed = saved_context.pop("context_limits", {})
+            if not isinstance(observed, dict):
+                raise ValueError("Invalid saved context metadata.")
+            # A journal snapshot does not verify today's account/runtime limits.
+            # Preserve user choices, but resolve automatic budgets afresh.
+            mode = saved_context.setdefault("context_mode", "manual")
+            if mode == "auto":
+                saved_context.pop("context_window", None)
+            else:
+                manual = token_limit(observed.get("manual_context_tokens"), minimum=1024)
+                if manual is not None:
+                    saved_context["context_window"] = manual
+            config = _context_preferences(
+                config,
+                saved_context,
+                output_preference=token_limit(observed.get("configured_output_tokens")),
+            )
         overrides = {
             k: v
             for k, v in {
@@ -592,7 +687,14 @@ async def run_cli(args):
             overrides["reasoning_effort"] = (
                 None if args.reasoning_effort == "default" else args.reasoning_effort
             )
-        config = replace(config, **overrides)
+        if args.context_window is not None:
+            overrides["context_mode"] = "manual"
+        context_override = args.context_window is not None or args.max_output_tokens is not None
+        config = (
+            _context_preferences(config, overrides)
+            if context_override
+            else replace(config, **overrides)
+        )
         override_provider = config.name.partition("/")[0]
         settings = ProjectSettings(workspace.root)
         sandbox_changes = {
@@ -662,20 +764,27 @@ async def run_cli(args):
         def resolve_team(name):
             if name == config.name:
                 return config
-            return replace(
-                gui_config.resolve(
-                    name,
-                    base_url=args.base_url if name.partition("/")[0] == override_provider else None,
-                ),
-                **overrides,
+            selected = gui_config.resolve(
+                name,
+                base_url=args.base_url if name.partition("/")[0] == override_provider else None,
+            )
+            return (
+                _context_preferences(selected, overrides)
+                if context_override
+                else replace(selected, **overrides)
             )
 
         team_config = TeamConfig.parse(settings.data.get("team", {}))
         if args.shadow_model:
             team_config = replace(team_config, shadow_model=args.shadow_model)
         team = Team(agent, team_config, resolver=resolve_team, factory=create_adapter, emit=emit)
-        team.primary = config
+        team.primary = (
+            resolve_team(saved["primary_model"])
+            if saved.get("primary_model") and not args.model
+            else config
+        )
         team.active_config = config
+        agent.save()
 
         async def team_action(name, values):
             budget.start_turn()
@@ -884,7 +993,14 @@ async def run_cli(args):
                     case "/allow":
                         if not value or not command_matches(value, value):
                             raise ValueError("Use a command argv pattern without shell operators.")
-                        settings.add_rule({"tool": "run_shell", "command": value, "match": "argv"})
+                        settings.add_rule(
+                            {
+                                "tool": "run_shell",
+                                "command": value,
+                                "match": "argv",
+                                "sandbox": asdict(tools.sandbox),
+                            }
+                        )
                         terminal.console.print("Saved command rule.", style=BONE)
                     case "/rules":
                         if value == "clear":
@@ -1061,6 +1177,19 @@ def main():
                 port=args.port,
                 browser=not args.no_browser,
             )
+            return 0
+        if args.cleanup or args.cleanup_apply:
+            from smok import cleanup
+
+            rows = cleanup.plan(args.workspace, days=args.older_than)
+            for line in cleanup.describe(rows) or ["Nothing to clean up."]:
+                print(line)
+            if rows and args.cleanup_apply:
+                freed = cleanup.apply(args.workspace, rows)
+                print(f"Removed {len(rows)} item(s), {freed / 1_048_576:.1f} MiB.")
+            elif rows:
+                print("Nothing was removed. Use --cleanup-apply to remove these items.")
+            print("Sessions and checkpoints are never removed by cleanup.")
             return 0
         return asyncio.run(run_cli(args))
     except KeyboardInterrupt:

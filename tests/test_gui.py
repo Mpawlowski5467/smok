@@ -299,7 +299,7 @@ def test_image_capability_blocks_before_model_call(tmp_path):
         login(client)
         identifier = client.post("/api/sessions", json={}).json()["id"]
         picture = image()
-        client.post(
+        rejected = client.post(
             f"/api/sessions/{identifier}/actions",
             json={
                 "action": "prompt",
@@ -309,9 +309,11 @@ def test_image_capability_blocks_before_model_call(tmp_path):
                 },
             },
         )
-        view = wait_for(client, identifier, lambda v: not v["busy"])
+        assert rejected.status_code == 409
+        assert "vision" in rejected.json()["detail"]
+        view = client.get(f"/api/sessions/{identifier}").json()
         assert view["state"]["usage"]["requests"] == 0
-        assert "vision" in view["events"][-2]["data"]["message"]
+        assert not view["state"]["messages"]
         client.put("/api/settings", json={"profiles": {"local/gui-test": {"vision": True}}})
         client.post(
             f"/api/sessions/{identifier}/actions",

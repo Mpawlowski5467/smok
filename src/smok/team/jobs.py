@@ -3,12 +3,12 @@
 import asyncio
 import contextlib
 import json
-import os
-import signal
 import time
 from uuid import uuid4
 
-from smok.process import capture
+from smok.process import capture, terminate_process_group
+from smok.python_runtime import command_environment
+from smok.secrets import child_environment
 from smok.tools.files import ToolError
 from smok.tools.shell import docker_command
 
@@ -19,8 +19,12 @@ class Jobs:
         self.jobs = {}
 
     async def start(self, command, timeout_seconds=600):
-        if len(self.jobs) >= 32 or sum(not j["task"].done() for j in self.jobs.values()) >= 4:
-            raise ToolError("Background job limit reached (4 running, 32 per session).")
+        if sum(not j["task"].done() for j in self.jobs.values()) >= 4:
+            raise ToolError("Background job limit reached (4 running at once).")
+        while len(self.jobs) >= 32:
+            # Keep the newest records; a long session must still be able to start work.
+            finished = next(k for k, j in self.jobs.items() if j["task"].done())
+            del self.jobs[finished]
         root, sandbox = self.registry.workspace.root, self.registry.sandbox
         identifier = uuid4().hex[:12]
         container = "smok-job-" + identifier
@@ -36,6 +40,9 @@ class Jobs:
             stderr=asyncio.subprocess.STDOUT,
             stdin=asyncio.subprocess.DEVNULL,
             start_new_session=True,
+            env=child_environment(command_environment(self.registry.settings))
+            if sandbox.backend == "host"
+            else None,
         )
         job = {
             "id": identifier,
@@ -68,9 +75,7 @@ class Jobs:
                 job["status"] = "stopped"
                 raise
             finally:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGKILL)
-                await process.wait()
+                await terminate_process_group(process)
                 reader.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await reader

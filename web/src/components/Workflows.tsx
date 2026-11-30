@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
-import type { Data } from '@/lib/api';
+import { api, type Data } from '@/lib/api';
 export function Workflows({
   view,
   models,
@@ -22,7 +22,39 @@ export function Workflows({
     [base, setBase] = useState(''),
     [candidate, setCandidate] = useState(1),
     [values, setValues] = useState<Data>({});
+  const [git, setGit] = useState<Data>(),
+    [gitBusy, setGitBusy] = useState(false),
+    [gitError, setGitError] = useState('');
+  const needsGit = action === 'council' || (action === 'delegate' && role === 'edit');
+  useEffect(() => {
+    if (!needsGit) return;
+    let alive = true;
+    setGit(undefined);
+    setGitError('');
+    api('/project/git')
+      .then((value) => {
+        if (alive) setGit(value);
+      })
+      .catch((error) => {
+        if (alive) setGitError(String(error));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [needsGit]);
+  const initializeGit = async () => {
+    setGitBusy(true);
+    setGitError('');
+    try {
+      setGit(await api('/project/git', 'POST'));
+    } catch (error) {
+      setGitError(String(error).replace(/^Error: /, ''));
+    } finally {
+      setGitBusy(false);
+    }
+  };
   const submit = () => {
+    if (needsGit && !git?.ready) return;
     let data: Data = {};
     if (action === 'review') data = { base };
     if (action === 'oracle') data = { question: text };
@@ -32,7 +64,7 @@ export function Workflows({
     if (action === 'mcp') data = { name };
     if (['skill', 'recipe', 'command'].includes(action)) data = { name, arguments: text, values };
     if (action === 'replay') data = { session: name, base, check };
-    if (action === 'accept') data = { run: name, candidate };
+    if (action === 'accept') data = { run: name, candidate: candidate - 1 };
     run(action, data);
     onClose();
   };
@@ -60,6 +92,20 @@ export function Workflows({
       description="Run the same workflows available in the CLI."
     >
       <div className="settings-body">
+        {needsGit && (
+          <div role="status" className="event-banner">
+            <p>{git?.message || 'Checking Git setup…'}</p>
+            {git?.can_initialize && (
+              <>
+                <p>This creates local Git metadata. It does not stage, commit, or publish files.</p>
+                <Button disabled={gitBusy} onClick={initializeGit}>
+                  Initialize Git for this project
+                </Button>
+              </>
+            )}
+            {gitError && <p role="alert">{gitError}</p>}
+          </div>
+        )}
         <label>
           Workflow
           <select
@@ -230,7 +276,9 @@ export function Workflows({
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button onClick={submit}>Run workflow</Button>
+        <Button disabled={needsGit && (!git?.ready || gitBusy)} onClick={submit}>
+          Run workflow
+        </Button>
       </div>
     </Dialog>
   );

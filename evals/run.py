@@ -289,7 +289,7 @@ def parser():
     p.add_argument("--task", action="append")
     p.add_argument(
         "--suite",
-        choices=["phase1", "phase2", "phase7", "phase10", "phase11", "phase12"],
+        choices=["phase1", "phase2", "phase7", "phase10", "phase11", "phase12", "phase13"],
         default="phase7",
     )
     p.add_argument("--split", choices=["tune", "holdout", "all"], default="tune")

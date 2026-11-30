@@ -93,7 +93,7 @@ class RepoMap:
 
         argv = ["rg", "--files", "--hidden", "--no-config", "--no-require-git"]
         for excluded in EXCLUDES:
-            argv += ["--glob", f"!**/{excluded}/**"]
+            argv += ["--iglob", f"!**/{excluded}/**"]
         try:
             result = await capture(argv, self.workspace.root, seconds=10, limit=250000)
         except OSError as exc:
@@ -101,9 +101,25 @@ class RepoMap:
         if result.timed_out or result.code not in {0, 1}:
             raise ToolError("Repository map discovery failed; check ripgrep and workspace access.")
         names = result.output.decode("utf-8", errors="replace").splitlines()
-        names = sorted(n for n in names if Path(n).suffix in LANGUAGES)[:500]
         terms = {t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z_0-9]{2,}", query)}
-        focused = set(focus)
+        focused = set()
+        for name in focus:
+            try:
+                path = self.workspace.resolve(name)
+                if path.is_file() and path.suffix in LANGUAGES:
+                    focused.add(str(path.relative_to(self.workspace.root)))
+            except (OSError, ToolError):
+                continue
+        candidates = {n for n in names if Path(n).suffix in LANGUAGES} | focused
+        discovery_capped = result.truncated or len(candidates) > 500
+        names = sorted(
+            candidates,
+            key=lambda name: (
+                name not in focused,
+                -sum(1 for term in terms if term in name.lower()),
+                name,
+            ),
+        )[:500]
 
         def scan():
             rows, references = [], Counter()
@@ -126,8 +142,8 @@ class RepoMap:
             words = {s["name"].lower() for s in symbols}
             return (
                 (100 if name in focused else 0)
-                + sum(8 for t in terms if t in name.lower())
-                + 5 * len(terms & words)
+                + sum(30 for t in terms if t in name.lower())
+                + 25 * len(terms & words)
                 + min(20, sum(references[s["name"]] for s in symbols))
             )
 
@@ -141,6 +157,9 @@ class RepoMap:
                 break
         if not rows:
             lines.append("(no supported source files)")
-        if result.truncated or len(names) == 500:
-            lines.append("[Discovery capped at 500 files / 250000 bytes.]")
-        return bounded("\n".join(lines), max_chars)
+        notice = (
+            "\n[Discovery capped at 500 files / 250000 bytes; focus and matching paths first.]"
+            if discovery_capped
+            else ""
+        )
+        return bounded("\n".join(lines), max(1, max_chars - len(notice))) + notice

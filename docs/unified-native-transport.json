@@ -1,0 +1,155 @@
+{
+  "recorded_at": "2026-11-29T15:49:29.434996+00:00",
+  "method": "Actual subscription inference through NativeCLIAdapter and Smok Agent in owned temporary fixtures. Native CLI tools disabled; read_file executed only by Smok.",
+  "fixtures_private_project_data": false,
+  "api_billing_opt_in": false,
+  "cli_versions": {
+    "codex": "codex-cli 0.162.0",
+    "claude-code": "2.1.295 (Claude Code)"
+  },
+  "roundtrips": [
+    {
+      "selector": "native:codex:gpt-6.1-sol",
+      "event_types": [
+        "turn_started",
+        "context_usage",
+        "model_started",
+        "usage",
+        "tool_call",
+        "tool_result",
+        "context_usage",
+        "model_started",
+        "text_delta",
+        "usage",
+        "turn_finished"
+      ],
+      "tool_calls": [
+        "read_file"
+      ],
+      "tool_results_ok": [
+        true
+      ],
+      "marker_verified": true,
+      "completion": "complete",
+      "model_requests": 2,
+      "usage": {
+        "requests": 2,
+        "input_tokens": 17583,
+        "output_tokens": 59,
+        "estimated_requests": 0,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "known_cost_usd": 0.0,
+        "unpriced_requests": 2,
+        "models": {
+          "native:codex:gpt-6.1-sol": {
+            "requests": 2,
+            "input_tokens": 17583,
+            "output_tokens": 59
+          }
+        }
+      },
+      "errors": []
+    },
+    {
+      "selector": "native:claude-code:sonnet",
+      "event_types": [
+        "turn_started",
+        "context_usage",
+        "model_started",
+        "usage",
+        "tool_call",
+        "tool_result",
+        "context_usage",
+        "model_started",
+        "text_delta",
+        "usage",
+        "turn_finished"
+      ],
+      "tool_calls": [
+        "read_file"
+      ],
+      "tool_results_ok": [
+        true
+      ],
+      "marker_verified": true,
+      "completion": "complete",
+      "model_requests": 2,
+      "usage": {
+        "requests": 2,
+        "input_tokens": 10987,
+        "output_tokens": 209,
+        "estimated_requests": 0,
+        "cache_read_input_tokens": 1854,
+        "cache_creation_input_tokens": 9129,
+        "known_cost_usd": 0.0,
+        "unpriced_requests": 2,
+        "models": {
+          "native:claude-code:sonnet": {
+            "requests": 2,
+            "input_tokens": 10987,
+            "output_tokens": 209
+          }
+        }
+      },
+      "errors": []
+    }
+  ],
+  "limitations": [
+    "CLI output-token settings are a response size bound and prompt allowance, not a provider-enforced token cap.",
+    "Native account authentication is checked before each request; switching accounts concurrently remains a race.",
+    "Image transport is covered by protocol fixtures; a live vision request was not included in this smoke check.",
+    "Usage reports are provider-reported token counts. Unpriced requests do not imply free usage.",
+    "Successful read-only tool roundtrips verify normal Agent integration; every individual Workbench, editing, permission, and team action was not exercised against live models."
+  ],
+  "additional_observations": [
+    {
+      "selector": "native:claude-code:haiku",
+      "text_only_marker_verified": true,
+      "tool_roundtrip_verified": false,
+      "failure": "The model attempted a direct native read_file call instead of the sole available StructuredOutput tool. Smok rejected it before execution. A final bounded roundtrip with the final Claude-specific transport prompt reproduced the failure; Sonnet passed that prompt."
+    },
+    {
+      "selector": "native:codex:gpt-5.5",
+      "generation_verified": false,
+      "failure": "The provider reported model_not_found for this signed-in account. The bundled model catalog is not an entitlement check."
+    }
+  ],
+  "final_haiku_roundtrip": {
+    "selector": "native:claude-code:haiku",
+    "event_types": [
+      "turn_started",
+      "context_usage",
+      "model_started",
+      "error",
+      "turn_finished"
+    ],
+    "tool_calls": [],
+    "tool_results_ok": [],
+    "marker_verified": false,
+    "completion": "error",
+    "model_requests": 1,
+    "usage": {
+      "requests": 1,
+      "input_tokens": 3524,
+      "output_tokens": 512,
+      "estimated_requests": 1,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "known_cost_usd": 0.0,
+      "unpriced_requests": 1,
+      "models": {
+        "native:claude-code:haiku": {
+          "requests": 1,
+          "input_tokens": 3524,
+          "output_tokens": 512
+        }
+      }
+    },
+    "errors": [
+      "Native CLI attempted an unsupported action; Smok stopped the request."
+    ],
+    "final_transport_prompt": true,
+    "recorded_at": "2026-11-29T15:50:53.295191+00:00"
+  }
+}

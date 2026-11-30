@@ -1,0 +1,19 @@
+{
+  "date": "2026-11-29",
+  "method": "Manual native WebKit UI verification through accessibility controls",
+  "app_version": "0.12.2",
+  "workspace": "smok",
+  "model_switches": ["native:claude-code:sonnet", "native:codex:gpt-6.1-sol"],
+  "session_count_before_and_after": 5,
+  "same_chat_preserved": true,
+  "normal_composer_present": true,
+  "workbench_opened_with_account_model": true,
+  "workspace_tools_opened_with_account_model": true,
+  "build_plan_context_review_share_controls_enabled": true,
+  "separate_connected_model_workspace_absent": true,
+  "local_models_and_disabled_embeddings_visible": true,
+  "final_model": "native:codex:gpt-6.1-sol",
+  "final_permission_mode": "ask",
+  "draft_empty": true,
+  "project_inference_requests": 0
+}

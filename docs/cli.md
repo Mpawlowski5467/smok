@@ -17,7 +17,11 @@ tool-capable model endpoint. The optional `lsp` extra installs the Python langua
 Use **Check setup** on the desktop welcome screen, or `smok --doctor --model
 ollama/YOUR_INSTALLED_MODEL` in the CLI. Local checks create no session and make no
 network request. Add `--probe-model` to request the endpoint's model list; generation
-and tool support remain a separate check. `--json` emits a machine-readable report.
+and tool support remain a separate check. Add `--smoke-model` for an explicit generation
+and file-read test in a disposable workspace: at most three requests, a 16,000-token
+budget, 512 output tokens per request (or the profile's lower limit), and 45 seconds.
+Hosted API charges may apply. `--json` emits a machine-readable report, including
+usage for the generation check. See [setup details](setup.md).
 
 ```sh
 uv sync --dev --extra lsp
@@ -45,7 +49,7 @@ startup. Enter `y` to allow once, `a` to remember approval, or Enter/`n` to deny
 | `/permissions ask` | Ask for actions unless a saved rule permits them |
 | `/permissions auto-edit` | Approve file edits; keep asking for commands and server startup |
 | `/permissions full-auto` | Approve all available actions in the current mode |
-| `/allow git status` | Save a shell argument pattern |
+| `/allow git status` | Save a shell argument pattern for the current backend, image, and network settings |
 | `/rules`, `/rules clear` | Inspect or clear saved approvals |
 | `/undo` | Restore the latest changed turn if its files still match |
 | `/checkpoints` | List checkpoint history |
@@ -158,6 +162,14 @@ One process can open a given session at a time. A partial final JSONL record fro
 crash is discarded; a damaged complete record is rejected. Older 0.1/0.2 event-only
 logs can be listed but cannot be resumed.
 
+Schema 3 journals store repeated image data once in private, content-addressed blobs.
+The active JSONL file rotates at 256 MiB while retaining the session ID and writer
+lock; prior segments remain alongside it. Schema 2 sessions remain resumable and
+upgrade on their next write. Keep all segment archives and `.smok/session-images/`
+when copying a session: full replay needs the complete archive sequence, and image
+references require their blobs. Rotation does not delete old data or cap total disk
+usage; the GUI reads a bounded recent history window.
+
 At 80% of the configured context allowance, Smok summarizes older history into goal,
 files touched, decisions, open todos, and notes. It retains the last four complete
 history groups by default; a tool call and all its results always stay together.
@@ -215,10 +227,11 @@ Undo preflights every changed path and refuses the operation if any differs from
 end-of-turn snapshot. Files created during the turn are removed; deleted files and
 previous contents/modes/symlinks are restored. Unrelated later files remain untouched.
 Snapshots include tracked files and nonignored untracked files, up to 5,000 files,
-16 MiB per file, and 128 MiB total. Ignored/generated files, excluded metadata, empty
-directories, and effects outside the workspace are not restored. File-to-directory
-replacements may require manual recovery. Avoid concurrent manual edits during a
-turn: snapshots capture workspace changes, not authorship.
+16 MiB per file, and 128 MiB total. File, directory, and symlink transitions are
+supported. Empty directories observed at a file/directory transition are retained;
+unrelated existing empty directories are not captured. Ignored files, excluded metadata,
+and effects outside the workspace are not restored. Avoid concurrent manual edits
+during a turn: snapshots capture workspace changes, not authorship.
 
 Cancelled turns retain an end snapshot when cleanup succeeds. A hard crash has no
 reliable end boundary; Smok preserves the before snapshot and refuses automatic undo
@@ -235,8 +248,10 @@ CLI overrides apply only to that run. An example configuration:
 {
   "permissions": "ask",
   "allow_rules": [
-    {"tool": "run_shell", "match": "argv", "command": "git status"},
-    {"tool": "run_shell", "match": "argv", "command": "pytest tests/*"}
+    {
+      "tool": "run_shell", "match": "argv", "command": "git status",
+      "sandbox": {"backend": "host", "image": "python:3.12-slim", "network": false}
+    }
   ],
   "sandbox": {"backend": "host", "image": "python:3.12-slim", "network": false}
 }
@@ -247,6 +262,10 @@ argument. Shell operators, substitution, pipelines, redirection, and newlines re
 separate approval. Remembered commands match the exact command string; remembered
 file grants match the exact resolved file. Manually configured `file_edit` rules can
 use `"match": "glob"`. Review local settings before using an unfamiliar workspace.
+Shell grants also bind the backend, image, and network settings. Changing that scope
+requires renewed approval; a prepared command is rejected if its scope changes while
+approval is pending. Older shell rules without a `sandbox` scope remain visible but
+do not authorize execution. Approve them again or recreate them with `/allow`.
 
 The default **host** backend runs commands with your user's permissions and network
 access. Approval and workspace file checks do not provide OS isolation. To use the
@@ -265,6 +284,11 @@ images nor falls back to the host when Docker fails. Timeout/cancellation remove
 named container. Choose an image with the tools your project needs; host virtual
 environments usually cannot run in Linux containers.
 
+Docker shell execution rejects linked Git worktrees and external Git directories
+represented by a `.git` pointer file, as well as symlinked metadata. Use a standalone
+clone with its Git directory inside the workspace. External Git metadata is never
+mounted automatically; this also limits Docker shell checks in detached team candidates.
+
 Docker applies to `run_shell`. Model HTTP calls and configured language servers run
 on the host. LSP server startup is executable code and needs approval; the LSP client
 rejects server-initiated workspace edits. Additional servers can be configured with
@@ -280,10 +304,16 @@ shell; `.env.example` documents variables but `.env` is not automatically loaded
 | --- | --- | --- |
 | `ollama/` | `http://127.0.0.1:11434/v1` | Optional `OLLAMA_API_KEY` |
 | `anthropic/` | Anthropic Messages | `ANTHROPIC_API_KEY` |
-| `openai/` | OpenAI Chat Completions | `OPENAI_API_KEY` |
+| `openai/` | OpenAI Responses | `OPENAI_API_KEY` |
+| `openai-chat/` | OpenAI Chat Completions | `OPENAI_API_KEY` |
 | `gemini/` | Gemini OpenAI-compatible endpoint | `GEMINI_API_KEY` |
 | `openrouter/` | OpenRouter | `OPENROUTER_API_KEY` |
 | `local/` | `http://127.0.0.1:1234/v1` | Optional `SMOK_API_KEY` |
+
+The **Connections** panel also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
+Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs. It offers separate
+native runs through your signed-in Codex or Claude Code installation. See
+[model connections](connections.md) for the full provider list, setup, and billing boundaries.
 
 ```sh
 uv run smok --model anthropic/YOUR_MODEL_ID
@@ -340,5 +370,10 @@ Completion still requires checking the model's work.
 Sessions write owner-only JSONL files under `.smok/sessions/`, including conversation
 state, prompts, and tool outputs. `--no-log` disables session persistence and cannot
 be combined with resume; checkpoints and output archives remain enabled. Add `.smok/`
-to the repository's ignore file. JSONL records are capped at 16 MiB and sessions at
-256 MiB; start a handoff session before reaching the storage limit.
+to the repository's ignore file. JSONL records are capped at 16 MiB and each journal
+segment at 256 MiB. Rotation retains all prior segments; archive retention and image
+blobs must be managed together. Use compaction or a handoff if an individual saved
+state approaches the record limit.
+An already oversized state is rejected before model generation. Remove older
+exchanges with `/context drop group:N` before retrying recovery; this action needs no
+model request. An oversized new prompt is rejected without adding it to history.

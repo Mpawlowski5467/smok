@@ -10,7 +10,7 @@ from smok.checkpoints import git_environment
 from smok.state import state_path
 from smok.tools.files import ToolError
 
-EXCLUDE = [".", ":(exclude).smok", ":(exclude).smok/**"]
+EXCLUDE = [".", ":(exclude).smok", ":(exclude).smok/**", ":(exclude).venv", ":(exclude).venv/**"]
 
 
 def git(root, *args, env=None, input=None, limit=4 * 1024 * 1024, check=True):
@@ -62,10 +62,74 @@ def no_filters(root):
     return overrides
 
 
+def repository_status(root):
+    """Read-only prerequisite check shared by council, edit workers and their UI."""
+    root = Path(root).resolve(strict=True)
+    try:
+        raw = git(root, "rev-parse", "--show-toplevel", check=False)
+    except ToolError:
+        return {
+            "ready": False,
+            "state": "unavailable",
+            "can_initialize": False,
+            "message": "Git could not run. Install Git or check project access, then retry.",
+        }
+    if not raw.strip():
+        existing = any(
+            (path / ".git").exists() or (path / ".git").is_symlink()
+            for path in (root, *root.parents)
+        )
+        return {
+            "ready": False,
+            "state": "unavailable" if existing else "not_initialized",
+            "can_initialize": not existing,
+            "message": (
+                "This project's Git repository could not be read. Repair its Git setup before "
+                "using council or edit workers."
+                if existing
+                else "Council and edit workers need Git to keep their changes in isolated copies. "
+                "Choose Initialize Git for this project, or open an existing repository. "
+                "Ordinary chat and file tools are available now."
+            ),
+        }
+    top = Path(os.fsdecode(raw).strip()).resolve()
+    if top != root:
+        return {
+            "ready": False,
+            "state": "nested",
+            "can_initialize": False,
+            "repository_root": str(top),
+            "message": "Council and edit workers need the repository root. Open "
+            + str(top)
+            + " as your project to use isolated worktrees.",
+        }
+    return {
+        "ready": True,
+        "state": "ready",
+        "can_initialize": False,
+        "repository_root": str(top),
+        "message": "Git is ready for council and edit workers.",
+    }
+
+
+def initialize_repository(root):
+    """Explicit user action only: initialize metadata without staging or committing files."""
+    status = repository_status(root)
+    if status["ready"]:
+        return status
+    if not status["can_initialize"]:
+        raise ToolError(status["message"])
+    git(root, "init", "--quiet", "--template=", "--initial-branch=main")
+    status = repository_status(root)
+    if not status["ready"]:
+        raise ToolError(status["message"])
+    return status
+
+
 def root_check(root):
-    top = Path(os.fsdecode(git(root, "rev-parse", "--show-toplevel")).strip()).resolve()
-    if top != root.resolve():
-        raise ToolError("Team worktrees require the workspace to be the Git repository root.")
+    status = repository_status(root)
+    if not status["ready"]:
+        raise ToolError(status["message"])
 
 
 def snapshot(root):
@@ -80,7 +144,11 @@ def snapshot(root):
         pass
     if head:
         paths.update(git(root, "ls-tree", "-rz", "--name-only", head).split(b"\0"))
-    paths = sorted(p for p in paths if p and p != b".smok" and not p.startswith(b".smok/"))
+    paths = sorted(
+        p
+        for p in paths
+        if p and p not in {b".smok", b".venv"} and not p.startswith((b".smok/", b".venv/"))
+    )
     if any(
         row.startswith(b"160000 ") for row in git(root, "ls-files", "--stage", "-z").split(b"\0")
     ):
@@ -111,7 +179,18 @@ def snapshot(root):
     filters = no_filters(root)
     try:
         git(root, *filters, "read-tree", head or "--empty", env=env)
-        git(root, *filters, "rm", "--cached", "-r", "--ignore-unmatch", "--", ".smok", env=env)
+        git(
+            root,
+            *filters,
+            "rm",
+            "--cached",
+            "-r",
+            "--ignore-unmatch",
+            "--",
+            ".smok",
+            ".venv",
+            env=env,
+        )
         if paths:
             git(
                 root,
@@ -144,6 +223,7 @@ class Worktrees:
         self.id = id or uuid4().hex[:12]
         if not re.fullmatch(r"[a-f0-9]{12}", self.id):
             raise ToolError("Invalid team run ID.")
+        root_check(root)
         self.directory = state_path(root, "team", "runs", self.id)
         self.directory.mkdir(parents=True, exist_ok=True)
 
@@ -166,9 +246,9 @@ class Worktrees:
             raise ToolError("Not a managed candidate.")
         git(self.root, "worktree", "remove", "--force", str(path))
 
-    def patch(self, path, baseline):
+    def patch(self, path, baseline, *, details=False):
         final, _ = snapshot(path)
-        return git(
+        patch = git(
             path,
             "diff",
             "--binary",
@@ -180,3 +260,23 @@ class Worktrees:
             *EXCLUDE,
             limit=2 * 1024 * 1024,
         ).decode("utf-8", errors="strict")
+        if not details:
+            return patch
+        names = git(
+            path,
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            baseline,
+            final,
+            "--",
+            *EXCLUDE,
+        )
+        return {
+            "diff": patch[:100_000],
+            "changed_files": [os.fsdecode(name) for name in names.split(b"\0") if name],
+            "complete": True,
+            "diff_truncated": len(patch) > 100_000,
+            "patch": patch,
+        }

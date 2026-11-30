@@ -4,13 +4,19 @@ import hashlib
 import json
 import os
 import re
-from dataclasses import asdict, fields
+from copy import copy
+from dataclasses import asdict, fields, replace
 from importlib.resources import files
 
 import yaml
 
 from smok.extensions.mcp import configurations
+from smok.gui.context_observations import ContextObservations
+from smok.gui.credentials import CredentialStore
+from smok.models.context_limits import apply_context_limits
 from smok.models.profiles import ModelConfig, resolve_model
+from smok.models.providers import provider_catalog
+from smok.secrets import injected
 from smok.settings import ProjectSettings
 from smok.state import state_path, write_json
 
@@ -21,10 +27,20 @@ class Configuration:
         self.config_path, self.base_url = config_path, base_url
         self.path = state_path(root, "gui.json")
         self.key_path = state_path(root, "gui-keys.json")
+        self.credentials = CredentialStore(root)
         self.data = self.read(self.path)
+        self.auto_model = None
+        self.discovered_capabilities = {}
+        self.observed_contexts = {}
+        self.context_identities = {}
+        self.context_observations = ContextObservations(root)
         self.original_keys = {}
         if load_keys:
-            self.apply_keys(self.read(self.key_path))
+            self.apply_keys(self.saved_keys())
+
+    def saved_keys(self):
+        stored = self.credentials.read()
+        return self.read(self.key_path) if stored is None else stored
 
     @staticmethod
     def read(path):
@@ -38,19 +54,143 @@ class Configuration:
         return value
 
     def resolve(self, name=None, *, base_url=None):
-        return resolve_model(
-            name or self.initial_model or self.data.get("default_model"),
+        selected = resolve_model(
+            name
+            or self.initial_model
+            or self.data.get("default_model")
+            or (self.auto_model if not self.has_explicit_default() else None),
             config_path=self.config_path,
-            base_url=base_url or self.base_url,
+            base_url=base_url,
             overrides={"models": self.data.get("profiles", {})},
         )
+        # A launch-time HTTP endpoint belongs to the HTTP transport. Account
+        # models always use their CLI, even when switching from a local endpoint.
+        if self.base_url and not base_url and selected.adapter != "native_cli":
+            selected = resolve_model(
+                selected.name,
+                config_path=self.config_path,
+                base_url=self.base_url,
+                overrides={"models": self.data.get("profiles", {})},
+            )
+        discovered = self.discovered_capabilities.get(selected.name, {})
+        if (
+            discovered.get("base_url") == selected.base_url
+            and discovered.get("api_key_env") == selected.api_key_env
+            and isinstance(discovered.get("vision"), bool)
+            and not self.has_explicit_capability(selected.name, "vision")
+        ):
+            selected = replace(selected, vision=discovered["vision"])
+        metadata = (
+            discovered.get("context_limits", {})
+            if (
+                discovered.get("base_url") == selected.base_url
+                and discovered.get("api_key_env") == selected.api_key_env
+            )
+            else {}
+        )
+        selected = replace(selected, context_identity=self.context_identity(selected))
+        context_key = self.context_key(selected)
+        observed = self.observed_contexts.get(context_key)
+        if observed is None:
+            observed = (
+                self.context_observations.load(context_key)
+                if self.context_identity(selected)
+                else {}
+            )
+        metadata = {**metadata, **{k: v for k, v in observed.items() if v is not None}}
+        return apply_context_limits(selected, metadata)
 
-    def profiles(self):
+    def context_identity(self, config):
+        if config.context_identity:
+            return config.context_identity
+        if config.adapter == "native_cli":
+            return self.context_identities.get(config.name.split(":", 2)[1])
+        return None
+
+    def context_key(self, config):
+        return hashlib.sha256(
+            json.dumps(
+                [
+                    config.name,
+                    config.adapter,
+                    config.base_url,
+                    config.api_key_env,
+                    self.context_identity(config),
+                ]
+            ).encode()
+        ).hexdigest()
+
+    def set_context_identity(self, provider, identity, version):
+        if (
+            isinstance(identity, str)
+            and re.fullmatch(r"[a-f0-9]{64}", identity)
+            and isinstance(version, str)
+            and 0 < len(version.strip()) <= 200
+            and version.strip().casefold() != "unknown"
+        ):
+            self.context_identities[provider] = hashlib.sha256(
+                json.dumps([identity, version.strip()]).encode()
+            ).hexdigest()
+        else:
+            self.context_identities.pop(provider, None)
+
+    def observe_context(self, config, metadata):
+        # Runtime observations are transient and scoped to this exact connection.
+        # They never become durable manual overrides or inferred model maximums.
+        if isinstance(metadata, dict):
+            observed = apply_context_limits(config, metadata).context_limits
+            self.observed_contexts[self.context_key(config)] = observed
+            if self.context_identity(config):
+                self.context_observations.record(self.context_key(config), observed)
+
+    def has_explicit_default(self):
+        custom = self.read(self.config_path) if self.config_path else {}
+        return bool(
+            self.initial_model
+            or self.data.get("default_model")
+            or os.getenv("SMOK_MODEL")
+            or custom.get("default_model")
+        )
+
+    def has_explicit_capability(self, name, capability):
+        custom = self.read(self.config_path) if self.config_path else {}
+        provider = name.partition("/")[0]
+        return any(
+            capability in profile
+            for profile in (
+                custom.get("providers", {}).get(provider, {}),
+                custom.get("models", {}).get(name, {}),
+                self.data.get("profiles", {}).get(name, {}),
+            )
+        )
+
+    def apply_discovered_capabilities(self, capabilities):
+        """Transient metadata only: never rewrite a user's profile or endpoint."""
+        self.discovered_capabilities = capabilities
+
+    def profiles(self, *, include_hidden=False):
         base = yaml.safe_load(files("smok.models").joinpath("profiles.yaml").read_text())
         custom = self.read(self.config_path) if self.config_path else {}
         names = set(base.get("models", {})) | set(custom.get("models", {}))
         names |= set(self.data.get("profiles", {})) | {self.resolve().name}
-        return [self.resolve(n) for n in sorted(names)]
+        hidden = set(self.data.get("hidden_models", [])) if not include_hidden else set()
+        hidden.discard(self.resolve().name)
+        return [self.resolve(n) for n in sorted(names - hidden)]
+
+    def model_rows(self, models):
+        custom = self.read(self.config_path) if self.config_path else {}
+        return [
+            {
+                **{k: v for k, v in asdict(model).items() if k != "context_identity"},
+                "profile_source": "saved"
+                if model.name in self.data.get("profiles", {})
+                else "config"
+                if model.name in custom.get("models", {})
+                else "bundled",
+                "has_override": model.name in self.data.get("profiles", {}),
+            }
+            for model in models
+        ]
 
     @staticmethod
     def validate_keys(keys):
@@ -71,6 +211,7 @@ class Configuration:
         for key in self.original_keys.keys() | keys.keys():
             if key not in self.original_keys:
                 self.original_keys[key] = os.environ.get(key)
+                injected(key)
             value = keys.get(key, self.original_keys[key])
             if value is None:
                 os.environ.pop(key, None)
@@ -78,24 +219,33 @@ class Configuration:
                 os.environ[key] = value
 
     def revision(self):
-        values = [self.read(self.path), self.read(self.key_path), ProjectSettings(self.root).data]
+        values = [
+            self.read(self.path),
+            self.saved_keys(),
+            self.credentials.manifest(),
+            ProjectSettings(self.root).data,
+        ]
         return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
     def view(self):
         self.data = self.read(self.path)
         settings = ProjectSettings(self.root)
-        stored = self.read(self.key_path)
+        stored = self.saved_keys()
         self.apply_keys(stored)
         models = self.profiles()
-        names = set(stored) | {m.api_key_env for m in models}
-        names |= {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"}
+        names = set(stored) | {m.api_key_env for m in models if m.api_key_env}
+        names |= {provider["api_key_env"] for provider in provider_catalog()}
         return {
             "revision": self.revision(),
             "permissions": settings.permission_mode,
             "allow_rules": settings.rules,
             "sandbox": asdict(settings.sandbox),
             "mcp_servers": configurations(settings.data),
-            "models": [asdict(m) for m in models],
+            "models": self.model_rows(models),
+            "all_models": self.model_rows(self.profiles(include_hidden=True)),
+            "hidden_models": self.data.get("hidden_models", []),
+            "profiles": self.data.get("profiles", {}),
+            "credential_storage": self.credentials.status(),
             "default_model": self.resolve().name,
             "secrets": [
                 {"name": n, "configured": bool(os.getenv(n)), "saved": n in stored}
@@ -103,7 +253,7 @@ class Configuration:
             ],
         }
 
-    def update(self, value):
+    def prepare_update(self, value):
         if value.get("revision") is not None and value["revision"] != self.revision():
             raise ValueError(
                 "Settings changed in another client. Close and reopen Settings, then retry."
@@ -116,6 +266,7 @@ class Configuration:
             "mcp_servers",
             "profiles",
             "default_model",
+            "hidden_models",
             "secrets",
         }:
             raise ValueError("Unknown settings field.")
@@ -131,9 +282,17 @@ class Configuration:
         }
         ProjectSettings(self.root, data=candidate)
         configurations(candidate)
-        new = {**self.data, **{k: value[k] for k in ("profiles", "default_model") if k in value}}
+        new = {
+            **self.data,
+            **{k: value[k] for k in ("profiles", "default_model", "hidden_models") if k in value},
+        }
         profiles = new.get("profiles", {})
-        allowed = {f.name for f in fields(ModelConfig)} - {"name", "model"}
+        allowed = {f.name for f in fields(ModelConfig)} - {
+            "name",
+            "model",
+            "context_limits",
+            "context_identity",
+        }
         if not isinstance(profiles, dict) or len(profiles) > 50:
             raise ValueError("Use at most 50 model profiles.")
         for name, profile in profiles.items():
@@ -145,7 +304,17 @@ class Configuration:
             config_path=self.config_path,
             overrides={"models": profiles},
         )
-        keys = self.read(self.key_path)
+        hidden = new.get("hidden_models", [])
+        if (
+            not isinstance(hidden, list)
+            or len(hidden) > 200
+            or any(not isinstance(name, str) or len(name) > 200 for name in hidden)
+            or len(set(hidden)) != len(hidden)
+        ):
+            raise ValueError("hidden_models must contain up to 200 distinct model names.")
+        for name in hidden:
+            resolve_model(name, config_path=self.config_path, overrides={"models": profiles})
+        keys = self.saved_keys()
         edits = value.get("secrets", {})
         if not isinstance(edits, dict):
             raise ValueError("Invalid secret changes.")
@@ -157,11 +326,74 @@ class Configuration:
         # Validate all sections before the first write or environment change.
         if len(str(new)) + len(str(candidate)) > 100_000:
             raise ValueError("Settings exceed 100 KB.")
+        self.validate_keys(keys)
+        staged = copy(self)
+        staged.data = new
+        staged.initial_model = None if "default_model" in value else self.initial_model
+        # Validate all profiles the UI will render before touching durable settings.
+        staged.profiles(include_hidden=True)
+        return {"configuration": staged, "settings": candidate, "keys": keys}
+
+    def commit_update(self, plan):
+        staged = plan["configuration"]
+        writes = {
+            self.path: staged.data,
+            state_path(self.root, "settings.json"): plan["settings"],
+        }
+        secure = self.credentials.manifest() is not None
+        if not secure:
+            writes = {self.key_path: plan["keys"], **writes}
+        previous = {path: path.read_bytes() if path.exists() else None for path in writes}
+        written = []
+        credential_snapshot = self.credentials.replace(plan["keys"]) if secure else None
+        try:
+            for path, value in writes.items():
+                write_json(path, value)
+                written.append(path)
+        except OSError:
+            # Each write is atomic. Restore earlier files if a later write fails.
+            rollback_failed = False
+            for path in reversed(written):
+                try:
+                    if previous[path] is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        write_json(path, yaml.safe_load(previous[path]))
+                except OSError:
+                    rollback_failed = True
+            if credential_snapshot is not None:
+                try:
+                    self.credentials.restore(credential_snapshot)
+                except Exception:
+                    rollback_failed = True
+            if rollback_failed:
+                raise ValueError(
+                    "Settings could not be fully restored after a save failure. "
+                    "Inspect the saved settings and credential store before retrying."
+                ) from None
+            raise
+        self.apply_keys(plan["keys"])
+        self.data, self.initial_model = staged.data, staged.initial_model
+
+    def update(self, value):
+        self.commit_update(self.prepare_update(value))
+        return self.view()
+
+    def migrate_credentials(self):
+        keys = self.saved_keys() | self.read(self.key_path)
+        self.validate_keys(keys)
+        # The original file remains intact until every OS entry passes readback.
+        snapshot = self.credentials.replace(keys)
+        try:
+            write_json(self.key_path, {})
+        except OSError:
+            try:
+                self.credentials.restore(snapshot)
+            except Exception as exc:
+                raise ValueError(
+                    "Migration failed; file credentials remain, but OS copies could not be "
+                    "fully restored. Inspect the OS credential store before retrying."
+                ) from exc
+            raise
         self.apply_keys(keys)
-        write_json(self.key_path, keys)
-        write_json(self.path, new)
-        write_json(state_path(self.root, "settings.json"), candidate)
-        self.data = new
-        if "default_model" in value:
-            self.initial_model = None
         return self.view()

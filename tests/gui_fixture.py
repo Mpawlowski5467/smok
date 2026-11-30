@@ -17,4 +17,30 @@ if __name__ == "__main__":
         app = create_app(
             root, service=service, token="browser-test", origin="http://127.0.0.1:38765"
         )
+
+        async def fixture_catalog(*, refresh=False):
+            # Main-screen discovery must not inspect the developer's local servers
+            # or authenticated accounts during unrelated browser tests.
+            return {
+                "models": [
+                    {
+                        "selector": row["name"],
+                        "name": row["name"],
+                        "model": row["model"],
+                        "label": row["name"],
+                        "provider": row["name"].partition("/")[0],
+                        "provider_label": "Test models",
+                        "engine": "smok",
+                        "source": "saved",
+                        "available": True,
+                        "local": row["local"],
+                        "selectable": True,
+                    }
+                    for row in service.config.view()["models"]
+                ],
+                "sources": [],
+                "updated_at": "fixture",
+            }
+
+        service.model_catalog.view = fixture_catalog
         uvicorn.run(app, host="127.0.0.1", port=38765, log_level="warning", access_log=False)

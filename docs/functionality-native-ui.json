@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "checked_at": "2026-11-29T11:24:17.505100+00:00",
+  "smok_version": "0.12.2",
+  "passed": true,
+  "surface": "macOS native WebKit UI via accessibility controls",
+  "external_inference_requests": 0,
+  "executables": {
+    "smok-server": "6d34549b0fd2ee81a322ab873a2cd65c9b756743fca727c5850be8b64981bd66",
+    "smok-desktop": "f41f4540923a462818c61ce24da1ebe3ff64568368c578692fe04cae03c61b3a"
+  },
+  "initial_recovery_attempt": {
+    "outcome": "failed_ui_unresponsive",
+    "detail": "rfd parentless synchronous alert blocked main application thread; AX and screenshot queries timed out",
+    "wrapper_stopped_for_rebuild": true
+  },
+  "checks": [
+    "final native recovery sheet remains responsive after owned sidecar SIGTERM",
+    "Restart Smok button launches same disposable workspace",
+    "loopback port changes from 54581 to 54611",
+    "saved session remains visible without generating a new task",
+    "acceptance checklist and remaining-work text visibly preserved",
+    "persisted acceptance bytes unchanged",
+    "normal quit removes fixture processes and closes listener"
+  ],
+  "limits": [
+    "controlled sidecar termination, not a fresh parser crash",
+    "restart-spawn failure dialog not fault-injected",
+    "no physical microphone or hosted-provider tests"
+  ]
+}

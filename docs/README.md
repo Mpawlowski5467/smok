@@ -2,11 +2,17 @@
 
 [Project overview and quick start](../README.md)
 
+[Current engineering status and remaining release gates](current-status.md)
+
 ## Use Smok
 
 | Guide | Covers |
 | --- | --- |
 | [Setup and troubleshooting](setup.md) | First task, diagnostics, model discovery, common fixes, and local release checks. |
+| [Model connections](connections.md) | API providers, native Codex and Claude Code sign-in, model discovery, and billing boundaries. |
+| [Workbench](workbench.md) | Durable tasks, decisions, comparison experiments, browser evidence, promises, and reviewed engine handoffs. |
+| [Provider capability evidence](provider-capabilities.md) | Implemented routes, tested behavior, and live validation still needed. |
+| [Experimental project setup](project-setup.md) | Review a pinned Python/Node setup plan, execute an explicit functional check, and replay it. |
 | [CLI and configuration](cli.md) | Commands, providers, permissions, context, budgets, sessions, tools, and undo. |
 | [Browser and desktop](gui.md) | Launching the app, approvals, models/keys, images, voice, sharing, and native builds. |
 | [Extensions](extensions.md) | MCP, skills, hooks, commands, recipes, plugins, web tools, and browser integration. |
@@ -19,6 +25,8 @@ Start with [model results](model-results.md) for the measured outcomes and their
 
 | Guide | Evidence |
 | --- | --- |
+| [Automatic context limits](context-limits-2026-11-29/README.md) | Reported capacity, allocation policy, latest Opus failure investigation, live probes, and final automated/native validation. |
+| [November engineering results](engineering-model-results.md) | Frozen fresh trials, separate byte-range regressions, and the preserved contract audit. |
 | [Evaluation and tuning](evaluation.md) | Phase 7's 20 tasks, tool/prompt/edit controls, bounded runs, and reports. |
 | [Project workflows](project-workflows.md) | Six Phase 10 multi-file projects and verification on final source bytes. |
 | [Within-model qualification](model-qualification.md) | Phase 11 default/no-thinking comparison and explicit profile export. |

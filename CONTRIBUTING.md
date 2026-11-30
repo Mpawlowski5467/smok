@@ -2,7 +2,8 @@
 
 Smok is a development preview. Start with the [architecture](docs/architecture.md)
 and [roadmap](docs/roadmap.md); the [documentation index](docs/README.md) covers each
-subsystem. A source/artwork license has not yet been selected.
+subsystem. Original source and documentation use [Apache-2.0](LICENSE); supplied
+dragon artwork is [excluded pending provenance](docs/brand.md).
 
 ## Local setup
 

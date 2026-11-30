@@ -1,0 +1,65 @@
+{
+  "frozen_utc": "2026-11-28T14:12:00.525772+00:00",
+  "source_fingerprint": "8d9567c725cbb4b2d39be65c7647ef915f878f8e7f58953aae10a6af1ed2ad42",
+  "source_directory": "evals/results/engineering-freeze-20261128T141159.650077Z/source",
+  "source_archive": "evals/results/engineering-freeze-20261128T141159.650077Z/source.tar.gz",
+  "archive_sha256": "743aab3232ba87113af8d415aea06096b585ece1baf9e72046164771c1bb28fe",
+  "file_count": 144,
+  "protocol_sha256": "cbae76e83b2c3a47651bb0e464b3cb555439305470c6d4d384e6e9718632adc7",
+  "profile_sha256": "90d072e56a47b73885ad7d402bde79212266f26532a889efae46f2c0dbb7b90a",
+  "fresh_tasks": {
+    "tenant-round-robin": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+    "streaming-digests": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+    "rectangular-rotation": "49e46426f2b5894655b45d1b5255bf03ca406a48def51824af54e39d65100a47"
+  },
+  "known_regression": {
+    "byte-windows": "f4f3e91a9a097889ad41967d209fc6af4c8ef8742cc96f36889618d7d2e9bbd6"
+  },
+  "model_metadata": {
+    "server_version": {
+      "version": "0.40.16"
+    },
+    "models": {
+      "qwen3.6:27b-mlx": {
+        "digest": "d49fd9e0da45e486918c87318b866e5924e37ad5841db58763900297d9616ee7",
+        "size": 18785066095,
+        "details": {
+          "parent_model": "",
+          "format": "safetensors",
+          "family": "",
+          "families": null,
+          "parameter_size": "",
+          "quantization_level": "nvfp4",
+          "runner": "mlx"
+        },
+        "capabilities": [
+          "completion",
+          "vision",
+          "tools",
+          "thinking"
+        ],
+        "parameters": "temperature                    1\ntop_k                          20\ntop_p                          0.95\nmin_p                          0\npresence_penalty               0\nrepeat_penalty                 1"
+      },
+      "gemma4:26b": {
+        "digest": "48eb98ec778c163d87f69d735fcdd79e345063af9af4685613fd018ae5debf5e",
+        "size": 16146867483,
+        "details": {
+          "parent_model": "",
+          "format": "safetensors",
+          "family": "",
+          "families": null,
+          "parameter_size": "",
+          "quantization_level": "",
+          "runner": "mlx"
+        },
+        "capabilities": [
+          "completion",
+          "vision",
+          "tools",
+          "thinking"
+        ],
+        "parameters": "temperature                    1\ntop_k                          64\ntop_p                          0.95"
+      }
+    }
+  }
+}

@@ -4,9 +4,10 @@ import fnmatch
 import re
 import shlex
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from typing import TYPE_CHECKING, Literal
 
-from smok.settings import ProjectSettings
+from smok.settings import ProjectSettings, Sandbox
 
 if TYPE_CHECKING:
     from smok.tools.registry import PreparedTool
@@ -57,6 +58,12 @@ class PermissionPolicy:
                 if matches:
                     return True
             elif name == "run_shell" and rule["tool"] == "run_shell":
+                execution = request.sandbox or asdict(Sandbox())
+                saved = rule.get("sandbox")
+                # Older rules could have been approved under either backend.
+                # Require re-approval rather than guessing their original boundary.
+                if saved is None or saved != execution:
+                    continue
                 command = request.arguments["command"]
                 if rule.get("match", "argv") == "exact":
                     if command == rule["command"]:
@@ -76,7 +83,12 @@ class PermissionPolicy:
             path = str(request.write.resolved_path.relative_to(self.settings.root))
             rule = {"tool": "file_edit", "path": path, "match": "exact"}
         elif request.call.name == "run_shell":
-            rule = {"tool": "run_shell", "command": request.arguments["command"], "match": "exact"}
+            rule = {
+                "tool": "run_shell",
+                "command": request.arguments["command"],
+                "match": "exact",
+                "sandbox": request.sandbox or asdict(Sandbox()),
+            }
         elif request.server:
             rule = {"tool": "lsp", "command": list(request.server.command)}
         else:

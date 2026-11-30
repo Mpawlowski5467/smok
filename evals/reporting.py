@@ -1,8 +1,43 @@
 """Comparable measurements, paired regressions, and readable local reports."""
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
+
+
+def attempt_summary(report, case_ids=None):
+    """Keep restarted attempts visible without treating them as independent repeats."""
+    attempts = [
+        row for row in report.get("attempts", []) if case_ids is None or row.get("id") in case_ids
+    ]
+    counts = Counter(row.get("id") for row in attempts)
+    return {
+        "recorded": len(attempts),
+        "interrupted": sum(row.get("status") == "interrupted" for row in attempts),
+        "unfinished": sum(row.get("status") == "running" for row in attempts),
+        "retries": sum(max(0, count - 1) for count in counts.values()),
+        "retried_cases": sorted(key for key, count in counts.items() if key and count > 1),
+    }
+
+
+def attempt_notes(report):
+    attempts = attempt_summary(report)
+    lines = [
+        f"Attempts retained: {attempts['recorded']}; interrupted: {attempts['interrupted']}; "
+        f"unfinished: {attempts['unfinished']}; retries: {attempts['retries']}. "
+        "Case scores below use the final recorded attempt per planned case. "
+        "Retries are not additional independent repeats.",
+    ]
+    usage = report.get("budget", {}).get("usage")
+    if usage:
+        lines.append(
+            f"All-attempt run consumption (including interruptions): "
+            f"{usage['requests']} requests, "
+            f"{usage['input_tokens'] + usage['output_tokens']} tokens; "
+            f"known API cost ${usage.get('known_cost_usd', 0):.4f}"
+            + (" + unpriced requests." if usage.get("unpriced_requests") else ".")
+        )
+    return lines
 
 
 def summarize(results):
@@ -76,6 +111,8 @@ def markdown(report):
         "",
         f"Status: **{report['status']}** · "
         f"{len(report['results'])}/{len(report['plan'])} cases recorded.",
+        "",
+        *attempt_notes(report),
         "",
         "| Model | Variant | Split | Pass | Calls | Tokens | Estimated calls "
         "| Known API cost | Seconds |",
@@ -192,6 +229,7 @@ def markdown(report):
 def save_report(directory, report):
     report["summary"] = summarize(report["results"])
     report["paired"] = paired(report["results"])
+    report["attempt_summary"] = attempt_summary(report)
     for name, value in (
         ("report.json", json.dumps(report, indent=2) + "\n"),
         ("report.md", markdown(report)),

@@ -10,6 +10,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 from smok.state import state_path, write_json
@@ -142,33 +143,95 @@ class Checkpoints:
             ],
             check=False,
         )
+        gitlinks = set()
         if result.returncode:
             result = self._git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        else:
+            gitlinks = self._gitlinks(["git", "-c", "core.fsmonitor=false"])
         paths = set(os.fsdecode(p) for p in result.stdout.split(b"\0") if p)
-        selected = sorted(p for p in paths if not set(PurePosixPath(p).parts) & EXCLUDED)
-        if len(selected) > MAX_FILES:
-            raise ToolError(
-                "Checkpoint exceeds 5000 files. Narrow the workspace or update .gitignore."
-            )
-        return selected
+        pending = sorted(paths, reverse=True)
+        selected = set()
+        while pending:
+            name = PurePosixPath(pending.pop()).as_posix()
+            if name in selected or set(PurePosixPath(name).parts) & EXCLUDED:
+                continue
+            selected.add(name)
+            if len(selected) > MAX_FILES:
+                raise ToolError(
+                    "Checkpoint exceeds 5000 files. Narrow the workspace or update .gitignore."
+                )
+            path = self._path(name, allow_blocked=True)
+            # Git lists gitlinks and embedded repositories as directories rather
+            # than listing their files. Expand each initialized repository using
+            # its own index/ignore rules, without following directory symlinks.
+            if path is not None and path.is_dir() and not path.is_symlink():
+                children, nested = self._repository_files(path, gitlink=name in gitlinks)
+                gitlinks.update(f"{name}/{child}" for child in nested)
+                pending.extend(sorted((f"{name}/{child}" for child in children), reverse=True))
+        return sorted(selected)
 
-    def _path(self, name):
+    def _gitlinks(self, command):
+        result = self._command([*command, "ls-files", "--stage", "-z", "--", "."])
+        return {
+            os.fsdecode(record.partition(b"\t")[2])
+            for record in result.stdout.split(b"\0")
+            if record.startswith(b"160000 ")
+        }
+
+    def _repository_files(self, directory, *, gitlink):
+        command = ["git", "-c", "core.fsmonitor=false", "-C", str(directory)]
+        owner = self._command([*command, "rev-parse", "--show-toplevel"], check=False)
+        if owner.returncode or Path(os.fsdecode(owner.stdout).strip()).resolve() != directory:
+            # An uninitialized or missing submodule can have no content to save.
+            # If files exist, fail before claiming a complete snapshot: a parent
+            # repository's relative listing cannot describe this directory safely.
+            if gitlink:
+                with os.scandir(directory) as entries:
+                    if any(entry.name not in EXCLUDED for entry in entries):
+                        raise ToolError(
+                            "Checkpoint cannot capture repository directory "
+                            f"{directory.relative_to(self.root)}. Initialize or repair the "
+                            "submodule before continuing."
+                        )
+            return [], set()
+        result = self._command(
+            [*command, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."]
+        )
+        return (
+            [os.fsdecode(path) for path in result.stdout.split(b"\0") if path],
+            self._gitlinks(command),
+        )
+
+    def _path(self, name, *, allow_blocked=False):
         relative = PurePosixPath(name)
-        if relative.is_absolute() or ".." in relative.parts or set(relative.parts) & EXCLUDED:
+        if (
+            not relative.parts
+            or relative.is_absolute()
+            or ".." in relative.parts
+            or set(relative.parts) & EXCLUDED
+        ):
             raise ToolError("Unsafe checkpoint path.")
         path = self.root / name
-        if not path.parent.resolve().is_relative_to(self.root):
-            raise ToolError(f"Checkpoint path escapes the workspace: {name}")
         # A parent symlink can redirect an otherwise relative restore to unrelated data.
-        for parent in path.parents:
-            if parent == self.root:
-                break
+        # For snapshots, a former child below a new file/symlink is simply absent.
+        # Inspect parents from the root down so no check follows that new symlink.
+        for parent in reversed(path.parents):
+            if parent == self.root or not parent.is_relative_to(self.root):
+                continue
             if parent.is_symlink():
+                if allow_blocked:
+                    return None
                 raise ToolError(f"Checkpoint path has a symlink parent: {name}")
+            if parent.exists() and not parent.is_dir():
+                if allow_blocked:
+                    return None
+                raise ToolError(f"Checkpoint path has a non-directory parent: {name}")
         return path
 
-    def _entry(self, name, *, store=False):
-        path = self._path(name)
+    def _entry(self, name, *, store=False, allow_blocked=False):
+        path = self._path(name, allow_blocked=allow_blocked)
+        if path is None:
+            return None
         try:
             info = path.lstat()
         except FileNotFoundError:
@@ -188,31 +251,73 @@ class Checkpoints:
             raise ToolError(f"Checkpoint cannot capture a special file: {name}")
         oid = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
         if store:
-            self._git(["hash-object", "-w", "--stdin"], raw)
+            self._store(oid, raw)
         return {"oid": oid, "kind": kind, "mode": mode, "size": len(raw)}
+
+    def _store(self, oid, raw):
+        """Write a loose blob directly: one process per file made large repos unusable."""
+        directory = self.repo / "objects" / oid[:2]
+        target = directory / oid[2:]
+        if target.exists():
+            return
+        try:
+            directory.mkdir(exist_ok=True)
+            descriptor, temporary = tempfile.mkstemp(dir=directory, prefix="tmp_obj_")
+            try:
+                with os.fdopen(descriptor, "wb") as stream:
+                    stream.write(zlib.compress(f"blob {len(raw)}\0".encode() + raw))
+                os.chmod(temporary, 0o444)
+                os.replace(temporary, target)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(temporary)
+                raise
+        except OSError:
+            # Packed or unusual object stores still work through Git itself.
+            self._git(["hash-object", "-w", "--stdin"], raw)
 
     def _snapshot(self):
         entries = {}
         total = 0
         names = set(self._files())
+        # Git omits empty directories. Keep directories observed at a previous
+        # file/directory transition so later boundaries can restore them exactly.
+        if self.history and "after" in self.history[-1]:
+            names.update(
+                name
+                for name, entry in self.history[-1]["after"]["entries"].items()
+                if entry["kind"] == "directory"
+            )
         if self.pending:
             # A changed ignore rule must not hide a file present in the before snapshot.
             names.update(self.pending["before"]["entries"])
         if len(names) > MAX_FILES:
             raise ToolError("Checkpoint exceeds 5000 files.")
         for name in sorted(names):
-            entry = self._entry(name, store=True)
-            if entry is None or entry["kind"] == "directory":
+            entry = self._entry(name, store=True, allow_blocked=True)
+            if entry is None:
                 continue
             entries[name] = entry
+            if entry["kind"] == "directory":
+                continue
             total += entry["size"]
             if total > MAX_TOTAL:
                 raise ToolError(
                     "Checkpoint exceeds 128 MiB. Narrow the workspace or update .gitignore."
                 )
+        # Nonempty directories are already represented by their descendants. Only
+        # retain an explicit marker when removing it would lose an observed boundary.
+        entries = {
+            name: entry
+            for name, entry in entries.items()
+            if entry["kind"] != "directory"
+            or not any(other.startswith(name + "/") for other in entries)
+        }
         self._git(["read-tree", "--empty"])
         records = bytearray()
         for name, entry in entries.items():
+            if entry["kind"] == "directory":
+                continue
             mode = (
                 "120000"
                 if entry["kind"] == "symlink"
@@ -287,9 +392,23 @@ class Checkpoints:
         )
         pieces = ["Changed files: " + bounded(", ".join(changes), 2000) + "\n"] if changes else []
         for name in changes[:20]:
-            old = self._blob(before[name]) if name in before else b""
-            new = self._blob(after[name]) if name in after else b""
-            if name in before and name in after and before[name]["mode"] != after[name]["mode"]:
+            old = (
+                self._blob(before[name])
+                if name in before and before[name]["kind"] != "directory"
+                else b""
+            )
+            new = (
+                self._blob(after[name])
+                if name in after and after[name]["kind"] != "directory"
+                else b""
+            )
+            if (
+                name in before
+                and name in after
+                and "mode" in before[name]
+                and "mode" in after[name]
+                and before[name]["mode"] != after[name]["mode"]
+            ):
                 pieces.append(
                     f"Mode changed: {name}: {before[name]['mode']:o} -> {after[name]['mode']:o}\n"
                 )
@@ -313,6 +432,9 @@ class Checkpoints:
         if entry is None:
             path.unlink(missing_ok=True)
             return
+        if entry["kind"] == "directory":
+            path.mkdir(parents=True, exist_ok=True)
+            return
         raw = self._blob(entry)
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix=".smok-restore-", dir=path.parent)
@@ -330,6 +452,57 @@ class Checkpoints:
             if os.path.lexists(temporary):
                 os.unlink(temporary)
 
+    def _conflicts(self, paths, expected, desired):
+        """Compare leaves and implicit directories before changing any bytes."""
+        directories = {
+            str(parent)
+            for name in expected
+            for parent in PurePosixPath(name).parents
+            if str(parent) != "."
+        }
+        conflicts = set()
+        for name in paths:
+            actual = self._entry(name, allow_blocked=name not in expected)
+            wanted = expected.get(name)
+            if wanted is None and name in directories:
+                wanted = {"kind": "directory"}
+            if actual != wanted:
+                conflicts.add(name)
+            # Replacing a directory would also destroy ignored or newly added children.
+            # Check all descendants, including empty directories, without following links.
+            if (
+                actual == {"kind": "directory"}
+                and name in desired
+                and desired[name]["kind"] != "directory"
+            ):
+                for root, folders, files in os.walk(self.root / name, followlinks=False):
+                    for child in folders + files:
+                        path = Path(root) / child
+                        relative = path.relative_to(self.root).as_posix()
+                        if path.is_symlink() or not path.is_dir():
+                            if relative not in expected or relative not in paths:
+                                conflicts.add(relative)
+                        elif relative not in directories:
+                            conflicts.add(relative)
+        return sorted(conflicts)
+
+    def _apply(self, paths, desired):
+        # Remove old leaves before creating descendants, and descendants before their
+        # replacement parent. Empty directories are removed only to restore a leaf.
+        for name in sorted(paths, key=lambda p: (-len(PurePosixPath(p).parts), p)):
+            if name not in desired or desired[name]["kind"] == "directory":
+                entry = self._entry(name, allow_blocked=True)
+                if entry is not None and entry["kind"] != "directory":
+                    self._restore(name, None)
+        for name in sorted(paths, key=lambda p: (len(PurePosixPath(p).parts), p)):
+            if name not in desired:
+                continue
+            path = self._path(name)
+            if desired[name]["kind"] != "directory" and path.is_dir() and not path.is_symlink():
+                for root, _, _ in os.walk(path, topdown=False, followlinks=False):
+                    Path(root).rmdir()  # Never recursively delete an unexpected file.
+            self._restore(name, desired[name])
+
     def undo(self):
         self._acquire()
         try:
@@ -344,20 +517,16 @@ class Checkpoints:
             if record is None:
                 raise ToolError("No completed changes to undo.")
             before, after = record["before"]["entries"], record["after"]["entries"]
-            conflicts = [p for p in record["changes"] if self._entry(p) != after.get(p)]
+            conflicts = self._conflicts(record["changes"], after, before)
             if conflicts:
                 raise ToolError(
                     "Undo refused: files changed since Smok's turn: " + ", ".join(conflicts)
                 )
-            restored = []
             try:
-                for name in record["changes"]:
-                    self._restore(name, before.get(name))
-                    restored.append(name)
+                self._apply(record["changes"], before)
             except BaseException:
-                for name in reversed(restored):
-                    with contextlib.suppress(OSError, ToolError):
-                        self._restore(name, after.get(name))
+                with contextlib.suppress(OSError, ToolError):
+                    self._apply(record["changes"], after)
                 raise
             record["undone"] = True
             self._save()
@@ -392,22 +561,18 @@ class Checkpoints:
             expected = (later[-1] if later else target)["after"]["entries"]
             desired = target["after"]["entries"]
             paths = self.changed(expected, desired)
-            conflicts = [p for p in paths if self._entry(p) != expected.get(p)]
+            conflicts = self._conflicts(paths, expected, desired)
             if conflicts:
                 raise ToolError(
                     "Restore refused: files changed outside Smok: " + ", ".join(conflicts)
                 )
             before = self._snapshot()
-            restored = []
             try:
-                for name in paths:
-                    self._restore(name, desired.get(name))
-                    restored.append(name)
+                self._apply(paths, desired)
                 after = self._snapshot()
             except BaseException:
-                for name in reversed(restored):
-                    with contextlib.suppress(OSError, ToolError):
-                        self._restore(name, before["entries"].get(name))
+                with contextlib.suppress(OSError, ToolError):
+                    self._apply(paths, before["entries"])
                 raise
             record = {
                 "id": len(self.history) + 1,
@@ -441,6 +606,9 @@ class Checkpoints:
             ):
                 path = branch._path(name)
                 path.parent.mkdir(parents=True, exist_ok=True)
+                if entry["kind"] == "directory":
+                    path.mkdir(exist_ok=True)
+                    continue
                 raw = self._blob(entry)
                 if entry["kind"] == "symlink":
                     os.symlink(os.fsdecode(raw), path)

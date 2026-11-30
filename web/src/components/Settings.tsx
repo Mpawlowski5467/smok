@@ -1,8 +1,32 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, KeyRound, Cpu, Plug, Shield } from 'lucide-react';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
 import { api, type Data } from '@/lib/api';
+import { ContextLimits } from './ContextLimits';
+const accountSelector = (name: string) =>
+  /^native:(codex|claude-code):[A-Za-z0-9][A-Za-z0-9._:/+-]*$/.test(name) && name.length <= 200;
+const accountModel = (model: Data) =>
+  model.adapter === 'native_cli' || accountSelector(model.name || '');
+const ollamaReasoning = ['none', 'low', 'medium', 'high'];
+const editableModel = (model: Data) =>
+  model.context_limits?.mode === 'manual' && model.context_limits.manual_context_tokens != null
+    ? { ...model, context_window: model.context_limits.manual_context_tokens }
+    : model;
+const accountTuning = new Set([
+  'context_mode',
+  'context_window',
+  'max_output_tokens',
+  'timeout_seconds',
+  'compact_at',
+  'keep_recent',
+  'chars_per_token',
+  'repo_map_tokens',
+  'prompt_style',
+  'tool_set',
+  'edit_format',
+  'vision',
+]);
 export function Settings({
   settings,
   onClose,
@@ -14,8 +38,23 @@ export function Settings({
   onSaved: (s: Data) => void;
   onError: (s: string) => void;
 }) {
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
   const [tab, setTab] = useState('Models'),
-    [models, setModels] = useState<Data[]>(settings.models),
+    [models, setModels] = useState<Data[]>(settings.models.map(editableModel)),
+    [hiddenModels, setHiddenModels] = useState<string[]>(settings.hidden_models || []),
+    [hiddenRows, setHiddenRows] = useState<Data[]>(
+      (settings.all_models || [])
+        .filter((model: Data) => (settings.hidden_models || []).includes(model.name))
+        .map(editableModel),
+    ),
+    [resetProfiles, setResetProfiles] = useState<string[]>([]),
+    [removedProfiles, setRemovedProfiles] = useState<string[]>([]),
     [def, setDef] = useState(settings.default_model),
     [keys, setKeys] = useState<Data>({}),
     [servers, setServers] = useState<Data[]>(
@@ -28,18 +67,112 @@ export function Settings({
     [issue, setIssue] = useState('');
   const changeModel = (i: number, k: string, v: any) => {
     if (k === 'name' && def === models[i].name) setDef(v);
-    setModels((ms) => ms.map((m, j) => (i === j ? { ...m, [k]: v } : m)));
+    if (k === 'name' && models[i].name !== v)
+      setRemovedProfiles((names) => [...names, models[i].name]);
+    setResetProfiles((names) => names.filter((name) => name !== models[i].name));
+    setModels((ms) =>
+      ms.map((m, j) =>
+        i === j
+          ? {
+              ...m,
+              [k]: v,
+              ...(k === 'adapter' && v === 'anthropic'
+                ? {
+                    reasoning_effort: null,
+                    temperature: null,
+                    top_p: null,
+                  }
+                : k === 'adapter' && v === 'ollama' && !ollamaReasoning.includes(m.reasoning_effort)
+                  ? { reasoning_effort: null }
+                  : {}),
+            }
+          : m,
+      ),
+    );
+  };
+  const contextMode = (m: Data) =>
+    m.context_mode ||
+    m.context_limits?.mode ||
+    (settings.profiles?.[m.name]?.context_window != null ? 'manual' : 'auto');
+  const modelFields = (m: Data) => {
+    const { name, model, profile_source, has_override, context_limits, ...fields } = m;
+    fields.context_mode = contextMode(m);
+    if (fields.context_mode === 'auto') delete fields.context_window;
+    return accountSelector(name || '')
+      ? Object.fromEntries(Object.entries(fields).filter(([key]) => accountTuning.has(key)))
+      : fields;
   };
   const changeServer = (i: number, k: string, v: any) =>
     setServers((ms) => ms.map((m, j) => (i === j ? { ...m, [k]: v } : m)));
+  const dirty =
+    JSON.stringify(models) !== JSON.stringify(settings.models.map(editableModel)) ||
+    JSON.stringify(hiddenModels) !== JSON.stringify(settings.hidden_models || []) ||
+    resetProfiles.length > 0 ||
+    removedProfiles.length > 0 ||
+    Object.keys(keys).length > 0 ||
+    def !== settings.default_model ||
+    mode !== settings.permissions ||
+    JSON.stringify(rules) !== JSON.stringify(settings.allow_rules) ||
+    JSON.stringify(sandbox) !== JSON.stringify(settings.sandbox) ||
+    JSON.stringify(servers) !==
+      JSON.stringify(
+        Object.entries(settings.mcp_servers).map(([name, value]) => ({ name, ...(value as Data) })),
+      );
+  const migrateCredentials = async () => {
+    setSaving(true);
+    setIssue('');
+    try {
+      const result = await api('/settings/credentials/migrate', 'POST', {
+        revision: settings.revision,
+      });
+      if (!alive.current) return;
+      onSaved(result);
+      onClose();
+    } catch (error) {
+      if (alive.current) setIssue(String(error).replace(/^Error: /, ''));
+    } finally {
+      if (alive.current) setSaving(false);
+    }
+  };
   const save = async () => {
     setSaving(true);
     try {
-      const profiles: Data = {};
-      for (const m of models) {
-        const { name, model, ...fields } = m;
-        if (!name?.includes('/')) throw Error('Use provider/model for each model profile.');
-        profiles[name] = fields;
+      const profiles: Data = { ...(settings.profiles || {}) };
+      for (const name of [...removedProfiles, ...resetProfiles]) delete profiles[name];
+      const names = new Set<string>();
+      for (const m of [...models, ...hiddenRows]) {
+        const { name } = m;
+        const fields = modelFields(m);
+        if (!name?.includes('/') && !accountSelector(name || ''))
+          throw Error('Use provider/model or a connected account model selector.');
+        if (names.has(name)) throw Error('Model selectors must be unique.');
+        names.add(name);
+        const initialRow = (settings.all_models || settings.models).find(
+          (item: Data) => item.name === name,
+        );
+        const initial = initialRow ? editableModel(initialRow) : undefined;
+        if (
+          !resetProfiles.includes(name) &&
+          (!initial || JSON.stringify(fields) !== JSON.stringify(modelFields(initial)))
+        ) {
+          // Effective rows include discovered/inherited defaults. Save only the
+          // fields actually edited, retaining the user's existing explicit overrides.
+          const initialFields = initial ? modelFields(initial) : {};
+          const changed = Object.fromEntries(
+            Object.entries(fields).filter(
+              ([key, value]) => JSON.stringify(value) !== JSON.stringify(initialFields[key]),
+            ),
+          );
+          const profile = { ...(profiles[name] || {}), ...changed };
+          if (fields.context_mode === 'auto') {
+            delete profile.context_window;
+            if (initialFields.context_mode !== 'auto' || !initial) profile.context_mode = 'auto';
+          } else if (initialFields.context_mode !== 'manual' || !initial) {
+            profile.context_mode = 'manual';
+            profile.context_window = fields.context_window;
+          }
+          profiles[name] = profile;
+        }
       }
       const mcp_servers: Data = {};
       for (const s of servers) {
@@ -50,6 +183,7 @@ export function Settings({
       const result = await api('/settings', 'PUT', {
         revision: settings.revision,
         profiles,
+        hidden_models: hiddenModels.filter((name) => name !== def),
         default_model: def,
         secrets: Object.fromEntries(Object.entries(keys).filter(([, v]) => v !== '')),
         mcp_servers,
@@ -57,13 +191,15 @@ export function Settings({
         allow_rules: rules,
         sandbox,
       });
+      if (!alive.current) return;
       onSaved(result);
       onClose();
     } catch (e) {
+      if (!alive.current) return;
       setIssue(String(e));
       onError(String(e));
     } finally {
-      setSaving(false);
+      if (alive.current) setSaving(false);
     }
   };
   return (
@@ -91,7 +227,7 @@ export function Settings({
           </Button>
         ))}
       </div>
-      <div className="settings-body">
+      <fieldset className="settings-body settings-fields" disabled={saving} aria-busy={saving}>
         {issue && (
           <p role="alert" className="text-danger">
             {issue}
@@ -100,8 +236,8 @@ export function Settings({
         {tab === 'Models' && (
           <>
             <p className="muted">
-              Use a provider/model selector. Enable vision only if your endpoint supports image
-              input. Prices are your estimates per million tokens.
+              Use a provider/model selector or choose a connected account model. Enable vision only
+              when the model supports images. API prices are your estimates per million tokens.
             </p>
             {models.map((m, i) => (
               <section className="form-card" key={i}>
@@ -117,12 +253,29 @@ export function Settings({
                     Default
                   </label>
                 </div>
+                <p className="muted small">
+                  {m.profile_source === 'bundled'
+                    ? 'Included profile'
+                    : m.profile_source === 'config'
+                      ? 'From your configuration file'
+                      : 'Workspace profile'}
+                  {m.has_override ? ' · Saved workspace override' : ''}
+                  {resetProfiles.includes(m.name) ? ' · Override will be reset when you save' : ''}
+                </p>
+                {accountModel(m) && (
+                  <p className="muted small">
+                    The official CLI manages this subscription connection. Smok controls context,
+                    tools, and approvals. Token and output limits are estimates; subscription usage
+                    has no Smok dollar price.
+                  </p>
+                )}
                 <div className="form-grid">
                   <label>
                     Model selector
                     <input
                       aria-label={`Model selector ${i + 1}`}
                       value={m.name}
+                      readOnly={m.adapter === 'native_cli'}
                       onChange={(e) => changeModel(i, 'name', e.target.value)}
                       placeholder="ollama/your-model"
                     />
@@ -131,19 +284,49 @@ export function Settings({
                     Endpoint
                     <input
                       value={m.base_url || ''}
+                      disabled={accountModel(m)}
                       onChange={(e) => changeModel(i, 'base_url', e.target.value)}
                       placeholder="http://127.0.0.1:11434/v1"
                     />
                   </label>
                   <label>
-                    Context limit
-                    <input
-                      type="number"
-                      min="1024"
-                      value={m.context_window || 32768}
-                      onChange={(e) => changeModel(i, 'context_window', +e.target.value)}
-                    />
+                    API protocol
+                    <select
+                      aria-label="API protocol"
+                      value={accountModel(m) ? 'native_cli' : m.adapter || ''}
+                      disabled={accountModel(m)}
+                      onChange={(e) => changeModel(i, 'adapter', e.target.value || undefined)}
+                    >
+                      <option value="">Provider default</option>
+                      <option value="openai_responses">OpenAI Responses</option>
+                      <option value="openai_compat">OpenAI-compatible Chat Completions</option>
+                      <option value="ollama">Ollama (native)</option>
+                      <option value="anthropic">Anthropic Messages</option>
+                      {accountModel(m) && <option value="native_cli">Official coding CLI</option>}
+                    </select>
                   </label>
+                  <label>
+                    Context mode
+                    <select
+                      aria-label="Context mode"
+                      value={contextMode(m)}
+                      onChange={(e) => changeModel(i, 'context_mode', e.target.value)}
+                    >
+                      <option value="auto">Automatic — follow model and runtime</option>
+                      <option value="manual">Manual working budget</option>
+                    </select>
+                  </label>
+                  {contextMode(m) === 'manual' && (
+                    <label>
+                      Manual context limit
+                      <input
+                        type="number"
+                        min="1024"
+                        value={m.context_window || 32768}
+                        onChange={(e) => changeModel(i, 'context_window', +e.target.value)}
+                      />
+                    </label>
+                  )}
                   <label>
                     Output limit
                     <input
@@ -157,18 +340,19 @@ export function Settings({
                     Reasoning effort
                     <select
                       aria-label="Reasoning effort"
-                      value={m.reasoning_effort ?? ''}
-                      disabled={m.adapter === 'anthropic'}
+                      value={accountModel(m) ? '' : (m.reasoning_effort ?? '')}
+                      disabled={m.adapter === 'anthropic' || accountModel(m)}
                       onChange={(e) => changeModel(i, 'reasoning_effort', e.target.value || null)}
                     >
                       <option value="">Provider default</option>
-                      {['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map(
-                        (effort) => (
-                          <option key={effort} value={effort}>
-                            {effort}
-                          </option>
-                        ),
-                      )}
+                      {(m.adapter === 'ollama'
+                        ? ollamaReasoning
+                        : ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+                      ).map((effort) => (
+                        <option key={effort} value={effort}>
+                          {effort}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label>
@@ -191,8 +375,8 @@ export function Settings({
                         max={field === 'temperature' ? 2 : 1}
                         step="0.05"
                         placeholder="Endpoint default"
-                        value={m[field] ?? ''}
-                        disabled={m.adapter === 'anthropic'}
+                        value={accountModel(m) ? '' : (m[field] ?? '')}
+                        disabled={m.adapter === 'anthropic' || accountModel(m)}
                         onChange={(e) =>
                           changeModel(i, field, e.target.value === '' ? null : +e.target.value)
                         }
@@ -229,9 +413,19 @@ export function Settings({
                       type="number"
                       min="0"
                       step="0.01"
-                      value={m.prices?.input ?? ''}
+                      value={accountModel(m) ? '' : (m.prices?.input ?? '')}
+                      disabled={accountModel(m)}
                       onChange={(e) =>
-                        changeModel(i, 'prices', { ...m.prices, input: +e.target.value })
+                        changeModel(
+                          i,
+                          'prices',
+                          Object.fromEntries(
+                            Object.entries({
+                              ...m.prices,
+                              input: e.target.value === '' ? undefined : +e.target.value,
+                            }).filter(([, value]) => value !== undefined),
+                          ),
+                        )
                       }
                     />
                   </label>
@@ -241,17 +435,39 @@ export function Settings({
                       type="number"
                       min="0"
                       step="0.01"
-                      value={m.prices?.output ?? ''}
+                      value={accountModel(m) ? '' : (m.prices?.output ?? '')}
+                      disabled={accountModel(m)}
                       onChange={(e) =>
-                        changeModel(i, 'prices', { ...m.prices, output: +e.target.value })
+                        changeModel(
+                          i,
+                          'prices',
+                          Object.fromEntries(
+                            Object.entries({
+                              ...m.prices,
+                              output: e.target.value === '' ? undefined : +e.target.value,
+                            }).filter(([, value]) => value !== undefined),
+                          ),
+                        )
                       }
                     />
                   </label>
                 </div>
+                <p className="muted small">
+                  {contextMode(m) === 'auto'
+                    ? 'Automatic uses reported model and runtime limits. When they are unknown, Smok labels its fallback budget.'
+                    : 'Your manual budget remains subject to the model and runtime limits.'}{' '}
+                  Changes apply when you save.
+                </p>
+                <ContextLimits
+                  limits={m.context_limits}
+                  workingTokens={m.context_window}
+                  outputReserve={m.max_output_tokens}
+                />
                 <p className="muted">
                   Smaller tool sets reduce context. Approval rules and Plan mode still apply.
                   Reasoning support varies by model. Provider default leaves its setting unchanged;
                   none requests no thinking when supported. Lower effort can change answer quality.
+                  Blank prices are unknown; enter zero only for an explicitly free token price.
                 </p>
                 <div className="button-row">
                   <label className="check">
@@ -265,7 +481,8 @@ export function Settings({
                   <label className="check">
                     <input
                       type="checkbox"
-                      checked={!!m.local}
+                      checked={!accountModel(m) && !!m.local}
+                      disabled={accountModel(m)}
                       onChange={(e) => changeModel(i, 'local', e.target.checked)}
                     />
                     Local inference ($0 API cost)
@@ -273,12 +490,25 @@ export function Settings({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Remove model"
-                    disabled={models.length === 1 || def === m.name}
-                    onClick={() => setModels(models.filter((_, j) => i !== j))}
+                    aria-label={'Hide model ' + m.name}
+                    disabled={!m.name || models.length === 1 || def === m.name}
+                    onClick={() => {
+                      setHiddenModels([...hiddenModels, m.name]);
+                      setHiddenRows([...hiddenRows, m]);
+                      setModels(models.filter((_, j) => i !== j));
+                    }}
                   >
                     <Trash2 size={15} />
                   </Button>
+                  {m.has_override && (
+                    <Button
+                      variant="ghost"
+                      disabled={resetProfiles.includes(m.name)}
+                      onClick={() => setResetProfiles([...resetProfiles, m.name])}
+                    >
+                      Reset saved override
+                    </Button>
+                  )}
                 </div>
               </section>
             ))}
@@ -287,21 +517,69 @@ export function Settings({
               onClick={() =>
                 setModels([
                   ...models,
-                  { name: '', context_window: 32768, max_output_tokens: 4096, vision: false },
+                  { name: '', context_mode: 'auto', max_output_tokens: 4096, vision: false },
                 ])
               }
             >
               <Plus size={15} />
               Add model
             </Button>
+            {hiddenModels.length > 0 && (
+              <div className="form-card">
+                <h3>Hidden models</h3>
+                <p className="muted small">
+                  Hidden profiles stay configured. Show one to put it back in the model picker.
+                </p>
+                {hiddenModels.map((name) => (
+                  <div className="row-between" key={name}>
+                    <code>{name}</code>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        const model = hiddenRows.find((item: Data) => item.name === name);
+                        if (model) setModels([...models, model]);
+                        setHiddenRows(hiddenRows.filter((item) => item.name !== name));
+                        setHiddenModels(hiddenModels.filter((item) => item !== name));
+                      }}
+                    >
+                      Show model
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         )}
         {tab === 'API keys' && (
           <>
             <p className="muted">
-              Saved keys are stored in a private file inside this workspace’s .smok folder (owner
-              access only). They are never returned by the API. Environment keys can also be used.
+              {settings.credential_storage?.mode === 'keyring'
+                ? 'Saved keys use your OS credential store.'
+                : 'Saved keys are stored in a private file inside this workspace’s .smok folder (owner access only).'}{' '}
+              They are never returned by the API. Environment keys can also be used.
             </p>
+            {settings.credential_storage && (
+              <div className="form-card">
+                <strong>Credential storage</strong>
+                <p className="muted small">{settings.credential_storage.detail}</p>
+                {settings.credential_storage.mode === 'file' &&
+                  settings.credential_storage.available && (
+                    <>
+                      <Button
+                        variant="outline"
+                        disabled={saving || dirty}
+                        onClick={migrateCredentials}
+                      >
+                        Move saved keys to OS credential store
+                      </Button>
+                      <p className="muted small">
+                        Save or cancel any form edits before moving existing saved keys. Future key
+                        updates will use the OS store.
+                      </p>
+                    </>
+                  )}
+              </div>
+            )}
             {settings.secrets.map((s: Data) => (
               <div className="key-row" key={s.name}>
                 <label>
@@ -528,7 +806,7 @@ export function Settings({
             <RuleForm add={(r) => setRules([...rules, r])} />
           </>
         )}
-      </div>
+      </fieldset>
       <div className="dialog-footer">
         <Button variant="ghost" onClick={onClose}>
           Cancel
