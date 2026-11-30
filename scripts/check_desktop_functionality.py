@@ -42,14 +42,14 @@ class FixtureHandler(BaseHTTPRequestHandler):
             return
         payload = json.loads(self.rfile.read(length))
         self.server.requests += 1
-        system = "\n".join(
-            item["content"] for item in payload["messages"] if item["role"] == "system"
-        )
+        # The outline is sent after the conversation, not in the system prompt, so a
+        # changed outline does not invalidate the cached prompt prefix.
+        request = json.dumps(payload["messages"], ensure_ascii=False)
         valid = (
             not self.headers.get("Authorization")
             and payload.get("model") == "fixture"
-            and "Repository outline (Python/JS/TS" in system
-            and f"{self.server.expected_line}: function mapped_function_0" in system
+            and "Repository outline (Python/JS/TS" in request
+            and f"{self.server.expected_line}: function mapped_function_0" in request
         )
         if not valid:
             self.send_error(400)
@@ -189,9 +189,17 @@ def check(server):
                         view = wait_until(finished, "Repository scan turn timed out.", seconds=30)
                         require(view["state"]["turns"] == attempt + 1, "Turn did not complete.")
                         receipt = client.get(path + "/verification").json()
+                        failure = next(
+                            (
+                                str(event["data"].get("message", ""))[:300]
+                                for event in reversed(view.get("events", []))
+                                if event.get("type") == "error"
+                            ),
+                            "",
+                        )
                         require(
                             receipt["completion"] == "complete",
-                            "Chat returned an error.",
+                            f"Chat returned an error. {failure}".strip(),
                         )
                         require(
                             fixture.valid_outlines == attempt + 1,

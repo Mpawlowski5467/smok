@@ -64,3 +64,26 @@ def test_checkpoint_blobs_are_written_without_a_process_per_file(tmp_path, monke
     assert record["changes"] == ["f0.txt"]
     checkpoints.undo()
     assert (tmp_path / "f0.txt").read_text() == "content 0\n"
+
+
+async def test_turn_runs_without_ripgrep_and_says_so_once(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from test_loop import DONE, agent
+
+    from smok.tools.files import ToolError
+
+    model_agent = agent(tmp_path, [DONE, DONE])
+    model_agent.model.config = replace(model_agent.config, repo_map_tokens=500)
+
+    async def missing(*_args, **_kwargs):
+        raise ToolError("Repository maps require ripgrep on PATH.")
+
+    monkeypatch.setattr(model_agent.tools.repo_map, "build", missing)
+    first = [e async for e in model_agent.run("Say hello")]
+    notices = [e for e in first if e.type == "repo_map_unavailable"]
+    assert len(notices) == 1 and "ripgrep" in notices[0].data["message"]
+    assert first[-1].data["reason"] == "complete" and not any(e.type == "error" for e in first)
+    second = [e async for e in model_agent.run("And again")]
+    assert not any(e.type == "repo_map_unavailable" for e in second)
+    assert second[-1].data["reason"] == "complete"

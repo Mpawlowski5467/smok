@@ -49,6 +49,7 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y ripgrep
       - run: uv sync --locked --dev --extra browser
       - run: npm ci --prefix web
       - run: npm --prefix web run build

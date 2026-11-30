@@ -184,7 +184,7 @@ async def test_consumer_rehearsal_checks_registered_local_copy(tmp_path):
 @pytest.mark.parametrize("scenario", ["failed_command", "server_exit", "interrupted_process"])
 async def test_owned_failure_fixtures_are_observed(tmp_path, scenario):
     result = await Lab(tmp_path).run("failure", {"scenario": scenario}, allow)
-    assert result["status"] == "passed"
+    assert result["status"] == "passed", result
     assert not list(tmp_path.glob("fixture.py"))
 
 

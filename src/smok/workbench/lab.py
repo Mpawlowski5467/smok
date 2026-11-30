@@ -805,13 +805,15 @@ class Lab:
     async def _failure(self, base, data, approver):
         scenario = data.get("scenario", "failed_command")
         fixtures = {
-            "failed_command": ("print('controlled failure'); raise SystemExit(23)", 5),
+            "failed_command": ("print('controlled failure'); raise SystemExit(23)", 20),
             "interrupted_process": ("import time; print('started', flush=True); time.sleep(60)", 1),
+            # A plain TCP server: HTTPServer resolves the host name while binding, which
+            # can take longer than the guard timeout on some machines.
             "server_exit": (
-                "from http.server import HTTPServer, BaseHTTPRequestHandler\n"
-                "s = HTTPServer(('127.0.0.1', 0), BaseHTTPRequestHandler)\n"
+                "from socketserver import BaseRequestHandler, TCPServer\n"
+                "s = TCPServer(('127.0.0.1', 0), BaseRequestHandler)\n"
                 "print('server started', flush=True)\ns.server_close()\nraise SystemExit(17)",
-                5,
+                20,
             ),
         }
         if scenario not in fixtures:

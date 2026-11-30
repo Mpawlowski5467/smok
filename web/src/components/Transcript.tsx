@@ -500,6 +500,13 @@ const Row = memo(function Row({
         </div>
       </div>
     );
+  if (e.type === 'repo_map_unavailable')
+    return (
+      <div role="status" className={'event-notice' + entrance}>
+        <CircleAlert size={14} />
+        <div>{e.data.message}</div>
+      </div>
+    );
   if (e.type === 'context_pruned')
     return (
       <div role="status" className={'event-notice' + entrance}>

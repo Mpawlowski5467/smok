@@ -210,7 +210,7 @@ class Terminal:
                     f"{data['after_estimated_tokens']:,} tokens.",
                     style=BONE,
                 )
-            case "checkpoint_unavailable":
+            case "checkpoint_unavailable" | "repo_map_unavailable":
                 self.end_text()
                 self.console.print(Text(data["message"], style=BONE))
             case "context_pruned":

@@ -132,6 +132,7 @@ class Agent:
         self.shared_usage = shared_usage
         self.extra_system = extra_system
         self.stall_threshold = 0
+        self.map_warning_sent = False
         self.turn_timeout = validate_timeout(turn_timeout)
 
     @property
@@ -825,11 +826,25 @@ class Agent:
                     yield Event("checkpoint_created", {"id": self.last_checkpoint})
             self.context.refresh_pins()
             if self.config.repo_map_tokens:
-                self.context.map_text = await self.tools.repo_map.build(
-                    prompt,
-                    max_chars=self.config.repo_map_tokens * 3,
-                    focus=self.context.pins,
-                )
+                try:
+                    self.context.map_text = await self.tools.repo_map.build(
+                        prompt,
+                        max_chars=self.config.repo_map_tokens * 3,
+                        focus=self.context.pins,
+                    )
+                except ToolError as exc:
+                    # The outline is an aid, not a requirement: without ripgrep the turn
+                    # still runs, and the user is told once what is missing.
+                    self.context.map_text = ""
+                    if not self.map_warning_sent:
+                        self.map_warning_sent = True
+                        yield Event(
+                            "repo_map_unavailable",
+                            {
+                                "message": f"{exc} Continuing without the repository outline; "
+                                "search tools need ripgrep too."
+                            },
+                        )
             async with aclosing(self._loop()) as events:
                 async for event in events:
                     if event.type == "turn_finished":
