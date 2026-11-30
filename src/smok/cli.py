@@ -210,6 +210,9 @@ class Terminal:
                     f"{data['after_estimated_tokens']:,} tokens.",
                     style=BONE,
                 )
+            case "checkpoint_unavailable":
+                self.end_text()
+                self.console.print(Text(data["message"], style=BONE))
             case "context_pruned":
                 self.console.print(
                     f"Cleared {data['results']} older tool output(s): "
@@ -1189,6 +1192,16 @@ def main():
                 print(f"Removed {len(rows)} item(s), {freed / 1_048_576:.1f} MiB.")
             elif rows:
                 print("Nothing was removed. Use --cleanup-apply to remove these items.")
+            if args.cleanup_apply:
+                from smok.checkpoints import Checkpoints
+                from smok.state import state_path
+
+                if state_path(args.workspace, "checkpoints", "objects.git").is_dir():
+                    before, after = Checkpoints(args.workspace).compact()
+                    print(
+                        f"Compacted checkpoint store: {before / 1_048_576:.1f} → "
+                        f"{after / 1_048_576:.1f} MiB (no undo data removed)."
+                    )
             print("Sessions and checkpoints are never removed by cleanup.")
             return 0
         return asyncio.run(run_cli(args))

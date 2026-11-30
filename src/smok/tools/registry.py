@@ -251,6 +251,7 @@ class ToolRegistry:
         self.allowed_tools = None
         self.mode_ceiling = None
         self.enable_hooks = True
+        self.before_write = None
         self.model_config = lambda: None
         self.workbench = None
         self.workbench_task = lambda: None
@@ -574,6 +575,8 @@ class ToolRegistry:
                 assert prepared.write is not None
                 # Instructions can change while the approval prompt is open, too.
                 self.instructions.require_before_edit(args["path"])
+                if self.before_write is not None:
+                    self.before_write(prepared.write.resolved_path)
                 result = self.workspace.apply_write(prepared.write)
                 self.revision += 1
                 self.diffs.append(prepared.write.diff)

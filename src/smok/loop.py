@@ -113,6 +113,9 @@ class Agent:
         self.tools.model_config = lambda: self.config
         self.policy = policy or PermissionPolicy(tools.settings)
         self.checkpoints, self.self_check = checkpoints, self_check
+        if checkpoints is not None:
+            # File tools report each write so edits to Git-ignored files stay undoable.
+            tools.before_write = checkpoints.track
         self.max_iterations = max_iterations
         self.messages: list[Message] = []
         self.running = False
@@ -141,13 +144,18 @@ class Agent:
             repo_map_tokens=0,
         )
 
-    def state(self, *, private=False):
+    def state(self, *, private=False, messages=True):
         return {
             "version": 1,
             "model": self.model.name,
             "primary_model": self.tools.team.primary.name if self.tools.team else self.model.name,
             "mode": self.tools.mode,
-            "messages": messages_to_data(self.messages, provider_state=private),
+            # Periodic status updates omit the conversation; serializing it is the costly part.
+            **(
+                {"messages": messages_to_data(self.messages, provider_state=private)}
+                if messages
+                else {}
+            ),
             "todos": self.tools.todos,
             "pins": list(self.context.pins),
             "summary": self.context.summary,
@@ -357,12 +365,25 @@ class Agent:
                         f"The user undid checkpoint {record['id']}. "
                         "Re-read files before continuing; "
                         "previous edits were restored. Revisit todo statuses as needed."
+                        + (
+                            " Not restored (too large or special files): "
+                            + bounded(", ".join(record["unrestorable"]), 1000)
+                            if record.get("unrestorable")
+                            else ""
+                        )
                     )
                 ],
             )
         )
         self.save()
-        return Event("checkpoint_restored", {"id": record["id"], "paths": record["changes"]})
+        return Event(
+            "checkpoint_restored",
+            {
+                "id": record["id"],
+                "paths": record["changes"],
+                **({"unrestorable": record["unrestorable"]} if record.get("unrestorable") else {}),
+            },
+        )
 
     async def _request(self, system, messages, tools, *, purpose="task", report=None):
         if self.turn_requests >= self.max_iterations:
@@ -792,9 +813,15 @@ class Agent:
                 },
             )
             if self.checkpoints:
-                self.last_checkpoint = await checkpoint_operation(self.checkpoints.begin)
-                self.save()
-                yield Event("checkpoint_created", {"id": self.last_checkpoint})
+                created = await checkpoint_operation(self.checkpoints.begin)
+                if created is None:
+                    # Too large to snapshot: work continues, and the user is told that
+                    # undo is unavailable instead of every turn failing.
+                    yield Event("checkpoint_unavailable", {"message": self.checkpoints.unavailable})
+                else:
+                    self.last_checkpoint = created
+                    self.save()
+                    yield Event("checkpoint_created", {"id": self.last_checkpoint})
             self.context.refresh_pins()
             if self.config.repo_map_tokens:
                 self.context.map_text = await self.tools.repo_map.build(
@@ -810,7 +837,19 @@ class Agent:
                         yield event
             if self.checkpoints:
                 record = await checkpoint_operation(self.checkpoints.finish)
-                yield Event("checkpoint_finished", {"id": record["id"], "paths": record["changes"]})
+                if record:
+                    yield Event(
+                        "checkpoint_finished",
+                        {
+                            "id": record["id"],
+                            "paths": record["changes"],
+                            **(
+                                {"unrestorable": record["unrestorable"]}
+                                if record.get("unrestorable")
+                                else {}
+                            ),
+                        },
+                    )
             self.save()
             if finish:
                 yield finish
@@ -891,7 +930,7 @@ class Agent:
             observed = (self.tools.revision, len(self.tools.shell_evidence))
             signature, diff, paths = "", "", []
             if self.self_check and self.tools.mode == "build":
-                if self.checkpoints:
+                if self.checkpoints and self.checkpoints.pending:
                     signature, diff, paths = await checkpoint_operation(self.checkpoints.review)
                 elif self.tools.revision != starting_revision:
                     signature = str(self.tools.revision)
