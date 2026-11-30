@@ -93,9 +93,30 @@ external distribution. Apple Silicon macOS is the verified native target.
 - Submit text with Enter; Shift+Enter adds a line. Command/Ctrl+Enter creates a new
   session, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
   or disconnects. **Stop turn** cancels the active work and settles reserved usage.
-- Tool calls expand to show arguments, outputs, diffs, and approval results. Pending
-  edits offer **Accept change**, **Always allow**, and **Reject change**. Saved rules
-  and auto-edit/full-auto modes can approve changes without another prompt.
+- Escape stops the running turn when no dialog or menu is open. Command/Ctrl+K opens
+  a command palette with the existing actions (new chat, stop, plan/build mode,
+  settings, Workbench, compact context, focus the composer, recent chats).
+- While a turn is running you can submit one follow-up. It waits as a chip above the
+  composer and is sent when the turn finishes normally; after an error, a stop, or a
+  pending approval it stays queued with **Send now** and a cancel button.
+- Typing `@` in the composer suggests workspace files (ignore rules apply) and inserts
+  the chosen path as plain text. It does not pin the file.
+- Error and interrupted-turn notices offer **Retry**, which resends the last prompt,
+  and **Change model**. A past message offers **Edit and branch**, which branches at
+  the previous checkpoint of that chat and puts the prompt back in the composer.
+- Tool calls expand to show arguments, outputs, diffs, and approval results; the row
+  shows the file path or command, and code blocks have syntax highlighting and a copy
+  button. Pending edits offer **Accept change**, **Always allow**, and **Reject
+  change**. Saved rules and auto-edit/full-auto modes can approve changes without
+  another prompt.
+- When a proposed change has two or more separate edits, each is shown with a
+  checkbox and **Accept selected** writes only the checked ones. The model is told
+  which were applied and must re-read the file before editing it again. A diff longer
+  than 100,000 characters is reviewed as one piece.
+- **Load earlier messages** fetches a longer window of the chat (1,200, then 3,600,
+  then 6,000 events). The search box in the chat list also searches message text
+  across this project's chats, excluding Trash and tool output, and says when the
+  scan stopped early.
 - Always allow saves the core's exact action/file scope, including hook/server context
   where applicable. Shell grants also bind backend, image, and network settings;
   legacy unscoped shell rules need renewed approval. Approvals use unique live request
@@ -354,6 +375,8 @@ not make a shared page editable.
 npm ci --prefix web
 npm --prefix web run build
 npm --prefix web run check
+npm --prefix web run lint
+npm --prefix web run test:unit
 npm --prefix web test
 uv run pytest
 uv run ruff check .

@@ -39,7 +39,18 @@ update sent about three times a second per open chat no longer serializes the
 conversation, re-reads checkpoint history, or re-parses the bundled model profiles,
 and reuses its context and cost previews for up to two seconds. New read-only
 endpoints back file suggestions, text search across chats, and a longer history
-window; the interface for them is not built yet.
+window.
+
+**Interface.** The web UI now uses these: per-change review of a proposed edit
+(**Accept selected**), file suggestions on `@`, message search across chats, and
+**Load earlier messages**. It also adds Retry and Change model on errors, Escape to
+stop, a command palette, one queued follow-up while a turn runs, Edit and branch
+from an earlier message, copy buttons and code highlighting, and notices for an
+unavailable checkpoint, pruned context, and files that undo could not restore.
+Transcript rows no longer re-render on every token, and polling pauses while the
+page is hidden. The frontend has ESLint and 128 unit tests alongside 132 browser
+scenarios; one scenario drives a real partial approval end to end. Not verified:
+screen-reader use, and browser profiling of the rendering changes.
 
 **Model errors.** A missing Ollama model now names the model and the `ollama pull`
 command instead of a generic HTTP 404, and a rejected tool request says the model may

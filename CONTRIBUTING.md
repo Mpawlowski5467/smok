@@ -34,6 +34,8 @@ uv run ruff check .
 uv run ruff format --check .
 uv run pytest
 npm --prefix web run build
+npm --prefix web run lint
+npm --prefix web run test:unit
 npm --prefix web test
 uv build
 uv run python scripts/check_release.py
