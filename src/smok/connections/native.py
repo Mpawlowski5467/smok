@@ -12,6 +12,8 @@ import hashlib
 import json
 import os
 import re
+import stat
+import time
 from pathlib import Path
 
 from smok.process import capture
@@ -39,6 +41,78 @@ CODEX_CONFIG = {
     "notify": [],
     "sandbox_workspace_write.network_access": False,
 }
+
+# A model turn makes many requests. Each one used to repeat the CLI/account
+# inspection (three extra processes); a verified success is reused briefly instead.
+PREFLIGHT_TTL_SECONDS = 60.0
+PREFLIGHT_ENTRIES = 8
+_preflights = {}
+
+
+def preflight_key(program, provider, *, allow_api_billing=False):
+    """Fingerprint one installed CLI build plus the options its inspection depends on.
+
+    Uses blocking stat calls: run it in a worker thread. Returns None when the
+    executable cannot be fingerprinted; such a CLI is inspected on every request.
+    """
+    try:
+        path = os.path.realpath(program[0])
+        info = os.stat(path)
+    except (OSError, IndexError, TypeError, ValueError):
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        return None
+    homes = tuple(
+        os.environ.get(name)
+        for name in ("HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME")
+    )
+    settings = None
+    if provider == "codex":
+        # The remembered MCP overrides come from this file: an edit must be read again.
+        home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+        try:
+            edited = os.stat(os.path.join(home, "config.toml"))
+            settings = (edited.st_mtime_ns, edited.st_size)
+        except OSError:
+            pass
+    return (
+        provider,
+        bool(allow_api_billing),
+        tuple(program),
+        path,
+        info.st_mtime_ns,
+        info.st_size,
+        homes,
+        settings,
+    )
+
+
+def recent_preflight(key):
+    """Facts from a verified inspection of exactly this CLI, while they are fresh."""
+    entry = _preflights.get(key) if key is not None else None
+    if entry is None:
+        return None
+    stored, facts = entry
+    if not 0 <= time.monotonic() - stored < PREFLIGHT_TTL_SECONDS:
+        del _preflights[key]
+        return None
+    return facts
+
+
+def remember_preflight(key, facts):
+    """Store a fully verified success. Failures are never remembered."""
+    if key is None:
+        return
+    _preflights.pop(key, None)
+    _preflights[key] = (time.monotonic(), facts)
+    while len(_preflights) > PREFLIGHT_ENTRIES:
+        _preflights.pop(next(iter(_preflights)))
+
+
+def forget_preflight(provider=None):
+    """Make the next request inspect the CLI and account again."""
+    for key in [key for key in _preflights if provider is None or key[0] == provider]:
+        del _preflights[key]
 
 
 async def ignore_requests(rpc, message):

@@ -106,9 +106,7 @@ def test_workspace_over_the_limit_runs_without_a_checkpoint(tmp_path, monkeypatc
 
 
 async def test_turn_completes_when_the_workspace_is_too_large_to_snapshot(tmp_path, monkeypatch):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    for index in range(6):
-        (tmp_path / f"f{index}.txt").write_text("x\n")
+    repository(tmp_path, {f"f{index}.txt": "x\n" for index in range(6)})
     monkeypatch.setattr(module, "MAX_FILES", 4)
 
     async def allow(_prepared):
@@ -134,10 +132,10 @@ async def test_turn_completes_when_the_workspace_is_too_large_to_snapshot(tmp_pa
 
 
 async def test_edits_to_ignored_files_are_undone(tmp_path):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / ".gitignore").write_text(".env\nlocal/\n")
-    (tmp_path / ".env").write_text("TOKEN=original\n")
-    (tmp_path / "app.py").write_text("print('hi')\n")
+    repository(
+        tmp_path,
+        {".gitignore": ".env\nlocal/\n", ".env": "TOKEN=original\n", "app.py": "print('hi')\n"},
+    )
 
     async def allow(_prepared):
         return True

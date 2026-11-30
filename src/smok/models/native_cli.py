@@ -231,9 +231,31 @@ class NativeCLIAdapter:
             raise ValueError("Choose a valid connected account model from the model picker.")
         self.provider = match[1]
 
+    async def _checked(self, root):
+        """Reuse a recent verified preflight of exactly this CLI; otherwise run it live.
+
+        Remembered facts are still held to this model's own requirements, and they
+        are never grounds for refusing a request: any doubt is settled by live checks.
+        """
+        binary = "codex" if self.provider == "codex" else "claude"
+        try:
+            program = await asyncio.to_thread(_program, binary)
+            key = await asyncio.to_thread(native.preflight_key, program, self.provider)
+            facts = native.recent_preflight(key)
+            if facts is not None:
+                version, account, disabled = facts
+                self._verify(version, account)
+                return program, dict(disabled)
+        except ModelError:
+            native.forget_preflight(self.provider)
+        return await self._preflight(root)
+
     async def _preflight(self, root):
+        """Inspect the installed CLI and signed-in account now; remember only a success."""
         binary = "codex" if self.provider == "codex" else "claude"
         program = await asyncio.to_thread(_program, binary)
+        # Fingerprint first: a CLI replaced during these checks must not inherit them.
+        key = await asyncio.to_thread(native.preflight_key, program, self.provider)
         version = await native.inspect(program, root, claude=self.provider == "claude-code")
         disabled = {}
         if self.provider == "codex":
@@ -246,6 +268,11 @@ class NativeCLIAdapter:
                 await rpc.close()
         else:
             account = await native.claude_account(program, root)
+        self._verify(version, account)
+        native.remember_preflight(key, (version, dict(account), dict(disabled)))
+        return program, disabled
+
+    def _verify(self, version, account):
         if not account.get("authenticated") or account.get("auth_kind") != "subscription":
             raise ModelError(
                 "This model needs a signed-in subscription account. Sign in through Connections, "
@@ -266,7 +293,6 @@ class NativeCLIAdapter:
                 raise ModelError(
                     "Account or CLI changed. Refresh model connections before continuing."
                 )
-        return program, disabled
 
     def _command(self, program, disabled, root, system, images):
         instructions = root / "smok-instructions.txt"
@@ -511,13 +537,15 @@ class NativeCLIAdapter:
 
     async def stream(self, system, messages, tools):
         lines, writer = None, None
+        unconfirmed = False
         try:
             payload, images = _payload(messages, tools)
             limit = min(MAX_RESPONSE_BYTES, max(4096, self.config.max_output_tokens * 16))
             async with asyncio.timeout(self.config.timeout_seconds):
                 with TemporaryDirectory(prefix="smok-model-") as directory:
                     root = Path(directory)
-                    program, disabled = await self._preflight(root)
+                    program, disabled = await self._checked(root)
+                    unconfirmed = True
                     command = self._command(program, disabled, root, system, images)
                     data = self._input(payload, images)
                     lines = await Lines.open(command, root)
@@ -544,6 +572,7 @@ class NativeCLIAdapter:
                         ):
                             await writer
                         writer = None
+            unconfirmed = False
             # Validate the entire response and all usage before exposing any calls.
             if context is not None:
                 yield Event("model_context", {"model": self.name, **context})
@@ -570,6 +599,11 @@ class NativeCLIAdapter:
                 "Native model connection failed; no pending tools were executed. Check Connections."
             ) from exc
         finally:
+            if unconfirmed:
+                # Launch, sign-in and protocol failures are not told apart here. Only a
+                # fully validated response keeps the remembered preflight; after anything
+                # else the next request inspects the CLI and account again.
+                native.forget_preflight(self.provider)
             if lines is not None:
                 await lines.close()
             if writer is not None:

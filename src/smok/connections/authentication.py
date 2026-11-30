@@ -210,6 +210,8 @@ class NativeLogin:
             await self._cleanup(cancel=self.status != "completed")
 
     async def _cleanup(self, *, cancel=False):
+        # Any sign-in attempt may have changed the account; model requests check it again.
+        native.forget_preflight(self.provider)
         if self.rpc:
             rpc, self.rpc = self.rpc, None
             if cancel and self.native_id:

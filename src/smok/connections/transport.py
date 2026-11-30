@@ -196,6 +196,14 @@ class Rpc:
         finally:
             self.pending.pop(identifier, None)
 
+    def fail(self, error):
+        """Report a connection that can no longer carry requests to everyone waiting on it."""
+        if not self.failure.done():
+            self.failure.set_result(error)
+        for future in self.pending.values():
+            if not future.done():
+                future.set_exception(error)
+
     async def close(self):
         self.reader.cancel()
         with contextlib.suppress(asyncio.CancelledError):

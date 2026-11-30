@@ -20,6 +20,22 @@ from uuid import uuid4
 import httpx
 
 AUTH_SECONDS = 300
+# A key OpenRouter has already created cannot be stored while Smok is busy. It is
+# then held in memory, and only there, and saved as soon as Smok is idle.
+SAVE_SECONDS = 1800
+SAVE_RETRY_SECONDS = 1.0
+SAVE_PENDING = (
+    "OpenRouter authorized Smok. The new key is saved as soon as the current action "
+    "finishes; keep Smok open."
+)
+SAVE_FAILED = (
+    "Could not finish OpenRouter authorization or securely save its key. "
+    "Retry sign-in; review unused keys in the OpenRouter console."
+)
+
+
+class SaveDeferred(Exception):
+    """Storage has to wait until Smok is idle; the created key is still valid."""
 
 
 async def open_browser(url):
@@ -51,8 +67,17 @@ def timestamp():
 
 
 class OpenRouterAuthorization:
-    def __init__(self, save_key, *, transport=None, seconds=AUTH_SECONDS):
+    def __init__(
+        self,
+        save_key,
+        *,
+        transport=None,
+        seconds=AUTH_SECONDS,
+        save_seconds=SAVE_SECONDS,
+        retry_seconds=SAVE_RETRY_SECONDS,
+    ):
         self.save_key, self.transport, self.seconds = save_key, transport, seconds
+        self.save_seconds, self.retry_seconds = save_seconds, retry_seconds
         self.flows = {}
         self.lock = asyncio.Lock()
         self.closed = False
@@ -96,6 +121,7 @@ class OpenRouterAuthorization:
                 "error": None,
                 "authenticated": False,
                 "auth_kind": "none",
+                "pending_save": False,
                 "created_at": timestamp(),
                 "updated_at": timestamp(),
             }
@@ -103,6 +129,7 @@ class OpenRouterAuthorization:
                 "view": view,
                 "verifier": verifier,
                 "state": state,
+                "key": None,
                 "claimed": False,
                 "path": "/callback/" + secrets.token_urlsafe(24),
                 "handlers": set(),
@@ -146,8 +173,10 @@ class OpenRouterAuthorization:
     async def _stop(self, flow, status, message):
         if flow["view"]["status"] != "waiting":
             return
-        flow["view"].update(status=status, message=message, url=None, updated_at=timestamp())
-        flow["verifier"] = flow["state"] = None
+        flow["view"].update(
+            status=status, message=message, url=None, pending_save=False, updated_at=timestamp()
+        )
+        flow["verifier"] = flow["state"] = flow["key"] = None
         if status == "completed":
             flow["view"].update(authenticated=True, auth_kind="api")
         if status == "failed":
@@ -169,11 +198,58 @@ class OpenRouterAuthorization:
         if flow["server"] and asyncio.current_task() not in flow["handlers"]:
             await flow["server"].wait_closed()
 
+    def _defer(self, flow, key):
+        """Keep a created key in memory, never in a snapshot or file, until it can be saved."""
+        if self.closed or flow["view"]["status"] != "waiting":
+            return False
+        expiry = flow["task"]
+        flow["key"] = key
+        flow["verifier"] = flow["state"] = None
+        flow["view"].update(
+            url=None, pending_save=True, message=SAVE_PENDING, updated_at=timestamp()
+        )
+        # The browser step is over: accept no further callback and stop its expiry clock.
+        if flow["server"]:
+            flow["server"].close()
+        flow["task"] = asyncio.create_task(self._save_later(flow))
+        if expiry and not expiry.done():
+            expiry.cancel()
+        return True
+
+    async def _save_later(self, flow):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.save_seconds
+        while True:
+            await asyncio.sleep(self.retry_seconds)
+            try:
+                await self.save_key(flow["key"])
+            except SaveDeferred:
+                if loop.time() < deadline:
+                    continue
+                return await self._stop(
+                    flow,
+                    "failed",
+                    "Smok stayed busy, so the new OpenRouter key could not be saved. Sign in "
+                    "again while Smok is idle; remove the unused key in the OpenRouter console.",
+                )
+            except Exception:
+                return await self._stop(flow, "failed", SAVE_FAILED)
+            return await self._stop(
+                flow, "completed", "OpenRouter connected. Discover models to finish setup."
+            )
+
     async def cancel(self, identifier):
         self.snapshot(identifier)
         flow = self.flows[identifier]
         if flow["view"]["status"] == "waiting":
-            await self._stop(flow, "cancelled", "Sign-in cancelled.")
+            await self._stop(
+                flow,
+                "cancelled",
+                "Sign-in cancelled before the new key was saved. "
+                "Remove the unused key in the OpenRouter console."
+                if flow["key"]
+                else "Sign-in cancelled.",
+            )
         return self.snapshot(identifier)
 
     async def reopen(self, identifier):
@@ -266,6 +342,12 @@ class OpenRouterAuthorization:
                     if len(codes) != 1 or not 1 <= len(codes[0]) <= 4096:
                         raise ValueError("Invalid callback.")
                     flow["claimed"] = True
+                    key = None
+                    held = (
+                        "200 OK",
+                        "OpenRouter authorized Smok. Return to Smok: the key is saved "
+                        "once its current action finishes.",
+                    )
                     try:
                         key = await self._exchange(codes[0], flow["verifier"])
                         await self.save_key(key)
@@ -279,13 +361,19 @@ class OpenRouterAuthorization:
                             "200 OK",
                             "OpenRouter is connected. Return to Smok to choose a model.",
                         )
+                    except SaveDeferred:
+                        # The key exists at the provider. Discarding it would orphan it.
+                        if self._defer(flow, key):
+                            status, message = held
+                        key = None
+                    except asyncio.CancelledError:
+                        # Nor may this callback's time limit discard a key that exists.
+                        if key is not None and self._defer(flow, key):
+                            status, message = held
+                        key = None
+                        raise
                     except Exception:
-                        await self._stop(
-                            flow,
-                            "failed",
-                            "Could not finish OpenRouter authorization or securely save its key. "
-                            "Retry sign-in; review unused keys in the OpenRouter console.",
-                        )
+                        await self._stop(flow, "failed", SAVE_FAILED)
                         status, message = (
                             "400 Bad Request",
                             "Authorization could not finish. Return to Smok for details.",

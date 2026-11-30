@@ -1,5 +1,7 @@
 """Authenticated connection setup and bounded native-agent runs for the local GUI."""
 
+import hashlib
+import json
 import os
 from dataclasses import asdict
 from typing import Literal
@@ -8,7 +10,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from smok.connections.errors import NativeConnectionError
-from smok.gui.authorization import OpenRouterAuthorization, open_browser
+from smok.gui.authorization import OpenRouterAuthorization, SaveDeferred, open_browser
 from smok.models.profiles import resolve_model
 from smok.models.providers import discover_models, provider_catalog
 
@@ -50,19 +52,55 @@ def attach_connections(app: FastAPI, service):
     run_ids = []
     opened_logins = {}
     oauth_revision = None
+    oauth_credentials = None  # credential_state() belonging to oauth_revision.
+    oauth_waited = False  # A created key is being held until Smok is idle.
+
+    def busy():
+        try:
+            service.require_idle()
+        except ValueError:
+            return True
+        return False
+
+    def credential_state():
+        # What the settings revision covers, minus project settings: a running chat
+        # turn may itself change those (for example by remembering an approval).
+        config = service.config
+        values = [config.read(config.path), config.saved_keys(), config.credentials.manifest()]
+        return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
     async def save_oauth_key(key):
+        nonlocal oauth_revision, oauth_credentials, oauth_waited
+        if oauth_waited and busy():
+            raise SaveDeferred  # Retried every second: read nothing while Smok is busy.
         # A settings change while the browser was open needs a fresh authorization.
         # Do not overwrite a key/settings edit made in another window.
-        if service.config.revision() != oauth_revision:
-            raise ValueError("Settings changed during authorization. Try again.")
-        settings = await service.migrate_credentials(oauth_revision)
-        await service.update_settings(
-            {
-                "revision": settings["revision"],
-                "secrets": {"OPENROUTER_API_KEY": key},
-            }
-        )
+        current = service.config.revision()
+        if current != oauth_revision:
+            # The one exception: a chat action that keeps, or kept, this key waiting
+            # may have changed project settings. Credential and connection edits
+            # still need a fresh authorization.
+            if not (oauth_waited or busy()) or credential_state() != oauth_credentials:
+                raise ValueError("Settings changed during authorization. Try again.")
+            oauth_revision = current
+        try:
+            service.require_idle()
+            settings = await service.migrate_credentials(oauth_revision)
+            oauth_revision, oauth_credentials = settings["revision"], credential_state()
+            await service.update_settings(
+                {
+                    "revision": oauth_revision,
+                    "secrets": {"OPENROUTER_API_KEY": key},
+                }
+            )
+        except ValueError as exc:
+            # A chat action started while the browser was open, or while this waited
+            # its turn. The key already exists at the provider, so losing it would
+            # orphan it: the authorization keeps it in memory and retries when idle.
+            if not busy() or service.config.revision() != oauth_revision:
+                raise
+            oauth_waited = True
+            raise SaveDeferred from exc
 
     oauth = OpenRouterAuthorization(save_oauth_key)
     app.state.provider_authorization = oauth
@@ -172,7 +210,7 @@ def attach_connections(app: FastAPI, service):
 
     @app.post("/api/connections/providers/{provider}/authorize")
     async def authorize_provider(provider: str, body: ProviderAuthorize):
-        nonlocal oauth_revision
+        nonlocal oauth_revision, oauth_credentials, oauth_waited
         row = selected_provider(provider)
         async with service.operation_lock:
             service.require_idle()
@@ -199,6 +237,7 @@ def attach_connections(app: FastAPI, service):
                             "Enable secure credentials in Settings or use an API key."
                         )
                     oauth_revision = service.config.revision()
+                    oauth_credentials, oauth_waited = credential_state(), False
                 result = await oauth.start()
                 return {
                     "kind": "oauth",

@@ -62,6 +62,7 @@ class Run:
     history: deque = field(default_factory=lambda: deque(maxlen=MAX_EVENTS))
     approvals: dict = field(default_factory=dict)
     pending: dict = field(default_factory=dict)
+    answering: set = field(default_factory=set)
     items: dict = field(default_factory=dict)
     task: asyncio.Task | None = None
     rpc: object = None
@@ -222,6 +223,9 @@ class ExternalConnections:
                 row["error"] = (
                     "Could not inspect the native CLI. Check its installation and sign-in."
                 )
+            if not row["ready"]:
+                # A live check contradicts any preflight remembered for model requests.
+                native.forget_preflight(provider)
             return row
 
         return {
@@ -606,13 +610,34 @@ class ExternalConnections:
         run = self._run(identifier)
         if decision not in {"accept", "decline"}:
             raise ValueError("Native approval decision must be accept or decline.")
-        if run.status not in ACTIVE or approval_id not in run.pending or not run.rpc:
+        if (
+            run.status not in ACTIVE
+            or approval_id not in run.pending
+            or approval_id in run.answering
+            or not run.rpc
+        ):
             raise ValueError("This native approval is no longer pending.")
-        native_id = run.pending.pop(approval_id)
-        run.approvals.pop(approval_id)
-        await run.rpc.lines.send({"id": native_id, "result": {"decision": decision}})
+        rpc, native_id = run.rpc, run.pending[approval_id]
+        # The approval stays recorded until the CLI has the decision; `answering`
+        # keeps it one-shot while that delivery is in flight.
+        run.answering.add(approval_id)
+        try:
+            await rpc.lines.send({"id": native_id, "result": {"decision": decision}})
+        except (OSError, RuntimeError, AttributeError) as exc:
+            # A broken pipe or closed process can never resolve this request. Fail the
+            # run now instead of leaving it waiting for its time limit.
+            error = NativeConnectionError(
+                "The native CLI stopped before it received this approval decision. "
+                "The task was stopped; start it again."
+            )
+            rpc.fail(error)
+            raise error from exc
+        finally:
+            run.answering.discard(approval_id)
+        run.pending.pop(approval_id, None)
+        run.approvals.pop(approval_id, None)
         run.event("approval_resolved", {"id": approval_id, "decision": decision})
-        if not run.pending:
+        if not run.pending and run.status in ACTIVE:
             run.state("running")
         return run.snapshot()
 
