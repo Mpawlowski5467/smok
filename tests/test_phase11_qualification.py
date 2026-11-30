@@ -138,7 +138,7 @@ def reseal(report):
 
 
 def test_resumed_interrupted_samples_cannot_silently_support_a_profile():
-    report = report_fixture()
+    report = report_fixture(6, 3)
     case = report["plan"][1]
     report["attempts"] = [
         {**case, "status": "interrupted", "evidence": "interrupted"},
@@ -153,7 +153,7 @@ def test_resumed_interrupted_samples_cannot_silently_support_a_profile():
 
 
 def test_interruption_in_unselected_profile_does_not_change_comparison():
-    report = report_fixture()
+    report = report_fixture(6, 3)
     report["attempts"] = [{"id": "unselected", "status": "interrupted"}]
     assert qualify.qualify(report)["verdict"] == "candidate_supported"
 
@@ -164,14 +164,15 @@ def fail(row, *, code=True, verify=True, stop="time_limit"):
 
 
 def test_repeated_comparison_and_runtime_only_profile_export(tmp_path):
-    report = report_fixture()
+    report = report_fixture(6, 3)
     result = qualify.qualify(report)
-    assert result["verdict"] == "candidate_supported" and result["paired_cases"] == 6
+    assert result["verdict"] == "candidate_supported" and result["paired_cases"] == 18
     assert result["shared_pass_latency"]["median_candidate_time_reduction_percent"] == 20
+    assert result["statistics"]["shared_pass_latency"]["p_value"] == 0.03125
     assert result["changed_controls"] == {
         "reasoning_effort": {"baseline": None, "candidate": "none"}
     }
-    assert "6/6" in qualify.markdown(result)
+    assert "18/18" in qualify.markdown(result)
     profile = yaml.safe_load(qualify.profile_yaml(result, "no-thinking"))
     assert set(profile) == {"models"} and set(profile["models"]) == {"local/fixture"}
     assert not {"base_url", "api_key_env", "prices", "default_model"} & set(
@@ -224,7 +225,9 @@ def test_timeout_to_pass_is_a_quality_win_not_a_successful_speedup():
     fail(report["results"][0])
     report["results"][0]["seconds"] = 300.1
     result = qualify.qualify(report)
-    assert result["counts"]["win"] == 1 and result["verdict"] == "candidate_supported"
+    # One gained pass across three tasks is an observation, not evidence of an advantage.
+    assert result["counts"]["win"] == 1 and result["verdict"] == "insufficient_evidence"
+    assert "pass-rate advantage is not established" in result["reason"]
     assert result["shared_pass_latency"]["pairs"] == 5
     assert result["summary"]["baseline"]["stops"]["time_limit"] == 1
 

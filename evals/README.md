@@ -7,6 +7,118 @@ complete passes with an explicit 64K-context Gemma profile; its 32K-context vali
 remains **1/3**. These are known regressions, separate from the original comparison
 and from fresh-project qualification. Failed pilots and fixed validations are retained.
 
+## Evidence rules
+
+These rules apply to every suite. Results recorded before them keep their original
+reports; older verdicts in `docs/` were produced under the earlier, weaker rules.
+
+**Repeats.** `run.py` defaults to `--repeats 3`, and to a shared cap of 400 model
+requests per repeat unless `--max-requests` is given. `--repeats 1` stays available for
+a quick smoke run. Any report or qualification with fewer than three repeats per task
+carries a warning, and one repeat cannot measure flakiness at all.
+
+**Pass rates.** Each summary row (`report.json` `summary`, and the tables in
+`report.md`) gives the pass count, the sample size (cases, distinct tasks, repeats per
+task), the pass rate, and its Wilson 95% interval. Intervals count each case once;
+repeats of one task are correlated, so read them as optimistic. `task_majority_*` gives
+the same interval with tasks as the unit. `per_task` and `flaky_tasks` list tasks whose
+repeats disagree.
+
+**Capability and process.** `passed` still requires everything. It is now also split:
+`capability_passed` is the independent grader plus the scope check; `process_passed` is
+harness compliance: a completed turn, the task's `expected_tools`, self-run project
+checks on the final files, and undo/self-check for tasks that require them. A model
+that writes a correct repair but never runs the project tests fails process, not
+capability.
+
+**Efficiency.** Summaries aggregate per-case data: input and output tokens per solved
+case (all tokens spent in the group, failures included, divided by passing cases),
+cache-read ratio (`cache_read_input_tokens / input_tokens`), tool-error rate (failed or
+denied tool calls over all tool calls), median model calls to a pass, median seconds
+to a pass, and median seconds overall.
+
+**Comparisons.** `qualify.py` tests paired per-task outcomes with an exact two-sided
+sign test; with one repeat per task this is the exact McNemar test. Repeats are
+combined per task before testing because they are not independent samples. The verdict
+is `candidate_supported` only with no observed regression, at least six distinct tasks
+(fewer can never reach p < 0.05), and a significant test (p < 0.05) for the pass gain,
+or for time on shared passes together with a median time reduction of at least 10%.
+An observed advantage that misses these thresholds is `insufficient_evidence`. The
+result's `statistics` block records the counts and p-values. The test is not corrected
+for trying many candidates; treat one significant result among many attempts with care.
+
+**Prompt hints.** By default the runner tells the model which files it may change and
+the exact project check commands, which overstates how well a model localises a fault
+by itself. `--no-hints` withholds both. Scope is still enforced (out-of-scope writes are
+denied, and any out-of-scope change fails the case), shell commands stay limited to the
+task's exact allowlist, and the runner executes the withheld checks itself on the final
+files; that result replaces the self-run requirement and counts towards capability. The
+variant is recorded as `prompt_hints` (`full` or `none`) in the run specification, every
+result, and every summary. `--compare` refuses to mix variants unless
+`--compare-mixed-hints` is given, and a run cannot be resumed under the other variant.
+`--no-hints` removes only what the runner adds: several task prompts and fixture guides
+name the files or the test command themselves.
+
+```sh
+uv run python evals/run.py --suite phase13 --split holdout --no-hints \
+  --model ollama/YOUR_INSTALLED_MODEL --allow-tools --allow-shell
+```
+
+## Holdout hygiene and private holdout sets
+
+The holdout tasks in this repository are public and have been reused across many
+recorded runs, so they work as a regression set, not as unseen evidence. Reports label
+them `public holdout (reused)` and attach a warning. For evidence about unseen tasks,
+keep a private set outside the repository:
+
+```text
+~/smok-private-holdout/      any directory outside this repository
+  tasks.json                 a JSON list of tasks, same schema as phase13_tasks.json
+  checks/<task-id>.py        independent graders named by each task's "check_file"
+  solutions.json             {"<task-id>": {"<path>": "<repaired content>"}}
+```
+
+Each task needs `id`, `prompt`, `files` (the broken fixture), `allowed_changes`, and
+`check_file` (or an inline `check`); `shell_commands` and `verification_commands` are
+optional and follow the in-repo rules. Omit `split` or set it to `holdout`. Task IDs
+must not reuse IDs from the selected suite. `solutions.json` (or another file given
+with `--holdout-solutions`) is used only for the authoring check and is never shown to
+a model.
+
+```sh
+# Offline authoring check: every seed must fail, every reference solution must pass.
+uv run python evals/run.py --holdout-tasks ~/smok-private-holdout/tasks.json \
+  --validate-holdout
+
+# Use it: the private tasks replace the suite's in-repo holdout tasks.
+uv run python evals/run.py --suite phase7 --split holdout \
+  --holdout-tasks ~/smok-private-holdout/tasks.json \
+  --model ollama/YOUR_INSTALLED_MODEL --allow-tools
+
+# Or set it once for command-line runs.
+export SMOK_EVAL_HOLDOUT="$HOME/smok-private-holdout/tasks.json"
+```
+
+Such runs are labelled `private holdout`; the report stores task IDs and fingerprints
+but not the location of the set. The loader refuses a tasks file inside this
+repository. Reports and evidence under the Git-ignored `evals/results/` contain the
+private prompts and fixture files, so do not publish them. A private task stops being
+unseen once you have read its failures and changed prompts, profiles, or harness code
+in response: retire it to a regression set and write a replacement. Sending a private
+task to a hosted provider also discloses it to that provider.
+
+## Offline smoke gate
+
+`tests/test_eval_smoke.py` runs on every push. A recorded model (no provider, no
+network) drives the real agent loop through `run.py` and the real graders on three
+small tasks with three repeats, and asserts the verdicts, scope enforcement, flakiness,
+intervals, and metric fields. It checks that the harness and its reporting still work;
+it says nothing about any model's quality.
+
+```sh
+uv run pytest -q tests/test_eval_smoke.py
+```
+
 The additional `--suite phase13` contains three fresh holdout workflows:
 `tenant-round-robin` repairs fair scheduling and input validation,
 `streaming-digests` implements bounded file reads and hash selection, and

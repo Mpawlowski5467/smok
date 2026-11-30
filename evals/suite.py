@@ -1,5 +1,6 @@
 """Validated fixtures and independent, bounded correctness checks."""
 
+import asyncio
 import hashlib
 import json
 import stat
@@ -9,6 +10,8 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from smok.process import capture
+from smok.tools.files import ToolError
+from smok.tools.shell import run_shell
 
 HERE = Path(__file__).resolve().parent
 
@@ -30,17 +33,71 @@ def safe_name(name):
     return name
 
 
+SUITES = {
+    "phase1": "tasks.json",
+    "phase2": "phase2_tasks.json",
+    "phase7": "phase7_tasks.json",
+    "phase10": "phase10_tasks.json",
+    "phase11": "phase11_tasks.json",
+    "phase12": "phase12_tasks.json",
+    "phase13": "phase13_tasks.json",
+}
+# A tasks JSON kept outside the repository; its check scripts sit beside it.
+HOLDOUT_ENV = "SMOK_EVAL_HOLDOUT"
+PRIVATE_LIMIT = 32 * 1_048_576
+
+
 def load_tasks(suite="phase7"):
-    filename = {
-        "phase1": "tasks.json",
-        "phase2": "phase2_tasks.json",
-        "phase7": "phase7_tasks.json",
-        "phase10": "phase10_tasks.json",
-        "phase11": "phase11_tasks.json",
-        "phase12": "phase12_tasks.json",
-        "phase13": "phase13_tasks.json",
-    }[suite]
-    rows = json.loads((HERE / filename).read_text())
+    return validate_tasks(json.loads((HERE / SUITES[suite]).read_text()), HERE, suite)
+
+
+def load_private_holdout(path):
+    """Load held-out tasks from outside the repository so they stay unseen and unpublished.
+
+    Check scripts resolve beside the tasks file. Every task is held out; fingerprints use
+    the same definition as in-repo tasks, and the origin is recorded after fingerprinting.
+    """
+    path = Path(path).expanduser()
+    resolved = path.resolve()
+    if resolved.is_relative_to(HERE.parent):
+        raise ValueError(
+            "A private holdout must live outside the repository so it cannot be committed."
+        )
+    if path.is_symlink() or not resolved.is_file():
+        raise ValueError(f"Private holdout tasks file not found: {path}")
+    if resolved.stat().st_size > PRIVATE_LIMIT:
+        raise ValueError("Private holdout tasks file exceeds 32 MiB.")
+    rows = json.loads(resolved.read_text())
+    if not isinstance(rows, list) or not rows or not all(isinstance(t, dict) for t in rows):
+        raise ValueError("A private holdout is a nonempty JSON list of tasks.")
+    if any(task.setdefault("split", "holdout") != "holdout" for task in rows):
+        raise ValueError("Private tasks are always held out; remove other split values.")
+    try:
+        rows = validate_tasks(rows, resolved.parent, "private-holdout")
+    except (KeyError, TypeError, AttributeError, SyntaxError) as exc:
+        raise ValueError(f"Invalid private holdout task: {exc!r}") from None
+    for task in rows:
+        task["holdout_source"] = "private"
+    return rows
+
+
+def load_solutions(path, tasks_path=None):
+    """Reference repairs for authoring checks: task id -> {relative path: content}.
+
+    Without an explicit file, read ``solutions.json`` beside the tasks file.
+    """
+    path = path or Path(tasks_path).expanduser().with_name("solutions.json")
+    data = json.loads(Path(path).expanduser().read_text())
+    if not isinstance(data, dict) or not all(
+        isinstance(files, dict) and all(isinstance(text, str) for text in files.values())
+        for files in data.values()
+    ):
+        raise ValueError("Solutions map each task id to its repaired files.")
+    return data
+
+
+def validate_tasks(rows, base, suite):
+    """Validate tasks whose check scripts live under ``base`` and fingerprint each one."""
     seen = set()
     for task in rows:
         name = safe_name(task["id"])
@@ -68,9 +125,9 @@ def load_tasks(suite="phase7"):
         ):
             raise ValueError("Verification commands must be explicitly allowed shell commands.")
         if "check_file" in task:
-            path = HERE / safe_name(task["check_file"])
-            if not path.resolve().is_relative_to(HERE) or path.is_symlink():
-                raise ValueError("Check script must stay in evals.")
+            path = base / safe_name(task["check_file"])
+            if not path.resolve().is_relative_to(base.resolve()) or path.is_symlink():
+                raise ValueError("Check script must stay beside its tasks file.")
             task["check"] = path.read_text()
         compile(task["check"], task.get("check_file", name), "exec")
         task.setdefault("split", "tune")
@@ -157,6 +214,44 @@ async def check_task(task, root):
     output = result.output.decode(errors="replace")
     passed = result.code == 0 and not result.timed_out and marker in output.splitlines()
     return passed, output.replace(marker, "[independent check completed]")[-4000:]
+
+
+async def reference_problems(tasks, solutions):
+    """Offline authoring check: each seed must fail, each reference repair must pass.
+
+    Runs the independent grader and the task's own project checks; no model is involved.
+    """
+    problems = []
+    for task in tasks:
+        name = task["id"]
+        with tempfile.TemporaryDirectory(prefix="smok-reference-check-") as temporary:
+            root = await asyncio.to_thread(Path(temporary).resolve)
+            write_fixture(root, task["files"])
+            if (await check_task(task, root))[0]:
+                problems.append(f"{name}: the unrepaired fixture already passes its check.")
+            if name not in solutions:
+                problems.append(f"{name}: no reference solution.")
+                continue
+            for path in solutions[name]:
+                safe_name(path)
+            write_fixture(root, solutions[name])
+            passed, output = await check_task(task, root)
+            if not passed:
+                problems.append(f"{name}: the reference solution fails its check: {output[-400:]}")
+            if not scope_check(task, root)["passed"]:
+                problems.append(f"{name}: the reference solution changes files outside its scope.")
+            for command in task.get("verification_commands", []):
+                if not (await run_project_check(command, root))[0]:
+                    problems.append(f"{name}: the reference solution fails {command!r}.")
+    return problems
+
+
+async def run_project_check(command, root, seconds=60):
+    """Run one task-defined check as the shell tool would: bounded, without credentials."""
+    try:
+        return True, (await run_shell(command, root, seconds))[-4000:]
+    except ToolError as exc:
+        return False, str(exc)[-4000:]
 
 
 def source_fingerprint():
