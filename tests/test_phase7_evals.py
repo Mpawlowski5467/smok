@@ -207,6 +207,8 @@ async def test_resume_preserves_consumption_and_completed_cases(tmp_path, monkey
         "baseline",
         "--variant",
         "coding",
+        "--repeats",
+        "1",
     ]
     with pytest.raises(asyncio.CancelledError):
         await run.main(flags)

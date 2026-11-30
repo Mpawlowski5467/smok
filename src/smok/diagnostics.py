@@ -1,25 +1,59 @@
 """Read-only setup checks. Model discovery is explicit and never generates tokens."""
 
+import ast
 import asyncio
-import json
+import math
 import os
 import re
+import secrets
 import shutil
 import sys
+import tempfile
 from importlib.resources import files
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
-import httpx
 import yaml
 
 from smok import __version__
 from smok.gui.config import Configuration
+from smok.models.providers import DiscoveryError, discover_models
+from smok.process import capture
 from smok.settings import ProjectSettings
 from smok.state import state_path
 
 PROBE_SECONDS = 5
 MAX_DISCOVERY_BYTES = 256_000
+SLOW_STARTUP_SECONDS = 0.5
+
+# The child starts without site processing, then traces the real site phase.
+# Only built-in/frozen modules are imported before installing the trace. Never
+# echo arbitrary startup output: it can contain project or account information.
+_STARTUP_TRACE = """
+import _frozen_importlib_external
+import os
+import sys
+import time
+marker = TRACE_MARKER
+original = os.listdir
+events = 0
+def listing(path=None):
+    global events
+    report = isinstance(path, str) and len(path) <= 2000 and events < 64
+    if report:
+        events += 1
+        print(marker + repr(('start', path)), flush=True)
+    began = time.monotonic()
+    try:
+        return original(path)
+    finally:
+        if report:
+            print(marker + repr(('end', path, time.monotonic() - began)), flush=True)
+os.listdir = listing
+_frozen_importlib_external._os.listdir = listing
+import site
+site.main()
+print(marker + repr(('complete',)), flush=True)
+"""
 
 
 def item(identifier, label, status, detail, remedy=""):
@@ -48,6 +82,23 @@ def frontend_check():
             "Reinstall the wheel or run npm --prefix web run build from a source checkout. "
             "CLI use is unaffected.",
         )
+
+
+def python_environment_check(root):
+    from smok.python_runtime import status
+
+    environment = status(root)
+    return item(
+        "python_environment",
+        "Project Python environment",
+        "error" if environment["selected"] and not environment["available"] else "ok",
+        environment["detail"],
+        "Open Setup to create or select a project Python environment."
+        if not environment["selected"]
+        else "Check the selected project environment in Setup."
+        if not environment["available"]
+        else "",
+    )
 
 
 def local_checks(root, *, model=None, config_path=None, base_url=None):
@@ -108,6 +159,7 @@ def local_checks(root, *, model=None, config_path=None, base_url=None):
         if settings_path.exists() and settings_path.stat().st_size > 128_000:
             raise ValueError("Settings exceed 128 KB")
         settings = ProjectSettings(root)
+        checks.append(python_environment_check(root))
         checks.append(
             item(
                 "settings",
@@ -143,7 +195,7 @@ def local_checks(root, *, model=None, config_path=None, base_url=None):
             root, model=model, config_path=config_path, base_url=base_url, load_keys=False
         )
         config = configuration.resolve()
-        keys = configuration.read(configuration.key_path)
+        keys = configuration.saved_keys()
         configuration.validate_keys(keys)
         key = keys.get(config.api_key_env, os.getenv(config.api_key_env))
         checks.append(item("model", "Model profile", "ok", config.name))
@@ -151,9 +203,12 @@ def local_checks(root, *, model=None, config_path=None, base_url=None):
         checks.append(
             item(
                 "credentials",
-                "API credentials",
+                "Account sign-in" if config.adapter == "native_cli" else "API credentials",
                 "error" if missing else "ok",
-                "The selected profile requires a key that is not configured."
+                "The official CLI manages this subscription. "
+                "Use Check model connection to verify sign-in."
+                if config.adapter == "native_cli"
+                else "The selected profile requires a key that is not configured."
                 if missing
                 else "A key is configured."
                 if key
@@ -179,62 +234,37 @@ def local_checks(root, *, model=None, config_path=None, base_url=None):
 
 
 async def probe_model(config, key, *, transport=None):
-    if config.adapter != "openai_compat":
-        return item(
-            "connection",
-            "Model connection",
-            "warning",
-            "Model discovery is unavailable for this adapter; no request was sent.",
-            "Use an explicit small task to verify this provider. Generation can incur API charges.",
-        )
-    if config.key_required and not key:
-        return item(
-            "connection",
-            "Model connection",
-            "skipped",
-            "Configure the required key before checking the connection.",
-        )
-    parsed = urlsplit(config.base_url)
-    endpoint = urlunsplit(
-        (parsed.scheme, parsed.netloc, parsed.path.rstrip("/") + "/models", parsed.query, "")
-    )
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    if config.adapter == "native_cli":
+        from smok.models.base import ModelError
+        from smok.models.native_cli import NativeCLIAdapter
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="smok-account-check-") as directory:
+                async with asyncio.timeout(PROBE_SECONDS):
+                    await NativeCLIAdapter(config)._preflight(Path(directory))
+            return item(
+                "connection",
+                "Model connection",
+                "ok",
+                "The official CLI is installed and signed in with a subscription. "
+                "Model access, generation, and tool support have not been tested.",
+            )
+        except (ModelError, OSError, RuntimeError, TimeoutError, ValueError):
+            return item(
+                "connection",
+                "Model connection",
+                "error",
+                "Could not verify a supported CLI and signed-in subscription account.",
+                "Open Connections to check sign-in or update the official CLI. "
+                "No generation was sent.",
+            )
     try:
+        # Keep this outer deadline configurable for diagnostics and its callers.
         async with asyncio.timeout(PROBE_SECONDS):
-            async with httpx.AsyncClient(
-                timeout=PROBE_SECONDS, follow_redirects=False, trust_env=False, transport=transport
-            ) as client:
-                async with client.stream("GET", endpoint, headers=headers) as response:
-                    if response.status_code in {404, 405, 501}:
-                        return item(
-                            "connection",
-                            "Model connection",
-                            "warning",
-                            "This endpoint does not offer model discovery; "
-                            "generation remains unverified.",
-                            "Check the endpoint URL in Settings and verify it with a task.",
-                        )
-                    if response.status_code != 200:
-                        return item(
-                            "connection",
-                            "Model connection",
-                            "error",
-                            f"Model discovery returned HTTP {response.status_code}; "
-                            "redirects are not followed.",
-                            "Check the endpoint and API credentials in Settings.",
-                        )
-                    raw = bytearray()
-                    async for chunk in response.aiter_bytes():
-                        raw.extend(chunk)
-                        if len(raw) > MAX_DISCOVERY_BYTES:
-                            raise ValueError("Discovery response too large")
-                    data = json.loads(raw)
-        models = data.get("data") if isinstance(data, dict) else None
-        if not isinstance(models, list) or not all(
-            isinstance(m, dict) and isinstance(m.get("id"), str) for m in models
-        ):
-            raise ValueError("Invalid discovery response")
-        if config.model not in {m["id"] for m in models}:
+            catalog = await discover_models(
+                config, key, transport=transport, max_bytes=MAX_DISCOVERY_BYTES
+            )
+        if config.model not in {m["id"] for m in catalog["models"]}:
             return item(
                 "connection",
                 "Model connection",
@@ -249,7 +279,20 @@ async def probe_model(config, key, *, transport=None):
             "The endpoint lists the selected model. "
             "Generation and tool support have not been tested.",
         )
-    except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError):
+    except DiscoveryError as exc:
+        return item(
+            "connection",
+            "Model connection",
+            "skipped"
+            if exc.kind == "credentials"
+            else "warning"
+            if exc.kind == "unsupported"
+            else "error",
+            str(exc),
+            "Check the endpoint and API credentials in Settings. "
+            "No model was downloaded or prompted; generation remains unverified.",
+        )
+    except TimeoutError:
         return item(
             "connection",
             "Model connection",
@@ -259,8 +302,148 @@ async def probe_model(config, key, *, transport=None):
         )
 
 
+def _startup_trace_detail(result, marker):
+    """Extract only our bounded path/timing records, never arbitrary child output."""
+    pending = []
+    slowest = None
+    complete = False
+    for line in result.output.decode("utf-8", errors="replace").splitlines():
+        if not line.startswith(marker) or len(line) > 5000:
+            continue
+        try:
+            value = ast.literal_eval(line[len(marker) :])
+        except (ValueError, SyntaxError, RecursionError):
+            continue
+        if not isinstance(value, tuple) or not value:
+            continue
+        if value == ("complete",):
+            complete = True
+        elif len(value) in {2, 3} and isinstance(value[1], str) and len(value[1]) <= 2000:
+            path = value[1]
+            if value[0] == "start" and len(value) == 2:
+                pending.append(path)
+            elif (
+                value[0] == "end"
+                and len(value) == 3
+                and type(value[2]) in {int, float}
+                and 0 <= value[2] <= 30
+                and math.isfinite(value[2])
+            ):
+                if path not in pending:
+                    continue
+                pending.remove(path)
+                if slowest is None or value[2] > slowest[1]:
+                    slowest = (path, value[2])
+    if result.timed_out and pending and not result.truncated:
+        return (
+            f" The follow-up startup trace was still listing {pending[-1]!r} "
+            "when its 5s deadline ended."
+        )
+    if slowest and slowest[1] >= SLOW_STARTUP_SECONDS:
+        return (
+            f" The follow-up startup trace spent {slowest[1]:.2f}s listing "
+            f"{slowest[0]!r}. This identifies a slow startup path; "
+            "it does not establish why the operating system delayed access."
+        )
+    if complete and not result.timed_out:
+        return " The follow-up startup trace did not reproduce a slow directory access."
+    if result.truncated:
+        return (
+            " The startup trace reached its output limit, so directory attribution is incomplete."
+        )
+    return " The bounded follow-up startup trace could not identify a slow directory."
+
+
+async def command_runtime_check(root):
+    """Explicit startup check; at most 5s normal startup plus a 5s site trace."""
+    from smok.python_runtime import command_environment
+
+    try:
+        environment = command_environment(ProjectSettings(root))
+        executable = (
+            shutil.which("python3", path=environment["PATH"])
+            if environment is not None
+            else shutil.which("python3")
+        )
+    except (OSError, ValueError):
+        return item(
+            "command_runtime",
+            "Python command startup",
+            "error",
+            "The selected project Python environment could not be used.",
+            "Check the project Python environment in Setup.",
+        )
+    if not executable:
+        return item(
+            "command_runtime",
+            "Python command startup",
+            "warning",
+            "python3 is unavailable on the app's PATH.",
+            "Install Python or use an absolute interpreter path in commands.",
+        )
+    try:
+        options = {"env": environment} if environment is not None else {}
+        result = await capture(
+            [executable, "-c", "print('smok-runtime-ready', flush=True)"],
+            root,
+            seconds=5,
+            limit=2000,
+            **options,
+        )
+    except OSError:
+        return item(
+            "command_runtime",
+            "Python command startup",
+            "error",
+            "The selected Python executable could not start.",
+            "Check the interpreter installation and folder permissions.",
+        )
+    passed = not result.timed_out and result.code == 0 and b"smok-runtime-ready" in result.output
+    slow = result.elapsed_seconds >= SLOW_STARTUP_SECONDS
+    trace_detail = ""
+    if slow or not passed:
+        marker = f"smok-startup-{secrets.token_hex(8)}:"
+        try:
+            trace = await capture(
+                [executable, "-S", "-c", _STARTUP_TRACE.replace("TRACE_MARKER", repr(marker))],
+                root,
+                seconds=5,
+                limit=16_000,
+                **options,
+            )
+            trace_detail = _startup_trace_detail(trace, marker)
+        except OSError:
+            trace_detail = " The follow-up startup trace could not start."
+    return item(
+        "command_runtime",
+        "Python command startup",
+        "ok" if passed and not slow else "warning",
+        f"{executable} in {root}: "
+        + (
+            f"started and printed a marker in {result.elapsed_seconds:.2f}s."
+            if passed
+            else "did not finish the startup probe within 5s."
+            if result.timed_out
+            else f"startup probe exited with code {result.code}."
+        )
+        + trace_detail,
+        "This checks host interpreter startup only; it does not run your project or change "
+        "command timeouts. A project Python environment avoids unrelated global startup "
+        "packages. Create or select one in Setup, then run this check again."
+        if slow or not passed
+        else "The selected host interpreter completed the bounded startup check.",
+    )
+
+
 async def diagnose(
-    root, *, model=None, config_path=None, base_url=None, probe=False, transport=None
+    root,
+    *,
+    model=None,
+    config_path=None,
+    base_url=None,
+    probe=False,
+    transport=None,
+    runtime=False,
 ):
     root = await asyncio.to_thread(Path(root).resolve)
     checks, config, key = await asyncio.to_thread(
@@ -282,6 +465,8 @@ async def diagnose(
         )
     )
     checks.append(connection)
+    if runtime:
+        checks.append(await command_runtime_check(root))
     return {
         "schema_version": 1,
         "smok_version": __version__,

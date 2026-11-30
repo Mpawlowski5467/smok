@@ -3,7 +3,7 @@ default_model: ollama/qwen3.6:27b
 providers:
   ollama:
     local: true
-    adapter: openai_compat
+    adapter: ollama
     base_url: http://127.0.0.1:11434/v1
     base_url_env: OLLAMA_BASE_URL
     api_key_env: OLLAMA_API_KEY
@@ -18,6 +18,13 @@ providers:
     api_key_env: ANTHROPIC_API_KEY
     key_required: true
   openai:
+    adapter: openai_responses
+    base_url: https://api.openai.com/v1
+    base_url_env: OPENAI_BASE_URL
+    api_key_env: OPENAI_API_KEY
+    key_required: true
+    token_parameter: max_completion_tokens
+  openai-chat:
     adapter: openai_compat
     base_url: https://api.openai.com/v1
     base_url_env: OPENAI_BASE_URL
@@ -36,6 +43,66 @@ providers:
     api_key_env: OPENROUTER_API_KEY
     key_required: true
     token_parameter: max_tokens
+  xai:
+    adapter: openai_compat
+    base_url: https://api.x.ai/v1
+    api_key_env: XAI_API_KEY
+    key_required: true
+    local: false
+  mistral:
+    adapter: openai_compat
+    base_url: https://api.mistral.ai/v1
+    api_key_env: MISTRAL_API_KEY
+    key_required: true
+    local: false
+  deepseek:
+    adapter: openai_compat
+    base_url: https://api.deepseek.com
+    api_key_env: DEEPSEEK_API_KEY
+    key_required: true
+    local: false
+  moonshot:
+    adapter: openai_compat
+    base_url: https://api.moonshot.ai/v1
+    api_key_env: MOONSHOT_API_KEY
+    key_required: true
+    local: false
+  zai:
+    adapter: openai_compat
+    base_url: https://api.z.ai/api/paas/v4
+    api_key_env: ZAI_API_KEY
+    key_required: true
+    local: false
+  together:
+    adapter: openai_compat
+    base_url: https://api.together.ai/v1
+    api_key_env: TOGETHER_API_KEY
+    key_required: true
+    local: false
+  fireworks:
+    adapter: openai_compat
+    base_url: https://api.fireworks.ai/inference/v1
+    api_key_env: FIREWORKS_API_KEY
+    key_required: true
+    local: false
+  groq:
+    adapter: openai_compat
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    key_required: true
+    local: false
+  cerebras:
+    adapter: openai_compat
+    base_url: https://api.cerebras.ai/v1
+    api_key_env: CEREBRAS_API_KEY
+    key_required: true
+    local: false
+  custom:
+    adapter: openai_compat
+    base_url: https://api.example.invalid/v1
+    api_key_env: SMOK_API_KEY
+    key_required: false
+    local: false
   local:
     local: true
     adapter: openai_compat

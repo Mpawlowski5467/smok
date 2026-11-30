@@ -10,7 +10,7 @@ from smok.journal import ID_PATTERN, Journal
 from smok.loop import checkpoint_operation
 from smok.state import state_path
 from smok.team.coordinator import comparison
-from smok.team.worktrees import Worktrees, git, snapshot
+from smok.team.worktrees import Worktrees, git, patch_bytes, patch_text, snapshot
 from smok.tools.files import ToolError
 from smok.types import Event
 
@@ -56,15 +56,27 @@ async def council(team, task, models, *, check=None, judge=None):
     async def run_candidate(index, config):
         path = await checkpoint_operation(lambda: worktrees.create(f"candidate-{index}", baseline))
         result = await team.worker(task, "edit", model=config, root=path, check=check)
-        patch = await checkpoint_operation(lambda: worktrees.patch(path, baseline))
-        patch_path = worktrees.directory / f"candidate-{index}.patch"
-        patch_path.write_text(patch)
+        details = await checkpoint_operation(lambda: worktrees.patch(path, baseline, details=True))
+        patch = details.pop("patch")
+        team.emit(
+            Event(
+                "worker_evidence",
+                {
+                    "id": result.get("id", f"{worktrees.id}-{index}"),
+                    "workspace": str(path),
+                    **details,
+                },
+            )
+        )
+        if patch is None:
+            # The candidate's summary and check stay; without a patch it cannot be selected.
+            return {**result, "candidate": index, "patch_error": details["patch_error"]}
         return {
             **result,
             "candidate": index,
-            "patch": str(patch_path),
+            "patch": str(worktrees.save_patch(f"candidate-{index}.patch", patch)),
             "patch_chars": len(patch),
-            "patch_sha256": hashlib.sha256(patch.encode()).hexdigest(),
+            "patch_sha256": hashlib.sha256(patch_bytes(patch)).hexdigest(),
         }
 
     try:
@@ -81,6 +93,7 @@ async def council(team, task, models, *, check=None, judge=None):
         if r["reason"] == "complete"
         and not r["denied"]
         and not r["errors"]
+        and not r.get("patch_error")
         and (not check or r["check"] and r["check"]["ok"])
     ]
     selected = eligible[0] if check and eligible else None
@@ -91,7 +104,11 @@ async def council(team, task, models, *, check=None, judge=None):
                 "candidate": i,
                 "summary": results[i]["summary"],
                 "check": results[i]["check"],
-                "patch": (await asyncio.to_thread(Path(results[i]["patch"]).read_text))[:12000],
+                "patch": (
+                    await asyncio.to_thread(
+                        Path(results[i]["patch"]).read_text, encoding="utf-8", errors="replace"
+                    )
+                )[:12000],
             }
             for i in eligible
         ]
@@ -159,29 +176,29 @@ async def accept(team, run, candidate):
     if tree != report["baseline_tree"]:
         raise ToolError("The main workspace changed since this council. Review and merge manually.")
     patch = await checkpoint_operation(lambda: worktrees.patch(path, baseline))
+    # Apply and verify the exact bytes Git produced; the files may not be UTF-8.
+    raw = patch_bytes(patch)
     expected = report["candidates"][candidate].get("patch_sha256")
-    if expected and hashlib.sha256(patch.encode()).hexdigest() != expected:
+    if expected and hashlib.sha256(raw).hexdigest() != expected:
         raise ToolError(
             "The candidate changed since its recorded checks. Review and run a new council."
         )
     if not patch:
         raise ToolError("Candidate has no changes to accept.")
     await checkpoint_operation(
-        lambda: git(team.root, "apply", "--check", "--binary", "-", input=patch.encode())
+        lambda: git(team.root, "apply", "--check", "--binary", "-", input=raw)
     )
     checkpoints = team.agent.checkpoints
     if checkpoints:
         await checkpoint_operation(checkpoints.begin)
     try:
-        await checkpoint_operation(
-            lambda: git(team.root, "apply", "--binary", "-", input=patch.encode())
-        )
+        await checkpoint_operation(lambda: git(team.root, "apply", "--binary", "-", input=raw))
     finally:
         if checkpoints:
             await checkpoint_operation(checkpoints.finish)
     team.agent.tools.workspace.read_hashes.clear()
     team.agent.tools.revision += 1
-    team.agent.tools.diffs.append(patch[:12000])
+    team.agent.tools.diffs.append(patch_text(patch)[:12000])
     return Event(
         "candidate_accepted", {"id": run, "candidate": candidate, "patch_chars": len(patch)}
     )
@@ -191,17 +208,22 @@ def replay_source(root, session):
     if not re.fullmatch(ID_PATTERN, session):
         raise ValueError("Replay needs a saved session ID from --sessions.")
     path = state_path(root, "sessions", session + ".jsonl")
-    header, state, valid = Journal.read(path)
+    header, state, _ = Journal.read(path)
     if header.get("workspace") != str(root):
         raise ValueError("Replay source belongs to a different workspace.")
     tasks, legacy, base = [], [], None
     snapshot_seen, snapshot_late = False, False
-    with path.open("rb") as stream:
-        for raw in stream:
-            if stream.tell() > valid:
-                break
-            event = json.loads(raw)
+    for segment in Journal.history_paths(path, bounded=False):
+        first = True
+        for event, _ in Journal.records(segment, strict=segment != path):
             data = event["data"]
+            if first and (
+                event["type"] != "session_started"
+                or data.get("workspace") != str(root)
+                or data.get("id") != session
+            ):
+                raise ValueError("Replay archive belongs to a different session or workspace.")
+            first = False
             if event["type"] == "replay_snapshot" and not snapshot_seen:
                 snapshot_seen = True
                 base = data.get("commit")
@@ -240,9 +262,24 @@ async def replay(team, session, *, base=None, check=None, system=""):
         extra_system=system,
         prompts=tasks,
     )
-    patch = await checkpoint_operation(lambda: worktrees.patch(path, base))
-    patch_path = worktrees.directory / "replay.patch"
-    patch_path.write_text(patch)
+    details = await checkpoint_operation(lambda: worktrees.patch(path, base, details=True))
+    patch = details.pop("patch")
+    team.emit(
+        Event(
+            "worker_evidence",
+            {
+                "id": result.get("id", worktrees.id),
+                "workspace": str(path),
+                **details,
+            },
+        )
+    )
+    # A patch that cannot be captured is reported; the replayed result is still kept.
+    saved = (
+        {"patch": None, "patch_error": details["patch_error"]}
+        if patch is None
+        else {"patch": str(worktrees.save_patch("replay.patch", patch))}
+    )
     original_text = ""
     for message in reversed((original or {}).get("messages", [])):
         if message["role"] == "assistant":
@@ -258,7 +295,7 @@ async def replay(team, session, *, base=None, check=None, system=""):
             "baseline": base,
             "tasks": len(tasks),
             "result": result,
-            "patch": str(patch_path),
+            **saved,
             "system_addition": system,
             "original_usage": (original or {}).get("usage"),
             "comparison": comparison(original_text, result["summary"]),

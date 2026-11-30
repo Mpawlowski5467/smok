@@ -11,14 +11,16 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from smok.connections.errors import NativeConnectionError
 from smok.gui.history import share_projection
 from smok.gui.service import Service
-from smok.permissions import PermissionPolicy
-from smok.settings import ProjectSettings
+from smok.gui.verification import load_notes, save_notes
 from smok.state import state_path, write_json
+from smok.team.worktrees import initialize_repository, repository_status
 from smok.tools.files import ToolError
 
 
@@ -63,7 +65,8 @@ class Action(Body):
 
 class Decision(Body):
     request_id: str = Field(max_length=40)
-    decision: Literal["allow", "always", "deny"]
+    decision: Literal["allow", "always", "deny", "partial"]
+    hunks: list[int] | None = Field(default=None, max_length=2000)
 
 
 class Controls(Body):
@@ -93,11 +96,30 @@ class Share(Body):
 class SetupCheck(Body):
     model: str | None = Field(default=None, max_length=200)
     probe: bool = False
+    generate: bool = False
+    runtime: bool = False
 
 
-def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None):
+class PythonEnvironment(Body):
+    enabled: bool
+
+
+class CredentialMigration(Body):
+    revision: str | None = Field(default=None, max_length=64)
+
+
+class AcceptanceNotes(Body):
+    revision: int = Field(strict=True, ge=0)
+    items: list[dict] = Field(max_length=100)
+    remaining: str = Field(max_length=20_000)
+
+
+def create_app(
+    root, *, token=None, origin="http://127.0.0.1:8765", service=None, project_manager=None
+):
     token = token or secrets.token_urlsafe(32)
     cookie = secrets.token_urlsafe(32)
+    cookie_name = "smok_session_" + hashlib.sha256(origin.encode()).hexdigest()[:12]
     host = origin.removeprefix("http://")
     if not host.startswith("127.0.0.1:") or not host.split(":")[-1].isdigit():
         raise ValueError("The GUI must use a loopback HTTP origin.")
@@ -106,13 +128,43 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
     @asynccontextmanager
     async def lifespan(_app):
         yield
-        await service.close()
+        # One failing resource must not leave the others (and their child processes) open.
+        failure = None
+        for close in (
+            app.state.provider_authorization.close,
+            service.workbench_runtime.close,
+            service.close,
+            app.state.projects.close,
+        ):
+            try:
+                await close()
+            except Exception as exc:  # noqa: BLE001 - every resource gets its turn
+                failure = failure or exc
+        if failure is not None:
+            raise failure
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.service, app.state.token = service, token
+    app.state.cookie_name = cookie_name
+
+    from smok.gui.projects import attach_projects
+
+    attach_projects(app, service.root, project_manager)
+
+    from smok.gui.connections import attach_connections
+
+    attach_connections(app, service)
+
+    from smok.gui.model_catalog import attach_model_catalog
+
+    attach_model_catalog(app, service)
+
+    from smok.gui.workbench import attach_workbench
+
+    attach_workbench(app, service, origin)
 
     def authenticated(connection):
-        value = connection.cookies.get("smok_session", "")
+        value = connection.cookies.get(cookie_name, "")
         return bool(value and secrets.compare_digest(value, cookie))
 
     @app.middleware("http")
@@ -164,6 +216,17 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
     async def invalid(_request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
+    @app.exception_handler(NativeConnectionError)
+    async def native_unavailable(_request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request, _exc):
+        # Validation errors can contain the input value, including an API key.
+        return JSONResponse(
+            {"detail": "Invalid request fields. Check the form values."}, status_code=422
+        )
+
     @app.exception_handler(FileNotFoundError)
     async def missing(_request, _exc):
         return JSONResponse({"detail": "This session or file is unavailable."}, status_code=404)
@@ -177,47 +240,118 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
         if not secrets.compare_digest(body.token, token):
             raise HTTPException(401, "Invalid launch token.")
         response = JSONResponse({"connected": True})
-        response.set_cookie("smok_session", cookie, httponly=True, samesite="strict", path="/")
+        response.set_cookie(cookie_name, cookie, httponly=True, samesite="strict", path="/")
         return response
 
     @app.get("/api/bootstrap")
     async def bootstrap():
+        catalog = await service.model_catalog.view()
+        settings = service.config.view()
+        selection = catalog.get("default_selection")
+        if selection and selection["automatic"]:
+            settings["default_model"] = selection["selector"]
         return {
+            "mode": "workspace",
             "workspace": str(service.root),
-            "settings": service.config.view(),
-            "sessions": await asyncio.to_thread(service.listing),
+            "settings": settings,
+            "default_selection": selection,
+            "sessions": await service.listing_async(),
         }
 
     @app.get("/api/sessions")
     async def sessions():
-        return await asyncio.to_thread(service.listing)
+        return await service.listing_async()
+
+    @app.get("/api/project/git")
+    async def project_git():
+        return await asyncio.to_thread(repository_status, service.root)
+
+    @app.post("/api/project/git")
+    async def initialize_project_git():
+        async with service.operation_lock:
+            service.require_idle()
+            return await asyncio.to_thread(initialize_repository, service.root)
+
+    @app.get("/api/project/python")
+    async def project_python():
+        from smok.python_runtime import status
+
+        return await asyncio.to_thread(status, service.root)
+
+    @app.post("/api/project/python")
+    async def select_project_python(body: PythonEnvironment):
+        return await service.update_python_environment(body.enabled)
+
+    @app.get("/api/files")
+    async def files(query: str = "", limit: int = 50):
+        from smok.gui.lookup import workspace_files
+
+        return await workspace_files(service.root, query, limit)
+
+    @app.get("/api/sessions/search")
+    async def search_sessions(query: str, limit: int = 30):
+        return await service.search(query, limit)
+
+    @app.get("/api/sessions/trash")
+    async def trashed_sessions():
+        return await service.listing_async(trashed=True)
 
     @app.post("/api/diagnostics")
     async def diagnostics(body: SetupCheck):
         from smok.diagnostics import diagnose
 
+        if body.generate:
+            from smok.gui.setup_check import generation_check
+
+            async with service.operation_lock:
+                service.require_idle()
+                return await generation_check(service, body.model)
         return await diagnose(
             service.root,
             model=body.model or service.config.initial_model,
             config_path=service.config.config_path,
             base_url=service.config.base_url,
             probe=body.probe,
+            runtime=body.runtime,
         )
 
     @app.post("/api/sessions")
     async def open_session(body: OpenSession):
-        return service.open(resume=body.resume, model=body.model).view()
+        async with service.operation_lock:
+            await service.model_catalog.view()
+            model = body.model
+            if not body.resume and not model and not service.config.has_explicit_default():
+                selection = await service.model_catalog.default_selection()
+                if not selection["selector"]:
+                    raise ValueError(selection["reason"])
+                model = selection["selector"]
+            return service.open(resume=body.resume, model=model).view()
 
     @app.get("/api/sessions/{identifier}")
     async def session_view(identifier: str):
         return service.view(identifier)
 
+    @app.get("/api/sessions/{identifier}/history")
+    async def session_history(identifier: str, limit: int = 1200):
+        return await service.history(identifier, limit)
+
     @app.delete("/api/sessions/{identifier}")
     async def release(identifier: str):
-        session = service.owned(identifier)
-        await session.close()
-        del service.sessions[identifier]
+        async with service.operation_lock:
+            session = service.owned(identifier)
+            await session.close()
+            del service.sessions[identifier]
         return {"closed": True}
+
+    @app.post("/api/sessions/{identifier}/trash")
+    async def trash_session(identifier: str):
+        async with service.operation_lock:
+            return await service.trash_session(identifier)
+
+    @app.post("/api/sessions/{identifier}/restore")
+    async def restore_session(identifier: str):
+        async with service.operation_lock:
+            return await asyncio.to_thread(service.restore_session, identifier)
 
     @app.post("/api/sessions/{identifier}/actions", status_code=202)
     async def action(identifier: str, body: Action):
@@ -229,17 +363,57 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
                 raise ValueError("Unknown prompt field.")
         elif len(json.dumps(body.data)) > 64_000:
             raise ValueError("Action input exceeds 64 KB.")
-        service.owned(identifier).start(body.action, body.data)
+        async with service.operation_lock:
+            session = service.owned(identifier)
+            previous = (
+                session.agent.model.config,
+                session.team.primary,
+                session.team.active_config,
+            )
+            try:
+                if body.action in {"prompt", "compact"}:
+                    await service.refresh_session_context(session)
+                session.start(body.action, body.data)
+            except BaseException:
+                # Discovery can refresh global metadata, but a rejected action
+                # must not change this chat's configuration or saved state.
+                session.agent.model.config, session.team.primary, session.team.active_config = (
+                    previous
+                )
+                raise
         return {"started": True}
 
     @app.post("/api/sessions/{identifier}/stop")
     async def stop(identifier: str):
-        await service.owned(identifier).stop()
+        async with service.operation_lock:
+            await service.owned(identifier).stop()
         return {"stopped": True}
+
+    @app.get("/api/sessions/{identifier}/verification")
+    async def verification(identifier: str):
+        return await service.verification_async(identifier)
+
+    @app.get("/api/sessions/{identifier}/acceptance")
+    async def acceptance(identifier: str):
+        # Validate session ownership/existence, including watch-only and branch sessions.
+        view = service.view(identifier)
+        return load_notes(Path(view["workspace"]), identifier)
+
+    @app.put("/api/sessions/{identifier}/acceptance")
+    async def acceptance_update(identifier: str, body: AcceptanceNotes):
+        async with service.operation_lock:
+            view = service.view(identifier)
+            return await asyncio.to_thread(
+                save_notes,
+                Path(view["workspace"]),
+                identifier,
+                {"items": body.items, "remaining": body.remaining},
+                body.revision,
+            )
 
     @app.post("/api/sessions/{identifier}/approvals")
     async def approve(identifier: str, body: Decision):
-        service.owned(identifier).decide(body.request_id, body.decision)
+        service.owned(identifier).decide(body.request_id, body.decision, body.hunks)
         return {"decided": True}
 
     @app.get("/api/sessions/{identifier}/jobs/{job}")
@@ -250,45 +424,49 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
 
     @app.patch("/api/sessions/{identifier}")
     async def controls(identifier: str, body: Controls):
-        session = service.owned(identifier)
-        service.require_idle(session.root)
-        agent = session.agent
-        if body.model:
-            config = service.config.resolve(body.model)
-            agent.model = service.factory(config)
-            session.team.primary = session.team.active_config = config
-        if body.mode:
-            agent.set_mode(body.mode)
-        if body.permissions:
-            agent.policy.mode = body.permissions
-        if "budget_tokens" in body.model_fields_set or "budget_usd" in body.model_fields_set:
-            # Keep consumed usage and pending reservations; changing limits never resets spend.
-            budget = agent.budget
-            if "budget_tokens" in body.model_fields_set:
-                budget.tokens = body.budget_tokens
-            if "budget_usd" in body.model_fields_set:
-                budget.dollars = body.budget_usd
-        if body.max_iterations:
-            agent.max_iterations = body.max_iterations
-        if "turn_timeout" in body.model_fields_set:
-            agent.turn_timeout = body.turn_timeout
-        agent.save()
-        return session.view()
+        async with service.operation_lock:
+            session = service.owned(identifier)
+            service.require_idle(session.root)
+            agent = session.agent
+            if body.model:
+                await service.model_catalog.view()
+                config = service.config.resolve(body.model)
+                agent.model = service.factory(config)
+                session.team.primary = session.team.active_config = config
+            if body.mode:
+                agent.set_mode(body.mode)
+            if body.permissions:
+                agent.policy.mode = body.permissions
+            if "budget_tokens" in body.model_fields_set or "budget_usd" in body.model_fields_set:
+                # Keep consumed usage and pending reservations; changing limits never resets spend.
+                budget = agent.budget
+                if "budget_tokens" in body.model_fields_set:
+                    budget.tokens = body.budget_tokens
+                if "budget_usd" in body.model_fields_set:
+                    budget.dollars = body.budget_usd
+            if body.max_iterations:
+                agent.max_iterations = body.max_iterations
+            if "turn_timeout" in body.model_fields_set:
+                agent.turn_timeout = body.turn_timeout
+            agent.save()
+            return session.view()
 
     @app.post("/api/sessions/{identifier}/context")
     async def context(identifier: str, body: ContextChange):
-        session = service.owned(identifier)
-        service.require_idle(session.root)
-        if body.action == "pin":
-            session.agent.context.pin(body.target)
-        else:
-            session.agent.context.drop(body.target, session.agent.messages)
-        session.agent.save()
-        return session.view()
+        async with service.operation_lock:
+            session = service.owned(identifier)
+            service.require_idle(session.root)
+            if body.action == "pin":
+                session.agent.context.pin(body.target)
+            else:
+                session.agent.context.drop(body.target, session.agent.messages)
+            session.agent.save()
+            return session.view()
 
     @app.post("/api/sessions/{identifier}/branch")
     async def branch(identifier: str, body: Branch):
-        return (await service.branch(identifier, body.checkpoint)).view()
+        async with service.operation_lock:
+            return (await service.branch(identifier, body.checkpoint)).view()
 
     @app.get("/api/settings")
     async def settings():
@@ -296,23 +474,23 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
 
     @app.put("/api/settings")
     async def update_settings(body: dict):
-        service.require_idle()
         if len(json.dumps(body)) > 128_000:
             raise ValueError("Settings exceed 128 KB.")
-        result = service.config.update(body)
-        for session in service.sessions.values():
-            if session.root != service.root:
-                continue
-            agent = session.agent
-            new = ProjectSettings(session.root)
-            agent.tools.settings = new
-            agent.tools.sandbox = new.sandbox
-            agent.policy = PermissionPolicy(new)
-            await agent.tools.extensions.reload()
-            config = service.config.resolve(agent.config.name)
-            agent.model = service.factory(config)
-            session.team.primary = session.team.active_config = config
-        return result
+        try:
+            return await service.update_settings(body)
+        except OSError as exc:
+            raise HTTPException(
+                409, "Settings could not be saved. Reopen Settings and retry."
+            ) from exc
+
+    @app.post("/api/settings/credentials/migrate")
+    async def migrate_credentials(body: CredentialMigration):
+        try:
+            return await service.migrate_credentials(body.revision)
+        except OSError as exc:
+            raise HTTPException(
+                409, "Credential migration could not finish. Reopen Settings and retry."
+            ) from exc
 
     def projection(identifier, include_tools):
         result = share_projection(service.view(identifier), include_tools=include_tools)
@@ -371,16 +549,29 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
         directory = state_path(service.root, "shares")
         rows = []
         if directory.exists():
-            for path in sorted(directory.glob("*.json"))[:100]:
-                value = json.loads(share_path(path.stem).read_text())
+            for path in sorted(directory.glob("*.json")):
+                # A stray or damaged file must not hide every valid share.
+                try:
+                    value = json.loads(share_path(path.stem).read_text())
+                    title, expires = value["title"], value["expires"]
+                    if not isinstance(title, str) or type(expires) not in {int, float}:
+                        continue
+                except (HTTPException, OSError, ValueError, KeyError, TypeError):
+                    continue
+                if expires < time.time():
+                    # An expired snapshot can no longer be opened; do not keep its transcript.
+                    path.unlink(missing_ok=True)
+                    continue
                 rows.append(
                     {
                         "id": path.stem,
-                        "title": value["title"],
-                        "expires": value["expires"],
+                        "title": title,
+                        "expires": expires,
                         "url": origin + "/share/" + path.stem,
                     }
                 )
+                if len(rows) == 100:
+                    break
         return rows
 
     @app.websocket("/api/sessions/{identifier}/events")
@@ -401,8 +592,14 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
         try:
             view = service.view(identifier)
             await socket.send_json({"type": "snapshot", "data": view})
-            previous = view.get("record_count")
+            previous = view.get("journal_revision", view.get("record_count"))
             while True:
+                if owned is None and identifier in service.sessions:
+                    owned = service.sessions[identifier]
+                    owned.listeners.add(queue)
+                    await socket.send_json({"type": "snapshot", "data": owned.view()})
+                    last_metadata = time.monotonic()
+                    continue
                 if owned and owned is not service.sessions.get(identifier):
                     await socket.close(code=1012)
                     break
@@ -415,16 +612,20 @@ def create_app(root, *, token=None, origin="http://127.0.0.1:8765", service=None
                     except TimeoutError:
                         pass
                     if time.monotonic() - last_metadata > 0.3:
-                        data = owned.view()
-                        data.pop("events", None)
-                        data["state"].pop("messages", None)
+                        data = owned.view(metadata=True)
                         await socket.send_json({"type": "metadata", "data": data})
                         last_metadata = time.monotonic()
                 else:
                     await asyncio.sleep(1)
-                    view = await asyncio.to_thread(service.view, identifier)
-                    if view.get("record_count") != previous:
-                        previous = view.get("record_count")
+                    if identifier in service.sessions:
+                        continue  # resumed while waiting; the owned branch takes over
+                    # Resolve the folder here; the disk read must not touch live state.
+                    view = await asyncio.to_thread(
+                        service.unowned_view, service.root_for(identifier), identifier
+                    )
+                    revision = view.get("journal_revision", view.get("record_count"))
+                    if revision != previous:
+                        previous = revision
                         await socket.send_json({"type": "snapshot", "data": view})
                     else:
                         await socket.send_json({"type": "heartbeat", "data": {}})

@@ -274,7 +274,12 @@ async def test_always_approval_is_saved_and_reused(tmp_path):
     _ = [e async for e in agent.run("Check")]
     assert len(approvals) == 1
     assert ProjectSettings(tmp_path).rules == [
-        {"tool": "run_shell", "command": "true", "match": "exact"}
+        {
+            "tool": "run_shell",
+            "command": "true",
+            "match": "exact",
+            "sandbox": {"backend": "host", "image": "python:3.12-slim", "network": False},
+        }
     ]
 
 

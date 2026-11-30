@@ -1,0 +1,108 @@
+/* Fenced code: a quiet label bar, a copy button, and ember-toned syntax colours. */
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #a8958a;
+  font: 10px system-ui;
+  cursor: pointer;
+  transition:
+    opacity 0.14s ease,
+    background 0.14s ease;
+}
+.copy-button:hover {
+  background: #3a2c25;
+  color: #f0d2bc;
+}
+.copy-button:focus-visible {
+  outline: 2px solid var(--ember, #ed794d);
+  outline-offset: 1px;
+}
+.copy-button > span:empty {
+  display: none;
+}
+.prose .code-block {
+  margin: 12px 0;
+  border: 1px solid #343038;
+  border-radius: 8px;
+  background: #16151a;
+  overflow: hidden;
+}
+.code-block-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 5px 3px 14px;
+  border-bottom: 1px solid #2b2830;
+  font:
+    9px 'SFMono-Regular',
+    Consolas,
+    monospace;
+  letter-spacing: 0.6px;
+  color: #948690;
+}
+.prose .code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.code-block .hljs-comment,
+.code-block .hljs-quote {
+  color: #8d8088;
+  font-style: italic;
+}
+.code-block .hljs-keyword,
+.code-block .hljs-selector-tag,
+.code-block .hljs-literal,
+.code-block .hljs-doctag {
+  color: #ee9b72;
+}
+.code-block .hljs-string,
+.code-block .hljs-regexp,
+.code-block .hljs-addition {
+  color: #b9d2a6;
+}
+.code-block .hljs-number,
+.code-block .hljs-symbol,
+.code-block .hljs-bullet {
+  color: #e8c48d;
+}
+.code-block .hljs-title,
+.code-block .hljs-section {
+  color: #f1d7a8;
+}
+.code-block .hljs-type,
+.code-block .hljs-built_in {
+  color: #c6b3e0;
+}
+.code-block .hljs-attr,
+.code-block .hljs-attribute,
+.code-block .hljs-variable,
+.code-block .hljs-template-variable,
+.code-block .hljs-property {
+  color: #dcb69b;
+}
+.code-block .hljs-meta,
+.code-block .hljs-tag,
+.code-block .hljs-name,
+.code-block .hljs-selector-id,
+.code-block .hljs-selector-class {
+  color: #c9a6b4;
+}
+.code-block .hljs-deletion {
+  color: #e7a8a5;
+}
+.code-block .hljs-emphasis {
+  font-style: italic;
+}
+.code-block .hljs-strong {
+  font-weight: 600;
+}

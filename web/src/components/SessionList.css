@@ -1,0 +1,204 @@
+.session-list-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.session-list-heading > button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-left: auto;
+  color: #a79eab;
+  font-size: 10px;
+  letter-spacing: 0;
+  padding: 4px;
+  border-radius: 5px;
+}
+.session-list-heading > button:hover {
+  color: #edd9cc;
+  background: #29252c;
+}
+.session-item {
+  position: relative;
+}
+.session-item .session-row {
+  padding-right: 58px;
+}
+.session-row-actions {
+  position: absolute;
+  right: 5px;
+  top: 11px;
+  display: flex;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.session-item:hover .session-row-actions,
+.session-item:focus-within .session-row-actions {
+  opacity: 1;
+}
+.session-row-actions button {
+  color: #b0a4b3;
+  width: 23px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+}
+.session-row-actions button:hover {
+  background: #39303a;
+  color: #ffcfb6;
+}
+.session-row-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.chat-summary-preview {
+  position: fixed;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(320px, calc(100vh - 24px));
+  overflow: hidden;
+  background: #242128;
+  color: #d7cfd8;
+  border: 1px solid #4c3b43;
+  border-radius: 11px;
+  padding: 16px;
+  z-index: 70;
+  pointer-events: none;
+  box-shadow: 0 12px 40px #0008;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.chat-summary-preview > strong,
+.chat-trash-row strong {
+  display: block;
+  font-size: 13px;
+  color: #f0d2c1;
+}
+.chat-summary-preview p,
+.chat-trash-row p {
+  margin: 10px 0;
+  line-height: 1.45;
+}
+.chat-summary-preview p span,
+.chat-trash-row p span {
+  display: block;
+  font-size: 10px;
+  color: #a697a8;
+  margin-bottom: 3px;
+}
+.chat-summary-preview small,
+.chat-trash-row small {
+  color: #a697a8;
+  font-size: 10px;
+}
+.chat-trash-undo {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 2px 0;
+  padding: 9px;
+  border: 1px solid #4b3830;
+  border-radius: 7px;
+  font-size: 11px;
+}
+.chat-trash-undo button {
+  margin-left: auto;
+  text-decoration: underline;
+  color: #edb897;
+}
+.chat-trash-body {
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 0 24px 24px;
+}
+.chat-trash-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  border-bottom: 1px solid #343039;
+  padding: 18px 0;
+}
+.chat-trash-row > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.chat-list-empty {
+  color: #948998;
+  font-size: 11px;
+  padding: 12px 10px;
+}
+@media (hover: none), (max-width: 700px) {
+  .session-row-actions {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-row-actions {
+    transition: none;
+  }
+}
+
+/* Chats found by the text of their messages, listed under the title matches. */
+.message-search {
+  margin-top: 10px;
+  padding-top: 4px;
+  border-top: 1px solid #382d27;
+}
+.message-search > p {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.message-search .search-incomplete {
+  color: #e0b48c;
+}
+.search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.search-result:hover:not(:disabled),
+.search-result.selected {
+  background: #2c2622;
+}
+.search-result strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e9d8c9;
+}
+.search-result small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #b9a99d;
+  overflow-wrap: anywhere;
+}
+.search-result small > span {
+  margin-right: 6px;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #b08b72;
+}
+.search-result mark {
+  border-radius: 2px;
+  background: #6b4424;
+  color: #ffe0c2;
+}

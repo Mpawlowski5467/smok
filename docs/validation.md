@@ -1,12 +1,394 @@
 # Validation
 
-October 19–21, 2026 (America/Chicago). Tested locally on Apple Silicon macOS with
-Python 3.12. Historical sections describe their recorded versions, not the current
+Tested locally on Apple Silicon macOS with Python 3.12. Each section gives its date
+and runtime. Historical sections describe their recorded versions, not the current
 runtime. For a concise comparison, see [model results](model-results.md).
+
+## Automatic context limits: unreleased 0.12.2 source
+
+30 November 2026, Apple Silicon macOS. The final complete suite passed **1,477 Python
+tests**, with three optional tests skipped, across three isolated processes. The
+final full browser suite passed **99 scenarios in 2.7 minutes**. Both final runs had
+unchanged source fingerprints. TypeScript, Ruff checks/formatting, production builds,
+the native package check including Chromium, and shutdown/parent-death checks passed.
+
+Native UI inspection resumed the actual failed Opus chat and confirmed its automatic
+1,000,000-token runtime/working window, explicit unknown model maximum, and reported
+128,000-token output maximum. The separate local model showed 262,144 capacity and
+32,768 requested/working tokens. No user task was rerun in the UI. Live small probes
+covered Codex, Opus, Gemma and Qwen using only local models and connected subscriptions;
+Qwen's tool-use failures are retained. [Detailed report and all evidence](context-limits-2026-11-29/README.md).
+
+## Single-window project switcher: unreleased 0.12.2 source
+
+29 November 2026, Apple Silicon macOS, Python 3.12.14. This supersedes the
+separate-window and separate-tab project behavior recorded below.
+
+- Full Python suite: **1,073 passed, 3 skipped in 69.60s**. The unchanged skips
+  cover opt-in Chromium and optional external Python language-server integrations.
+  Real browser-launcher tests verify A → B → A reuses the original live server,
+  from both a project hub and a direct workspace launch. Coordinator failure never
+  silently starts a duplicate, and its private capability does not reach project
+  command environments.
+- **67 unique browser scenarios passed**: 66 passed in the full run; the mobile
+  popup case initially waited for a sidebar row that is intentionally hidden on
+  phones. After correcting that test readiness check, all four workspace-popup
+  scenarios passed. Tests cover focus trapping/restoration, Escape, mobile layout,
+  new-project creation inside the modal, same-tab navigation, selected-chat and
+  draft restoration, and safe recovery when browser draft storage is full.
+  Desktop and mobile popup screenshots were visually inspected.
+- TypeScript, production frontend/native builds, Rust checking, Ruff and whitespace
+  checks pass. The 88.22 MiB locally signed app passes [bundle checks](evidence/project-switcher-native-bundle.json)
+  and [parent-death/SIGTERM cleanup checks](evidence/project-switcher-native-lifecycle.json).
+- [Native UI verification](evidence/project-switcher-native-ui.json) created a disposable
+  project through the popup and confirmed the macOS Window menu listed exactly
+  one Smok window. Switching back restored the original server origin, selected
+  chat, GPT-6-Astra model, permission controls and unsent draft. The draft and
+  disposable project were cleaned up without sending a model prompt.
+
+Desktop projects retain separate views inside the same window. Browser projects
+use the current tab and tab-scoped draft storage. Each project still has an isolated
+local server and authenticated origin; background work continues when switching.
+
+## Project home and chat management: unreleased 0.12.2 source
+
+29 November 2026, Apple Silicon macOS, Python 3.12.14.
+
+- Final full Python run: **1,063 passed, 3 skipped in 63.08s**. Skips are the
+  two opt-in Chromium cases and the optional external Python language server.
+  Project coverage includes isolated authenticated servers, folder creation,
+  bounded and malformed recent-project registries, concurrent launches, and
+  cancellation-safe shutdown. Session coverage includes reversible Trash,
+  ownership/busy guards, previews, and persisted completion summaries.
+- **62 unique browser scenarios passed** across the full suite (61 passed and one
+  mobile overflow failure) and the final focused project suite (all eight passed).
+  The overflow fix removes a rotated decorative orbit extending beyond a 390px
+  viewport; the original overflow assertions remain. Coverage includes the guided
+  project flow, launch retries, multiple projects, chat Trash/Undo/restore,
+  accessible previews, live completion cues, reduced motion, and draft/scroll
+  preservation when returning from the project hub. Desktop and mobile screenshots
+  were visually inspected.
+- TypeScript, production frontend and native builds, Rust checking, Ruff, and
+  whitespace checks pass. The 88.14 MiB ad-hoc-signed app passes
+  [bundle checks](evidence/projects-native-bundle.json), including compiled asset byte
+  parity, and [parent-death/SIGTERM cleanup checks](evidence/projects-native-lifecycle.json).
+- [Native UI verification](evidence/projects-native-ui.json) exercised startup without an
+  automatic folder dialog, opening the existing project, creating a disposable
+  project through all three questionnaire steps, separate project windows and
+  origins, saved `PROJECT.md` content, chat preview, Trash and Undo. The disposable
+  project was removed from recents and cleaned up after quitting the app. The
+  existing project's GPT-6-Astra model selection was preserved. No model prompt
+  was submitted in either workspace.
+
+The questionnaire creates a folder and project brief; implementation begins when
+the user asks a model to work. Completion animations were checked using deterministic
+browser fixtures, not paid provider requests. Native builds remain locally signed,
+not notarized for public distribution.
+
+## Shared account chat: unreleased 0.12.2 source
+
+29 November 2026, Apple Silicon macOS, Python 3.12.14.
+
+- Final full Python run: **1,019 passed, 3 skipped in 76.81s**. Skips are the
+  two opt-in Chromium cases and the optional external Python language server.
+  The native adapter has 37 protocol tests, including structured output, known
+  startup metadata, private-state exclusion, real image encoding, cancellation,
+  bounds, subscription-only preflight, and rejection of native tool execution.
+  Integration tests cover local → Codex → Claude → local switching, full history,
+  approvals, checkpoints, pins, todos, settings, resume, review, and Workbench.
+- **45 unique browser scenarios passed**: 44 in the full run and the corrected
+  API-switch expectation in a targeted rerun. The API connection now changes the
+  current session instead of creating a new chat. Native and API selections retain
+  drafts; normal context, tools, Workbench and review controls remain available.
+  Settings accepts account selectors and keeps transport/authentication fields fixed.
+  The 390px layout was inspected during the browser run.
+- [Actual subscription transport checks](evidence/unified-native-transport.json) passed
+  complete Smok `read_file` → tool result → exact fixture answer round trips with
+  **GPT-6.1 Sol and Claude Sonnet**, two model requests each. Only disposable fixture
+  data was supplied. CLI built-in tools were disabled; Smok executed the reads.
+  Haiku passed plain chat but attempted the wrong tool format, which was rejected
+  before execution, including with the final prompt. GPT-5.5 was rejected by this
+  account despite appearing in the bundled catalog. Listing is not entitlement or
+  proof of tool support. Sonnet appears first among Claude aliases; Codex choices
+  follow the installed provider catalog's priority.
+- TypeScript, production frontend/native builds, Ruff, and whitespace checks pass.
+  The 87.98 MiB ad-hoc-signed app passes [bundle checks](evidence/unified-native-bundle.json)
+  and [parent-death/SIGTERM cleanup checks](evidence/unified-native-lifecycle.json).
+- The rebuilt native app was reopened on this project. Sonnet selection resumed
+  the existing chat, with the normal composer and enabled controls. Workbench opened;
+  switching that same chat to GPT-6.1 Sol kept those controls, and Workspace tools
+  opened. The app remains on GPT-6.1 Sol with a blank draft and Ask before changes.
+  No inference prompt was submitted in the user's project during this UI check.
+
+Account output is buffered until a complete structured response passes validation.
+CLI internal retries are not individual Smok requests; output/token allowances are
+estimates rather than provider-enforced hard caps. Live image interpretation,
+representative coding quality, every account model, and every workflow against a
+live account remain unverified. Advanced native runs remain separate and transient;
+the shared-chat change does not migrate those old run transcripts.
+
+## Unified model picker: unreleased 0.12.2 source
+
+29 November 2026, Apple Silicon macOS, Python 3.12.14.
+
+- Final `uv run --extra browser pytest -q`: **956 passed, 2 skipped in 60.15s**.
+  The skips are unchanged opt-in Chromium cases. New tests cover transient model
+  discovery, capabilities, endpoint boundaries, key privacy, bounds, cache races,
+  authentication and refresh endpoints. Codex fixtures supply disjoint custom and
+  official bundled catalogs, verifying that both native permission modes can run
+  a displayed bundled model. Malformed or unsupported fallback responses fail clearly.
+- Full `npm test`: **42 passed in 1.3m**. New coverage includes both account engines,
+  exact local/API/native model routing, disabled embeddings, refresh and startup
+  failures, draft preservation, mobile layout, native approvals/cancellation,
+  pending model switches and closing Connections during model lookup. The existing
+  sign-in scenario now verifies the account-to-main-workspace transition.
+  After final UI fixes, the mobile case passed again with a project-path wrapping
+  assertion, and a new empty-account-catalog case passed: the dialog closes and
+  exposes an actionable error without changing the selected model or starting a run.
+  **43 unique browser scenarios** were covered across these runs.
+- [Read-only inventory](evidence/models-local-inventory.json) found twelve installed Ollama
+  tags (ten chat, two embedding), eight official bundled Codex choices and three
+  Claude Code aliases. Every local selector resolves to the correct Ollama endpoint
+  and exact model ID. Both native accounts report subscription authentication.
+  LM Studio is unavailable; standard local model cache locations were also checked.
+  Configuration remained unchanged, with no generation or downloads.
+- TypeScript, production frontend build, Ruff and whitespace checks pass. The final
+  87.96 MiB ad-hoc-signed app passes [bundle checks](evidence/models-native-bundle.json),
+  including byte parity for every lazy-loaded interface asset, and
+  [parent-death/SIGTERM lifecycle checks](evidence/models-native-lifecycle.json).
+  In the rebuilt WebKit app, selecting Haiku and GPT-5.5 opened the correct native
+  composers. Smok is left open on this project with GPT-6.1-Sol selected, a blank
+  prompt and read-only permissions. No native generation was submitted.
+
+Listing is distinct from account entitlement, successful inference or tool support.
+Codex's bundled fallback reflects the installed CLI version; Claude choices are
+aliases. Browser tests use simulated native/API responses. The picker does not
+import native credentials or transfer Smok chat history into native runs.
+
+## Provider browser sign-in: unreleased 0.12.2 source
+
+29 November 2026, Apple Silicon macOS, Python 3.12.14.
+
+- Final `uv run --extra browser pytest -q`: **938 passed, 2 skipped in 64.16s**.
+  The skips are the unchanged opt-in Workbench Chromium cases. New coverage exercises
+  official CLI login lifecycle, matching completion notifications, early completion,
+  concurrent run exclusion, cancellation and descendant cleanup. A real loopback
+  callback with mocked OpenRouter exchange verifies PKCE, state, callback path/Host,
+  denial without state, bounded/redacted errors, key storage and stale-settings guards.
+- Final `npm test`: **33 passed**, including 13 provider sign-in scenarios: native
+  selection, completion, missing CLI, console/API-key fallback, OpenRouter completion,
+  modal recovery, provider switching, failed cancellation and late-response races.
+  Desktop and mobile cards were visually checked; TypeScript and production build pass.
+- Ruff and whitespace checks pass. The final ad-hoc-signed desktop build passes
+  [bundle checks](evidence/auth-native-bundle.json), including provider auth metadata and
+  rejection of arbitrary browser URLs, and [lifecycle checks](evidence/auth-native-lifecycle.json).
+  The wheel and source archive pass the local release-resource check.
+- The native app was reopened on this project, on **Model connections → Providers**.
+  It reports the existing Codex account as connected. No new real account sign-in,
+  hosted model request or subscription entitlement test was performed.
+
+Authorization tests use simulated provider responses and an in-memory OS credential
+store. They verify integration mechanics, not a live authorization round trip for
+every provider. Provider pages, account entitlements and installed CLI versions can
+change independently of Smok. [Connection details and official sources](connections.md).
+
+## Workbench: unreleased 0.12.2 source
+
+29 November 2026, Apple Silicon macOS, Python 3.12.14. This increment implements
+the [seventeen Workbench workflows](workbench.md); it does not qualify hosted models.
+
+- `uv run --extra browser pytest -q`: **899 passed, 2 skipped in 57.48 seconds**.
+  The opt-in cases passed separately with
+  `SMOK_TEST_BROWSER=1 uv run --extra browser pytest -q tests/test_workbench_browser.py`:
+  **10 passed in 2.78 seconds**, including real Chromium in normal and frozen modes.
+- The full web suite passed **20/20 in 48.1 seconds**. After the final Codex
+  model-required field validation, the six Workbench scenarios passed again in
+  16.0 seconds. Coverage includes task identity across handoffs, saved continuation,
+  stale drafts, real approvals, task-attributed evidence, unified diffs, screenshot
+  selection, mobile layout and inactivity without false poll activity.
+- TypeScript, production frontend build, Ruff lint/format (216 Python files), and
+  whitespace checks pass. The local wheel/source archive check verifies required
+  resources, license files and version consistency.
+- [Native bundle checks](evidence/workbench-native-bundle.json) exercise actual approved
+  failure fixtures and a Chromium journey through the frozen sidecar, including
+  screenshots and element maps. A packaged-browser cache failure was found and
+  fixed before the final successful run; no environment override was required.
+- [Native scans](evidence/workbench-native-scans.json) and
+  [native lifecycle](evidence/workbench-native-lifecycle.json) passed on that final bundle.
+  The app was reopened on the existing project chat with Workbench visible; no
+  generation was started in the user's project.
+
+The [validation manifest](evidence/workbench-validation.json) ties these records to source
+and compiled asset hashes. Review fixtures verify mechanics and attribution; they
+do not establish model reasoning quality, general semantic undo, compatibility
+with arbitrary consumers, or recovery of arbitrary external applications.
+
+## Functional review fixes: unreleased 0.12.2 source
+
+29 November 2026, Apple Silicon macOS, Python 3.12.14. Earlier results and artifact
+hashes remain historical evidence, not certification of this working tree.
+
+- **841 Python tests passed in 72.27 seconds.** Coverage includes session permission
+  and primary-model preservation, pre-submission image validation, nested-repository
+  checkpoints, durable acceptance notes and receipts, shell/worker evidence, and
+  native connection completion, failure, cancellation, and permission boundaries.
+  Ruff lint and formatting pass for 202 Python files.
+- **14 Playwright scenarios passed in 35.7 seconds.** These cover the first workflow
+  approval in an empty chat, council candidate numbering, disabled settings during
+  saves, mobile Setup scrolling, rejected image drafts, acceptance-note migration,
+  conflicting updates, and close-time save completion, alongside existing workflows.
+  TypeScript and the production frontend build pass.
+- The Tree-sitter 0.26.0 crash reproduced in a frozen subprocess before the dependency
+  update; 0.26.1 completed the same project scan. A subprocess regression repeatedly
+  parses long Python/JavaScript/TypeScript sources and invalidates cached outlines.
+  The rebuilt app passed [six packaged chat turns](evidence/functionality-native-scans.json)
+  over 36 long source files, with updated line references in every request. These
+  requests used a loopback fixture, with zero external inference.
+- The app passed [bundle checks](evidence/functionality-native-bundle.json), including its
+  local/ad-hoc signature, licenses, authentication, compiled assets, setup diagnostics,
+  saved settings, and shutdown. [Lifecycle checks](evidence/functionality-native-lifecycle.json)
+  passed parent death and SIGTERM while real shell descendants were running. The
+  listener closed, descendants stopped, and session locks were released.
+- The [native UI recovery check](evidence/functionality-native-ui.json) exposed a blocking
+  macOS alert during the first attempt. After switching to a parented asynchronous
+  sheet, the recovery prompt stayed responsive, **Restart Smok** reopened the same
+  workspace on a new port, and both acceptance items and remaining-work notes were
+  visibly preserved. Normal quit closed the fixture and listener. Rust release
+  compilation and formatting pass. The restart-spawn failure path was not fault-injected.
+- [Real Docker checks](evidence/functionality-docker.json) passed on OrbStack with Docker
+  29.8.2 and `python:3.12-slim`: workspace writes, read-only metadata/system files,
+  disabled external networking, and timed-out container removal. This is local
+  Apple Silicon coverage; it does not establish SSH or other-platform behavior.
+- [Native subscription checks](evidence/functionality-native-connections.json) passed exact
+  disposable-file reads through Claude Code Sonnet and Codex `gpt-6.1-sol`. The final
+  Codex path uses `exec --ignore-rules --ignore-user-config`, a read-only sandbox,
+  explicit model/provider, and disabled MCP transports. A separate [command-level
+  sandbox probe](evidence/functionality-codex-sandbox.json) recorded an actual write attempt
+  rejected with `PermissionError`, with unchanged sentinel bytes. Historical failed
+  attempts are retained; no project source was sent. Costs remain unknown, and no
+  provider billing ledger was queried.
+
+Codex workspace-write runs retain native execution rules; read-only runs ignore them.
+Native account switching during startup can race the separate subscription preflight;
+Smok does not force a login method because a mismatch can log the native user out.
+See [connection boundaries](connections.md#advanced-native-run-permissions-and-retention).
+
+Hosted API inference and every listed model's capabilities still require account-specific
+checks. No SSH test endpoint or physical microphone validation was available. Final-byte
+test coverage is still not automatically established by command receipts. Developer ID
+signing, notarization, artwork permission, and public binary distribution remain separate
+release work. CI now includes a macOS bundle build and repeated repository-scan checks;
+the remote CI jobs were not run during this local validation.
+
+## Model connections and licensing update: unreleased 0.12.2 source
+
+28 November 2026, after the reliability update below. Earlier source freezes,
+model scores, and artifact hashes retain their historical meaning.
+
+- **806 tests passed in the final full Python run (61.44 seconds).** All 34
+  focused GUI/native connection tests also passed after the final routing guards. Provider tests use mocked HTTP/stdio
+  protocols and real bounded fixture subprocesses, not paid inference.
+- **Eight Playwright scenarios passed in 23.2 seconds.** New checks cover API
+  discovery/save/new chat, Responses settings, native approvals, stale polls,
+  active runs while browsing history, cancellation, and mobile layout. TypeScript
+  and the production frontend build pass. Ruff lint/format pass for 197 Python
+  files; Rust compilation and formatting pass.
+- Native OpenAI Responses preserves private reasoning continuation; compatible
+  routes preserve DeepSeek/Kimi reasoning, Gemini signatures, and OpenRouter
+  reasoning details. Regression tests reject partial/malformed tool streams and
+  keep private continuation out of GUI transcripts, shares, and handoffs.
+- [Read-only installed CLI checks](evidence/connections-native-status.json) recognize Codex
+  0.162.0 and Claude Code 2.1.295 subscription accounts. Codex returned 12 catalog
+  entries. No account/model identifiers or credentials were recorded; no native
+  task, login change, or generation was requested. Actual native task execution,
+  sandbox behavior, account entitlement for a selected model, and billing remain
+  unverified with live inference.
+- The rebuilt Apple Silicon app passed [bundle checks](evidence/connections-native-bundle.json),
+  including source LICENSE/NOTICE parity, connection catalog, compiled assets,
+  authentication, and shutdown. [Lifecycle checks](evidence/connections-native-lifecycle.json)
+  passed parent death and SIGTERM with running descendants and zero external
+  inference. A separate native WebKit UI check opened Connections and displayed
+  both installed subscription accounts. Its disposable session was then quit.
+- Source/docs now use Apache-2.0. Wheel/source archives preserve license metadata
+  and notices; local artifact verification is recorded in
+  `dist/release-check-connections-0.12.2.json`. Artwork permissions, third-party
+  binary notices, signing, notarization, and public distribution remain separate.
+
+See [connections](connections.md) for supported providers, native-run limits,
+endpoint overrides, credential handling, and the difference between API and
+subscription billing. These changes do not qualify every listed model or rewrite
+the local model trials below.
+
+## Engineering reliability update: unreleased 0.12.2 source
+
+28 November 2026 (Europe/Warsaw), Python 3.12.14. See
+[current status](current-status.md) for delivered behavior and remaining gates.
+
+- **712 Python tests pass in 47.43 seconds.** New coverage includes protected-path
+  case aliases; checkpoint file/directory/symlink and empty-directory transitions;
+  journal rotation, image deduplication, archive corruption and failed replacement;
+  oversized-state recovery without model charges; image-aware compaction; descendant
+  cleanup; scoped shell grants; concurrent settings/session actions; independent
+  cookies; credential rollback; and setup/replay cleanup ownership.
+- Ruff lint and formatting pass for **182 Python files**. Rust compilation and
+  formatting pass. CI now runs Python regressions on Linux and macOS, with Rust
+  compilation/format checks on macOS. The CI jobs themselves have not been run here.
+- **Six Playwright scenarios pass in 16.0 seconds**, covering desktop/mobile,
+  delayed/out-of-order session responses, drafts during delayed submission, approvals,
+  reconnect, share/branch, verification notes, model hiding, unknown prices, and
+  explicit credential migration using a mocked store. The production build passes;
+  secondary dialogs load separately and the main JS asset is 495.64 kB.
+- The rebuilt Apple Silicon app passes the [bundled-server checks](evidence/engineering-native-results.json).
+  The [active-job lifecycle checks](evidence/engineering-native-lifecycle-results.json) pass
+  for both parent death and SIGTERM: shell and descendant stop, listener closes,
+  state remains readable, and the journal writer lock is released. These use four
+  local synthetic provider responses in total and zero external inference requests.
+- Actual native UI checks exercised the folder picker, WebKit interface, offline
+  setup, mode persistence, saved-session resume, verification and settings dialogs,
+  close-to-hide, reopening, and quit. Reopening exposed a missing macOS handler;
+  after the fix, the hidden window reappeared with its resumed session intact.
+  The packaged OS credential backend reports available; no credentials were migrated.
+- The explicit [local generation smoke check](evidence/engineering-setup-results.json)
+  passed on `ollama/gemma4:26b`: two requests, a real disposable-file tool read,
+  and the returned random token. It does not establish coding quality.
+- Project setup has 23 deterministic tests using local Git fixtures and fake
+  installers. Fresh-task graders have 17 regression tests, including valid alternate
+  implementations and deliberately faulty solutions. No arbitrary third-party
+  repository installation was performed during development.
+
+- Wheel/source builds and local release verification pass: 70 packaged files and
+  382 source files match the checkout, all 37 graders are included, and excluded
+  local data stays outside the archives. Artifact hashes are retained in the local
+  `dist/release-check-engineering-0.12.2.json` receipt. Nothing was published.
+- Documentation checks resolve 344 local link targets and parse 104 JSON files.
+  Ignored raw-evidence links resolve in this development checkout; they are not
+  downloadable from a fresh clone.
+
+Local model trials use the [predeclared protocol](evidence/engineering-validation-protocol.json)
+and [frozen source, grader, profile and model metadata](evidence/engineering-source-freeze.json).
+The [model results](engineering-model-results.md) retain all 12 fresh attempts:
+original Qwen 4/6 and Gemma 5/6; the original combined gate failed. A zero-inference
+[contract audit](evidence/engineering-contract-audit.json) corrected one grader ambiguity,
+yielding audited 5/6 for each model while preserving the original scores and gate.
+The separate Gemma byte-range regression passed 3/3. All 15 turns completed with
+allowed scope and final-file public checks; none was interrupted or retried. The
+runs consumed 109 requests and 391,854 accounted tokens. Recorded local API spend
+is zero; hardware and power costs were not measured. No default changed.
+
+The [post-run integrity check](evidence/engineering-integrity-results.json) confirms the
+frozen source, profiles, archive, model/server metadata, and native binaries match.
+Only the working checkout's rotation grader changed after the fresh run; neither
+frozen trial was altered.
+
+The local Ollama server version is 0.40.16; the historical October trials used their
+own recorded runtime/server versions. Raw trial evidence and source archives remain
+under ignored `evals/results/`. Public signing, notarization, hosted providers,
+Docker/SSH runtime, physical microphone behavior and other platforms remain unverified.
+
 
 ## Parser recovery checks: Smok 0.12.2
 
-October 21, 2026. The [validation receipt](phase12-parser-artifacts.json) records the
+October 21, 2026. The [validation receipt](evidence/phase12-parser-artifacts.json) records the
 runtime, controls, browser, and native checks separately from live model quality.
 
 - **614 Python tests pass in 29.65 seconds.** Coverage includes fresh reads after
@@ -28,7 +410,7 @@ runtime, controls, browser, and native checks separately from live model quality
   locally at `dist/release-check-0.12.2.json`; generated binaries and raw model traces
   remain outside the public source repository.
 
-The [fixed 64K-context parser validation](phase12-parser-context-validation-results.json)
+The [fixed 64K-context parser validation](evidence/phase12-parser-context-validation-results.json)
 passes **3/3** in **89.16 / 87.88 / 98.68 seconds** with **14 / 13 / 13 calls**. All
 three pass independent correctness, scope, final-file public verification, and turn
 completion. Output, request-time, turn-time, and call limits remain 4,096 tokens,
@@ -38,14 +420,14 @@ completion. No task contract, seed, public test, reference repair, or grader cha
 during this follow-up.
 
 The same runtime's 32K-context validation remains **1/3**. The
-[nine-run index](phase12-parser-evidence.json) retains all 17 new attempts, including
+[nine-run index](evidence/phase12-parser-evidence.json) retains all 17 new attempts, including
 failed pilots and validations. This is a known-task regression result, not fresh
 qualification or evidence to change a global default. See the
 [parser guide](phase12-parser-resolution.md) for the full protocol and limitations.
 
 ## Source publication checks: Smok 0.12.1
 
-October 21, 2026. The [publication receipt](publication-validation.json) records this
+October 21, 2026. The [publication receipt](evidence/publication-validation.json) records this
 source preview separately from the original 0.12.0 model comparison and artifacts.
 
 - **580 Python tests pass in 25.00 seconds.** The latest review sequence is covered
@@ -90,7 +472,7 @@ selection of model/profile pairs. Cross-model export uses the roles `baseline` a
 credentials, prices, and `default_model`. The original within-model qualification
 interface remains supported and reproduces the Phase 11 result.
 
-The [plan](phase12-plan.json) froze four projects × two models × two repeats before
+The [plan](evidence/phase12-plan.json) froze four projects × two models × two repeats before
 inference. Both installed models used `focused-repair` (lean/minimal/no-thinking),
 4,096 output tokens, a 300-second turn limit, and 16 calls. All 16 attempts finished;
 none were rerun or replaced, and no source, fixture, profile, or limit changed during
@@ -140,8 +522,8 @@ the other three task fingerprints are unchanged. The runtime source fingerprint 
 unchanged. This is a post-run contract audit, not new fresh-task evidence.
 
 Use the [contract audit](phase12-contract-audit.md) and its
-[per-attempt receipt](phase12-contract-audit.json) for correctness claims. The
-[frozen comparison](phase12-results.md) and [original evidence](phase12-evidence.json)
+[per-attempt receipt](evidence/phase12-contract-audit.json) for correctness claims. The
+[frozen comparison](phase12-results.md) and [original evidence](evidence/phase12-evidence.json)
 remain available with the correction prominently identified. All inspected projects
 are now known regression fixtures despite retaining their original holdout label.
 
@@ -167,7 +549,7 @@ workspace setup, offline diagnostics, compiled asset parity, deadline persistenc
 shutdown, closed listener, and released session lock. It made zero generation
 requests. Public signing/notarization and other platforms remain separate release work.
 
-The [local validation receipt](phase12-artifacts.json) records these checks. Offline
+The [local validation receipt](evidence/phase12-artifacts.json) records these checks. Offline
 wheel/source verification uses `scripts/check_release.py`, with the final receipt at
 `dist/release-check-0.12.0.json`. The source package includes the corrected grader,
 regression test, frozen plan, original comparison, contract audit, and both opt-in
@@ -225,7 +607,7 @@ run. The independent grader passed, but public verification failed; the full res
 remained a failure. A stronger-guidance experiment then reached the 16-call limit on
 its first release and join attempts. It was stopped with two completed failures,
 one interrupted release attempt, and three unstarted cases. This is an explicitly
-recorded deviation from its [six-case plan](phase11-final-repair-plan.json), not a
+recorded deviation from its [six-case plan](evidence/phase11-final-repair-plan.json), not a
 complete validation. Its wording was reverted.
 
 The public release fixture now separates list-container validation from record
@@ -233,7 +615,7 @@ validation and reports empty and nonempty tuples explicitly as invalid tuples,
 while confirming that an empty list is valid. The earlier saved tuple-accepting
 repair fails with this diagnostic. This clarifies the existing rule without
 loosening it; the release task fingerprint changes again. The
-[diagnostic pilot](phase11-diagnostic-pilot-plan.json) records its preflight and
+[diagnostic pilot](evidence/phase11-diagnostic-pilot-plan.json) records its preflight and
 conditional validation protocol.
 
 That pilot passed, and its six-case validation passed all three releases and two
@@ -247,7 +629,7 @@ prompt, contract, reference repair and independent grader remain unchanged.
 Gemma's thinking-enabled pilots also failed: 4,096 tokens truncated before editing,
 and 8,192 tokens produced an independently passing repair but timed out before
 verification at 300.17 seconds. The selected profile retains no-thinking and 4,096
-output tokens. The [final join plan](phase11-join-validation-plan.json) freezes three
+output tokens. The [final join plan](evidence/phase11-join-validation-plan.json) freezes three
 attempts on the expanded join fixture. It reuses all three complete release passes
 from the earlier fixed run because the runtime, release fixture, effective profile
 and limits are unchanged. These are separate validations, not one new six-case run.
@@ -267,7 +649,7 @@ Local model metadata matched before and after all sampled model groups. The Gemm
 profile is explicit and opt-in; Qwen27 still failed release selection. No model was
 downloaded, and no provider or workspace model defaults were changed.
 
-The [compact evidence](phase11-followup-results.json) retains per-attempt correctness,
+The [compact evidence](evidence/phase11-followup-results.json) retains per-attempt correctness,
 verification, scope, completion, timing, usage, errors, raw report hashes, archived
 source receipts, and model metadata. The original 0.11.0 qualification and all its
 failed attempts remain unchanged. This adaptive process does not isolate the effect
@@ -305,7 +687,7 @@ sessions, native binaries, and build caches remain excluded from the source pack
   shutdown, listener closure, and session-lock checks. Native verification makes
   zero generation requests; signing remains local/ad-hoc.
 
-The [fixed protocol](model-qualification.md) and [plan receipt](phase11-plan.json)
+The [fixed protocol](model-qualification.md) and [plan receipt](evidence/phase11-plan.json)
 were saved before live inference. The four projects were new at the start; all
 16 attempts use two predefined profiles, two repeats, the same installed model,
 300-second deadlines, and 16-call limits. Selection rules and all source/task/grader
@@ -334,7 +716,9 @@ Across eight matched pairs there were **three candidate gains, zero regressions,
 two shared passes, and three shared failures**. The predeclared heuristic returns
 `candidate_supported` because complete passes improved without an observed paired
 correctness, verification, scope, or completion regression. This describes one small
-local sample; it does not establish broad reliability. These four projects are now
+local sample; it does not establish broad reliability. Under the rule adopted on
+30 November 2026 (at least six distinct tasks and a significant exact paired sign
+test), the same sample would be reported as `insufficient_evidence`. These four projects are now
 known regression cases for subsequent tuning.
 
 Only two pairs passed both profiles, both on stock reservations. Their time ordering
@@ -367,7 +751,7 @@ with thermal status unavailable; it cannot isolate the cause of timing or errors
   149.19 seconds. The earlier failure remains part of its 1/2 result.
 
 The [paired report](model-qualification-results.md) and its
-[machine-readable form](model-qualification-results.json) show every pair, controls,
+[machine-readable form](evidence/model-qualification-results.json) show every pair, controls,
 usage, source/run/report fingerprints, and interpretation limits. An explicit
 [candidate profile](../examples/models/phase11-no-thinking.yaml) is available for
 the same installed model:
@@ -382,7 +766,7 @@ connection settings or `default_model`. No built-in or workspace model defaults
 were changed. Release selection and join completion remain follow-up work; further
 tuning should use these as known regressions and reserve additional fresh tasks.
 
-The [compact evidence](phase11-results.json) preserves all 16 outcomes, final-file
+The [compact evidence](evidence/phase11-results.json) preserves all 16 outcomes, final-file
 verification, timing, usage estimates, the native receipt, and the before/after model
 metadata check. Raw attempts remain locally in Git-ignored
 `evals/results/20261020T023623.302756Z-phase11/`. The plan receipt records the hash of
@@ -487,7 +871,7 @@ to select the tested mode.
   Tauri versions agree on 0.10.1. Archive hashes are recorded locally in
   `dist/release-check-0.10.1.json`.
 
-The [compact follow-up evidence](project-workflow-followup-results.json) retains the
+The [compact follow-up evidence](evidence/project-workflow-followup-results.json) retains the
 original run, both failed candidate runs, final repeats, source/task/run fingerprints,
 report hashes, timing, verification, probes, and native receipt. Raw reports remain
 under Git-ignored `evals/results/`:
@@ -584,7 +968,7 @@ remain recorded; the manifest timeout and configuration edge case need follow-up
 before claiming broader reliability. After inspecting their outcomes, these six cases
 should serve as regression fixtures; further tuning needs additional fresh holdouts.
 
-Evidence: [compact project workflow results](project-workflow-results.json), including
+Evidence: [compact project workflow results](evidence/project-workflow-results.json), including
 source/task fingerprints, limits, separate completion/correctness/verification outcomes,
 timing, usage, report hashes, and the native app receipt. The 300-second workflow
 results must not be pooled with the 180-second dependency-ordering replays.
@@ -633,7 +1017,7 @@ bounded, and omit credentials, URLs, and response bodies from reports. Unsupport
 discovery remains visibly unverified. The new archive check is included in CI;
 the workflow itself has not been run on a remote CI host in this workspace.
 
-Evidence: [setup and native results](setup-results.json), with runtime/source hashes,
+Evidence: [setup and native results](evidence/setup-results.json), with runtime/source hashes,
 the two CLI reports, reviewed screenshot hashes, and bundled executable hashes.
 Rerun the commands in [setup and local release checks](setup.md) for the current build.
 Model discovery verifies catalog availability only. Actual generation/tool behavior,
@@ -713,7 +1097,7 @@ deadline. These are selected, known tuning fixtures on one local installation;
 repeated multi-model and fresh held-out measurements remain future work. No default
 profile was changed, and individual effects of the combined fixes are not isolated.
 
-Evidence: [compact follow-up results](reliability-followup-results.json),
+Evidence: [compact follow-up results](evidence/reliability-followup-results.json),
 [original-task replay](../evals/results/20261019T191420.278961Z-phase7/report.json),
 [offline expanded checks](../evals/results/20261019T191420.278961Z-phase7/expanded-checks.json),
 and [clarified interval run](../evals/results/20261019T192511.017206Z-phase7/report.json).
@@ -786,7 +1170,7 @@ effects remain uncontrolled, and the original Phase 7 tuning run initially overl
 a native build. The default model profile is unchanged. Remaining completion failures
 and repeated validation were the scope of the 0.8.1 follow-up above.
 
-Evidence: [compact comparison and native checks](reliability-results.json),
+Evidence: [compact comparison and native checks](evidence/reliability-results.json),
 [Phase 8 raw replay](../evals/results/20261019T183726.343379Z-phase7/report.json), and
 [original Phase 7 tuning report](../evals/results/20261019T165203.572316Z-phase7/report.json).
 The compact comparison records source/task fingerprints, exact profile/limits, usage
@@ -855,7 +1239,7 @@ or a reliable speed advantage. The original default profile is retained. Frontie
 comparisons, repeated trials, and live edit-format comparisons remain future measurements;
 the edit-format enforcement itself is covered by the regression suite.
 
-Evidence: [compact results and case outcomes](evaluation-results.json),
+Evidence: [compact results and case outcomes](evidence/evaluation-results.json),
 [tuning report](../evals/results/20261019T165203.572316Z-phase7/report.json), and
 [held-out report](../evals/results/20261019T175223.395010Z-phase7/report.json).
 The compact artifact preserves source/task fingerprints, exact client profiles/limits,

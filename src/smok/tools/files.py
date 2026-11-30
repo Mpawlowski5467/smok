@@ -7,6 +7,13 @@ from pathlib import Path
 
 MAX_FILE_BYTES = 16 * 1_048_576
 MAX_OUTPUT_CHARS = 24_000
+PROTECTED_NAMES = frozenset({".git", ".smok"})
+
+
+def protected_name(name: str) -> bool:
+    # Reserve aliases on every platform so a workspace has the same boundary when
+    # moved between case-sensitive and case-insensitive filesystems.
+    return name.casefold() in PROTECTED_NAMES
 
 
 class ToolError(Exception):
@@ -34,6 +41,7 @@ class Workspace:
         if not self.root.is_dir():
             raise ValueError("Workspace must be a directory.")
         self.read_hashes: dict[Path, str] = {}
+        self.read_views: dict[Path, tuple[str, set[tuple[int, int]]]] = {}
         self.output_limit = MAX_OUTPUT_CHARS
 
     def output(self, text):
@@ -43,7 +51,7 @@ class Workspace:
         candidate = (self.root / raw).resolve()
         if not candidate.is_relative_to(self.root):
             raise ToolError("Path is outside the workspace.")
-        if any(p in {".git", ".smok"} for p in candidate.relative_to(self.root).parts):
+        if any(protected_name(p) for p in candidate.relative_to(self.root).parts):
             raise ToolError("Smok and Git metadata are protected from file tools.")
         return candidate
 
@@ -63,7 +71,18 @@ class Workspace:
         resolved = self.resolve(path)
         raw = self._read(resolved)
         text = raw.decode("utf-8")
-        self.read_hashes[resolved] = hashlib.sha256(raw).hexdigest()
+        digest = hashlib.sha256(raw).hexdigest()
+        # read_hashes is cleared whenever earlier results may have left the context
+        # (compaction, drops, undo), which also invalidates these served ranges.
+        served_digest, ranges = self.read_views.get(resolved, (None, set()))
+        current = self.read_hashes.get(resolved) == digest == served_digest
+        if current and (offset, limit) in ranges:
+            return (
+                f"{path}: unchanged since your earlier read_file of this range (offset "
+                f"{offset}, limit {limit}). That result above is still current; use it."
+            )
+        self.read_hashes[resolved] = digest
+        self.read_views[resolved] = (digest, (ranges if current else set()) | {(offset, limit)})
         lines = text.splitlines()
         selected = lines[offset - 1 : offset - 1 + limit]
         output = "\n".join(f"{i} | {line}" for i, line in enumerate(selected, start=offset))
@@ -78,7 +97,7 @@ class Workspace:
         entries: list[str] = []
         with os.scandir(resolved) as scan:
             for entry in scan:
-                if entry.name in {".git", ".smok"}:
+                if protected_name(entry.name):
                     continue
                 suffix = "@" if entry.is_symlink() else "/" if entry.is_dir() else ""
                 entries.append(entry.name + suffix)
@@ -113,6 +132,58 @@ class Workspace:
             )
         )
         return PendingWrite(path, content, expected, diff, resolved)
+
+    def _proposal(self, pending: PendingWrite):
+        """Current and proposed lines plus the change groups a unified diff shows."""
+        old = ""
+        if pending.expected_hash is not None:
+            raw = self._read(pending.resolved_path)
+            if hashlib.sha256(raw).hexdigest() != pending.expected_hash:
+                raise ToolError("File changed while waiting for approval. Read it again.")
+            old = raw.decode("utf-8")
+        before, after = old.splitlines(keepends=True), pending.content.splitlines(keepends=True)
+        matcher = difflib.SequenceMatcher(None, before, after)
+        return before, after, matcher, list(matcher.get_grouped_opcodes(3))
+
+    def hunk_count(self, pending: PendingWrite) -> int:
+        return len(self._proposal(pending)[3])
+
+    def select_hunks(self, pending: PendingWrite, selected) -> PendingWrite:
+        """The same write restricted to the chosen hunks, numbered as the diff shows them."""
+        before, after, matcher, groups = self._proposal(pending)
+        if (
+            not isinstance(selected, list)
+            or not selected
+            or len(set(selected)) != len(selected)
+            or any(type(i) is not int or not 0 <= i < len(groups) for i in selected)
+        ):
+            raise ToolError("Choose one or more of the listed changes.")
+        if len(selected) == len(groups):
+            return pending
+        owner = {
+            tuple(op[1:]): index
+            for index, group in enumerate(groups)
+            for op in group
+            if op[0] != "equal"
+        }
+        lines = []
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag != "equal" and owner[(i1, i2, j1, j2)] in selected:
+                lines += after[j1:j2]
+            else:
+                lines += before[i1:i2]
+        content = "".join(lines)
+        diff = "".join(
+            difflib.unified_diff(
+                before,
+                lines,
+                fromfile=f"a/{pending.path}" if pending.expected_hash else "/dev/null",
+                tofile=f"b/{pending.path}",
+            )
+        )
+        return PendingWrite(
+            pending.path, content, pending.expected_hash, diff, pending.resolved_path
+        )
 
     def apply_write(self, pending: PendingWrite) -> str:
         resolved = self.resolve(pending.path)

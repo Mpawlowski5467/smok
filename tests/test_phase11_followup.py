@@ -54,7 +54,10 @@ async def test_empty_completion_retries_without_replaying_tools_or_losing_review
     )
     agent = Agent(model, ToolRegistry(Workspace(tmp_path)), approver=allow)
     events = [e async for e in agent.run("Create a")]
-    assert events[-1].data == {"reason": "complete", "iterations": 4}
+    assert {key: events[-1].data[key] for key in ("reason", "iterations")} == {
+        "reason": "complete",
+        "iterations": 4,
+    }
     assert agent.usage.requests == agent.budget.requests == 4
     assert len([e for e in events if e.type == "model_retry"]) == 1
     assert len([e for e in events if e.type == "tool_call"]) == 1
@@ -79,7 +82,10 @@ async def test_only_one_empty_retry_per_turn_and_a_new_turn_can_recover(tmp_path
     assert agent.usage.requests == 3
     assert len([e for e in first if e.type == "model_retry"]) == 1
     second = [e async for e in agent.run("Continue")]
-    assert second[-1].data == {"reason": "complete", "iterations": 2}
+    assert {key: second[-1].data[key] for key in ("reason", "iterations")} == {
+        "reason": "complete",
+        "iterations": 2,
+    }
     assert len([e for e in second if e.type == "model_retry"]) == 1
     assert agent.usage.requests == 5
 

@@ -30,6 +30,16 @@ def test_docker_is_confined_to_workspace_without_network_or_image_pull(tmp_path)
     assert enabled[enabled.index("--network") + 1] == "bridge"
 
 
+def test_docker_rejects_linked_git_metadata_without_mounting_external_paths(tmp_path):
+    (tmp_path / ".git").write_text("gitdir: /private/parent/.git/worktrees/child\n")
+    with pytest.raises(ToolError, match="standalone clone"):
+        docker_command("git status", tmp_path, Sandbox(backend="docker"), "smok-test")
+    (tmp_path / ".git").unlink()
+    (tmp_path / ".git").symlink_to(tmp_path.parent, target_is_directory=True)
+    with pytest.raises(ToolError, match="symlinked"):
+        docker_command("true", tmp_path, Sandbox(backend="docker"), "smok-test")
+
+
 @pytest.mark.parametrize("failure", ["daemon", "timeout", "cancel"])
 async def test_failed_docker_commands_cleanup_without_host_fallback(tmp_path, monkeypatch, failure):
     calls = []

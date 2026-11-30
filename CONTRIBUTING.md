@@ -2,7 +2,8 @@
 
 Smok is a development preview. Start with the [architecture](docs/architecture.md)
 and [roadmap](docs/roadmap.md); the [documentation index](docs/README.md) covers each
-subsystem. A source/artwork license has not yet been selected.
+subsystem. Original source and documentation use [Apache-2.0](LICENSE); supplied
+dragon artwork is [excluded pending provenance](docs/brand.md).
 
 ## Local setup
 
@@ -33,6 +34,8 @@ uv run ruff check .
 uv run ruff format --check .
 uv run pytest
 npm --prefix web run build
+npm --prefix web run lint
+npm --prefix web run test:unit
 npm --prefix web test
 uv build
 uv run python scripts/check_release.py
@@ -89,8 +92,9 @@ When adding a case or reporting an improvement:
 4. Treat inspected cases as known regressions. Qualify a tuned profile on additional
    fresh tasks before making broader claims. Explicitly export a profile; do not
    silently promote it to a workspace default.
-5. Commit concise plans/results and interpretation under `docs/`. Keep raw journals,
-   generated workspaces, source archives, and credentials out of Git.
+5. Commit concise JSON plans/results under `docs/evidence/` and their interpretation
+   under `docs/`. Keep raw journals, generated workspaces, source archives, and
+   credentials out of Git.
 
 ## Repository layout
 
@@ -102,7 +106,8 @@ evals/           Fixtures, reference repairs, graders, runners, qualification
 tests/           Deterministic Python regression suite
 scripts/         Desktop build and native/package verification
 examples/        Opt-in profiles, settings, and extensions
-docs/            Guides, screenshots, plans, and compact results
+docs/            Guides and screenshots
+docs/evidence/   Committed JSON plans, results, and receipts
 assets/          Supplied dragon artwork
 ```
 

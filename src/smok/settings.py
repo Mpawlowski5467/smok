@@ -90,6 +90,15 @@ class ProjectSettings:
                     continue
             if tool == "run_shell" and isinstance(rule.get("command"), str):
                 if rule.get("match", "argv") in {"argv", "exact"}:
+                    if "sandbox" in rule:
+                        scope = rule["sandbox"]
+                        if not isinstance(scope, dict) or set(scope) != {
+                            "backend",
+                            "image",
+                            "network",
+                        }:
+                            raise ValueError("Shell approval needs complete sandbox settings.")
+                        Sandbox(**scope)
                     continue
             if tool == "lsp" and isinstance(rule.get("command"), list):
                 if all(isinstance(p, str) for p in rule["command"]):
@@ -104,6 +113,9 @@ class ProjectSettings:
         if not isinstance(sandbox, dict) or set(sandbox) - {"backend", "image", "network"}:
             raise ValueError("Invalid sandbox settings.")
         self.sandbox = Sandbox(**sandbox)
+        self.python_environment = self.data.get("python_environment")
+        if self.python_environment not in (None, ".venv"):
+            raise ValueError("python_environment must be null or the project .venv.")
         servers = self.data.get("lsp_servers")
         if servers is not None and not isinstance(servers, list):
             raise ValueError("lsp_servers must be a list.")

@@ -3,12 +3,16 @@
 import argparse
 import hashlib
 import json
+import os
 import plistlib
 import re
 import selectors
 import socket
 import subprocess
 import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -42,6 +46,12 @@ def check(app):
         timeout=30,
     )
     checks = ["bundle version", "bundled server version", "complete bundle signature"]
+    for name in ("LICENSE", "NOTICE"):
+        require(
+            (app / "Contents/Resources" / name).read_bytes() == (ROOT / name).read_bytes(),
+            "Bundled source license or notice differs.",
+        )
+    checks.append("source license and notice byte parity")
     with tempfile.TemporaryDirectory(prefix="smok-native-check-") as temporary:
         workspace = Path(temporary).resolve()
         with (workspace / "server-stderr.log").open("w+") as stderr:
@@ -59,6 +69,7 @@ def check(app):
                 stdout=subprocess.PIPE,
                 stderr=stderr,
                 text=True,
+                env={**os.environ, "SMOK_PROJECTS_DATA": str(workspace / "project-registry")},
             )
             try:
                 with selectors.DefaultSelector() as selector:
@@ -87,6 +98,44 @@ def check(app):
                         "Wrong workspace.",
                     )
                     checks.extend(["loopback readiness", "authentication", "workspace bootstrap"])
+                    connections = client.get("/api/connections")
+                    require(connections.status_code == 200, "Connection catalog unavailable.")
+                    catalog = connections.json()
+                    require(
+                        {"openai", "anthropic", "gemini", "custom"}
+                        <= {row["id"] for row in catalog["providers"]}
+                        and catalog["runs"] == [],
+                        "Bundled connection catalog is incomplete.",
+                    )
+                    checks.append("API connection catalog without native process or inference")
+                    presets = {row["id"]: row for row in catalog["providers"]}
+                    require(
+                        presets["openai"]["native_provider"] == "codex"
+                        and presets["anthropic"]["native_provider"] == "claude-code"
+                        and "account" in presets["openrouter"]["auth_methods"]
+                        and presets["gemini"]["console_url"]
+                        == "https://aistudio.google.com/apikey",
+                        "Bundled authorization routes are incomplete.",
+                    )
+                    local_auth = client.post(
+                        "/api/connections/providers/local/authorize", json={"method": "account"}
+                    )
+                    require(
+                        local_auth.status_code == 200
+                        and local_auth.json()["kind"] == "local"
+                        and not local_auth.json()["opened"]
+                        and catalog["logins"] == [],
+                        "Local setup unexpectedly started account authorization.",
+                    )
+                    require(
+                        client.post(
+                            "/api/connections/providers/openai/authorize",
+                            json={"method": "api_key", "url": "https://example.invalid"},
+                        ).status_code
+                        == 422,
+                        "Authorization accepted an arbitrary browser URL.",
+                    )
+                    checks.append("provider authorization metadata and guarded local setup")
                     response = client.post("/api/diagnostics", json={})
                     require(response.status_code == 200, "Setup diagnostics failed.")
                     report = response.json()
@@ -115,6 +164,15 @@ def check(app):
                             "Compiled asset bytes differ.",
                         )
                     checks.append("compiled asset byte parity")
+                    for asset in (ROOT / "src/smok/gui/static/assets").iterdir():
+                        if not asset.is_file():
+                            continue
+                        response = client.get(f"/assets/{asset.name}")
+                        require(
+                            response.status_code == 200 and response.content == asset.read_bytes(),
+                            "A lazy-loaded interface asset differs from the source build.",
+                        )
+                    checks.append("all lazy-loaded model picker and interface assets byte parity")
                     view = client.post("/api/sessions", json={}).json()
                     session = view["id"]
                     path = f"/api/sessions/{session}"
@@ -141,6 +199,132 @@ def check(app):
                     )
                     require(view["state"]["turns"] == 0, "Unexpected generation.")
                     checks.append("deadline validation, save, resume, and clear")
+                    board = client.get("/api/workbench").json()
+                    task = client.post(
+                        "/api/workbench",
+                        json={
+                            "operation": "create_task",
+                            "revision": board["revision"],
+                            "data": {"title": "Packaged workbench fixture"},
+                        },
+                    )
+                    require(task.status_code == 200, "Packaged workbench task could not save.")
+                    handoff = client.post(
+                        "/api/workbench/handoff",
+                        json={
+                            "session_id": session,
+                            "purpose": "consultation",
+                            "example": "Synthetic fixture only",
+                            "paths": [],
+                        },
+                    )
+                    require(handoff.status_code == 200, "Packaged packet preview failed.")
+                    require(not handoff.json()["external_calls"], "Packet preview made a call.")
+                    started = client.post(
+                        "/api/workbench/run",
+                        json={
+                            "session_id": session,
+                            "kind": "failure",
+                            "data": {"scenario": "failed_command"},
+                        },
+                    )
+                    require(started.status_code == 202, "Packaged failure rehearsal failed.")
+                    run_id = started.json()["id"]
+                    deadline = time.monotonic() + 30
+                    result = started.json()
+                    while time.monotonic() < deadline:
+                        result = client.get(f"/api/workbench/runs/{run_id}").json()
+                        for approval in result.get("pending", []):
+                            require(
+                                client.post(
+                                    path + "/approvals",
+                                    json={
+                                        "request_id": approval["request_id"],
+                                        "decision": "allow",
+                                    },
+                                ).status_code
+                                == 200,
+                                "Packaged lab approval failed.",
+                            )
+                        if result["status"] not in {"running", "starting"}:
+                            break
+                        time.sleep(0.05)
+                    require(result["status"] == "measured", "Packaged failure was not measured.")
+                    require(result["result"]["status"] == "passed", "Failure was not observed.")
+                    require(client.get(path).json()["state"]["turns"] == 0, "Unexpected inference.")
+                    checks.extend(
+                        [
+                            "durable workbench task and reviewed packet without inference",
+                            "packaged failure rehearsal, approval and isolated command evidence",
+                        ]
+                    )
+                    if os.environ.get("SMOK_TEST_BROWSER") == "1":
+
+                        class BrowserFixture(BaseHTTPRequestHandler):
+                            def log_message(self, *_args):
+                                pass
+
+                            def do_GET(self):  # noqa: N802
+                                raw = b'<button id="ready">Packaged browser ready</button>'
+                                self.send_response(200)
+                                self.send_header("Content-Type", "text/html")
+                                self.send_header("Content-Length", str(len(raw)))
+                                self.end_headers()
+                                self.wfile.write(raw)
+
+                        fixture = ThreadingHTTPServer(("127.0.0.1", 0), BrowserFixture)
+                        thread = threading.Thread(target=fixture.serve_forever, daemon=True)
+                        thread.start()
+                        try:
+                            started = client.post(
+                                "/api/workbench/run",
+                                json={
+                                    "session_id": session,
+                                    "kind": "browser",
+                                    "data": {
+                                        "url": f"http://127.0.0.1:{fixture.server_port}/",
+                                        "actions": [
+                                            {
+                                                "action": "expect_text",
+                                                "selector": "#ready",
+                                                "value": "Packaged browser ready",
+                                            }
+                                        ],
+                                    },
+                                },
+                            )
+                            require(started.status_code == 202, "Packaged browser did not start.")
+                            run_id = started.json()["id"]
+                            deadline = time.monotonic() + 45
+                            while time.monotonic() < deadline:
+                                result = client.get(f"/api/workbench/runs/{run_id}").json()
+                                for approval in result.get("pending", []):
+                                    client.post(
+                                        path + "/approvals",
+                                        json={
+                                            "request_id": approval["request_id"],
+                                            "decision": "allow",
+                                        },
+                                    ).raise_for_status()
+                                if result["status"] not in {"running", "starting"}:
+                                    break
+                                time.sleep(0.05)
+                            require(result["status"] == "measured", "Packaged browser failed.")
+                            evidence = result["result"]
+                            require(evidence["status"] == "passed", "Packaged journey failed.")
+                            require(bool(evidence["runs"][0]["screenshot"]), "Missing screenshot.")
+                            require(
+                                any(
+                                    e["selector"] == "#ready"
+                                    for e in evidence["runs"][0]["elements"]
+                                ),
+                                "Missing element evidence.",
+                            )
+                            checks.append("packaged Chromium journey, screenshot and element map")
+                        finally:
+                            fixture.shutdown()
+                            fixture.server_close()
+                            thread.join(timeout=5)
             finally:
                 process.terminate()
                 try:

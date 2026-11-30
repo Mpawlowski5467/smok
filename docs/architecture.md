@@ -19,6 +19,13 @@ Explicit model discovery uses a bounded GET against the configured endpoint, wit
 redirects disabled and response/error content excluded from reports. Catalog results
 remain separate from generation and tool-support verification.
 
+`gui.setup_check` adds an explicit `generate: true` API request and CLI
+`--doctor --smoke-model` path. It runs the ordinary Agent with only `read_file` in a
+disposable workspace, requiring a random fixture token in the final answer. The run
+allows three requests, a 16,000-token budget, at most 512 output tokens per request,
+and 45 seconds. It returns usage and generation/tool outcomes; it grants no project
+mutation or shell access and makes no broader coding-quality claim.
+
 The standalone `check_release.py` verifies version alignment and archive/source
 parity; `check_desktop.py` exercises the bundled server in a disposable workspace.
 Neither publishes artifacts. See [setup and local release checks](setup.md).
@@ -39,6 +46,10 @@ behavior and a scope check detects unrelated changes. JSONL evidence, provider/e
 usage, source/task/profile fingerprints, repeats, and paired outcomes feed atomic
 JSON/Markdown reports. CI tests the graders against broken seeds and reference repairs;
 live model runs stay explicit. See [evaluation and tuning](evaluation.md).
+The Phase 13 holdout suite adds fair scheduling, streaming digests, and rectangular
+rotation tasks with independent checks. Reports retain interrupted attempts, retries,
+and whole-run consumption. Qualification treats an apparent advantage involving
+interrupted or retried cases as exploratory; retries do not become independent repeats.
 
 `smok` is the core; `smok.cli` and `smok.gui` are its terminal and local web clients.
 The core has no Rich, prompt-toolkit, print, or input calls. FastAPI serializes the
@@ -108,7 +119,29 @@ without granting general `.smok` file access. Capture/storage limits remain expl
 Remembered file grants are literal paths, commands are literal shell strings, and
 server grants are argv lists. Explicit command patterns compare a complete token
 sequence and refuse shell operators/substitution. Settings and journals reject
-symlinked metadata paths. These are capability checks, not host OS isolation.
+symlinked metadata paths, and workspace tools reserve case aliases of `.git` and
+`.smok`. Shell rules bind backend, image, and network configuration; legacy rules
+without that scope require renewed approval. Prepared shell actions also reject a
+changed execution scope. These are capability checks, not host OS isolation.
+
+`secrets` keeps model-provider credentials out of processes that the model or a
+project can start. Host `run_shell` commands, extension hooks, background jobs, and
+language servers start without any environment variable named as a provider
+`api_key_env`: the bundled profiles, each custom profile once it has been resolved,
+and keys saved in the GUI, plus `SMOK_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. The filter
+matches variable names only. Other variables, such as `GITHUB_TOKEN`, pass through,
+and a provider key exported under a name that no profile declares is not recognized.
+A project's own tests that need a provider key will not see it when Smok runs them.
+A child project server starts from the environment as it was before Smok injected any
+saved key, so one project's saved keys do not reach another project. Native CLIs
+receive a fixed list of variables; when API billing is enabled, Codex additionally
+receives only `OPENAI_API_KEY` and Claude Code only `ANTHROPIC_API_KEY` and
+`ANTHROPIC_AUTH_TOKEN`. Deterministic tests cover shell commands, custom and saved key
+names, the child-server launch environment, and native billing keys
+(`tests/test_secret_environment.py`, `tests/test_token_savings.py`); hooks use the
+same shell path, and background jobs and language servers call the same filter without
+a dedicated test. This removes keys from the child's starting environment; it is not
+OS isolation, and a host command can still read any file your user can read.
 
 Plan mode filters mutation tools out of schemas and rejects guessed or previously
 prepared mutation calls. LSP requests are read-only, but the approved server process
@@ -177,6 +210,9 @@ on completion or cancellation. The host shell uses `/bin/sh -c`. Docker shell co
 use an argv-based `docker run`, no automatic image pull, no network by default, a
 workspace bind mount, protected metadata overlays, restricted privileges/resources,
 and forced container removal during cleanup. Failure never falls back to the host.
+Linked Git worktrees and external Git directories represented by a `.git` file are
+rejected by Docker shell execution; a standalone clone keeps required metadata within
+the workspace boundary. Symlinked metadata is rejected rather than mounted externally.
 
 The LSP client implements bounded Content-Length frames, request IDs/timeouts,
 configuration requests, full-text document synchronization, save notifications when
@@ -185,11 +221,14 @@ Unicode character offsets to UTF-16. Versioned stale diagnostics are discarded;
 unversioned reports are explicitly marked `version_verified: false`. Server disconnects
 fail outstanding requests. Missing diagnostics are not treated as an error-free file.
 Language servers are reused per configuration and shut down with the client.
+Process-group cleanup also runs when a server's leader has already exited, so surviving
+descendants do not escape cleanup solely because the parent crashed.
 
 ## Event contract
 
 Events are `{"type": "...", "data": {...}}`; journals add UTC timestamps and begin
-with `session_started` and `schema_version: 2`. Current events include:
+with `session_started` and `schema_version: 3`. Schema 2 sessions remain readable.
+Current events include:
 
 | Event | Purpose |
 | --- | --- |
@@ -203,6 +242,7 @@ with `session_started` and `schema_version: 2`. Current events include:
 | `self_check_started` | Changed paths and recorded command outcomes |
 | `mode_changed`, `permissions_changed` | Client-selected mode/policy |
 | `context_usage`, `context_report` | Preflight count/source and estimated component shares |
+| `context_pruned` | Older tool outputs cleared without a model request; count and before/after estimates |
 | `compaction_started`, `compaction_finished`, `compaction_skipped` | Compaction and reduction evidence |
 | `todos_updated`, `handoff_created`, `session_list` | Planning state, exported path, saved sessions |
 | `cost_preview`, `usage_report`, `budget_exhausted` | Configured-price estimates, totals, and limits |
@@ -218,18 +258,37 @@ and assigns random approval IDs. Reconnecting clients get a snapshot and pending
 requests. Bounded queues resynchronize slow clients. CLI journals can be watched
 without acquiring their exclusive writer lock. Network events include `snapshot`,
 `metadata`, `approval_pending`, `approval_closed`, `idle`, and `history_restored`.
+Owned views carry a monotonic revision to reject stale browser responses. Watchers
+subscribe to live events if another tab acquires the session; journal watchers compare
+file revision data so segment rotation cannot hide an update with the same record count.
 
 The server binds only 127.0.0.1. A per-launch fragment token bootstraps an HttpOnly,
-SameSite cookie. Host and Origin checks apply to HTTP/WebSocket requests; there is
-no wildcard CORS, external script loading, or native shell/file IPC grant. Read-only
+SameSite cookie with an origin-specific name. Host and Origin checks apply to
+HTTP/WebSocket requests; there is no wildcard CORS, external script loading, or native
+shell/file IPC grant. Read-only
 share capabilities expose frozen, reviewed text projections, never live session APIs.
-Configuration edits validate before writing and reject stale browser revisions.
+Configuration edits validate replacement models/extensions before writing, reject
+stale browser revisions, and serialize with session lifecycle and actions. Failed writes
+attempt rollback and report incomplete recovery. Model source/override metadata and
+hidden model names keep selector visibility separate from profile deletion.
+
+Optional `gui.credentials` storage accepts explicit migration to supported OS-backed
+keyring implementations. Project-scoped entries are verified by readback before the
+legacy local key file is cleared. Once enabled, reads and updates use the pinned OS
+backend without plaintext fallback. No secret values are returned to the browser.
+
+The verification endpoint reports the latest live action's file-tool diffs, recorded
+commands, completion, and checkpoint. It does not bind checks to final file hashes,
+so `final_bytes_verified` remains false. Shell, external, and worker modifications can
+be missing from that diff; historical receipts are unavailable. Browser-local acceptance
+checklists are user assertions and remain separate from recorded execution evidence.
 
 Images are decoded and format/dimension/size checked before entering history.
 Adapters emit native base64 image blocks; local estimates account for pixels rather
 than base64 prose. Text compaction, oracle handoffs, and replay omit image bytes with
 an explicit marker. Read-only shadow runs are skipped for new image input. PNG/JPEG/
-WebP data is retained in the private journal; it is excluded from share projections.
+WebP data is retained as private blobs referenced by journal records; it is excluded
+from share projections.
 
 ## Extension boundary
 
@@ -268,12 +327,71 @@ identification and severity remain model judgments. See [extensions](extensions.
 
 ## Context, persistence, and budgets
 
-`Context` partitions history at complete tool exchanges. Pins are fresh file content;
-the repo map and todo list are separate system context. The context X-ray reports
-system, schema, history, tool output, summary, map, pin, and todo shares. Compaction
-uses a separate tool-free model request and validates a bounded structured summary
-before committing it. Failed, truncated, nonreducing, or tool-bearing summaries leave
-history intact. Already compacted prefixes alone are never repeatedly summarized.
+`models.context_limits` parses bounded provider facts separately from allocation
+policy. GUI discovery attaches route-matched metadata; session opening, model
+switching and idle action preflight resolve it again. Native CLI results can emit
+validated `model_context` events. Only the current main-chat model updates its
+observation cache; worker observations cannot replace the primary model's budget.
+The private cache binds capacities to a verified account/CLI identity and expires
+after 24 hours. Native preflight rejects a changed identity before inference.
+Ollama's native adapter sends its chosen `num_ctx`; Codex requests the supported raw
+window while Smok reserves the catalog's usable percentage. Unknown capacities
+remain unknown. Runtime facts never become saved manual profile overrides.
+
+`Context` partitions history at complete tool exchanges. Pins are fresh file content
+and remain in the system prompt. The repository outline and todo list are not part of
+the system prompt: `Context.volatile` sends them after the conversation on each task
+request, next to the remaining-time hint, and they are never written to saved history.
+The system prompt therefore no longer changes when the outline or todos change. The
+purpose is to keep the request prefix identical between requests, which a provider
+prompt cache or a local model's KV cache needs in order to reuse the conversation.
+The context X-ray still reports system, schema, history, tool output, summary, map,
+pin, and todo shares.
+
+When the estimated input plus the output allowance exceeds `compact_at` of the working
+limit, the loop first calls `Context.prune`, which makes no model request. In exchanges
+older than the last `keep_recent` groups, each tool result over 1,500 characters is
+replaced by its first 300 characters, a note with the original length, and a
+`read_output` reference to the full text. The loop emits `context_pruned` with the
+number of cleared results and the before/after estimates. Read records for files whose
+`read_file` result was cleared are dropped, so the next read returns the content again
+and an edit requires that fresh read. A summary request is spent only when nothing is
+left to clear and the context is still over the threshold.
+
+A model response made only of read-only lookups (`read_file`, `list_dir`, `grep`,
+`glob`, `read_output`, `repo_map`) runs them concurrently and returns the results in
+call order. A response containing any other tool, an approval request, or a matching
+hook runs sequentially as before, so a read after a write observes that write.
+Re-reading a file range that was already returned, while the file bytes and its read
+record are unchanged, returns a one-line "unchanged" note in place of the content.
+The note still satisfies read-before-edit. Compaction, pruning of that read, context
+drops, undo, a write, and resume all cause the next read to return the content.
+
+These four behaviors are covered by scripted-model tests
+(`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,
+`tests/test_parallel_reads.py`, `tests/test_token_savings.py`).
+
+One of them has also been measured against a live local server. On 30 November 2026,
+`scripts/measure_prefix_cache.py` sent Smok's real system prompt, tool schemas, and
+serialized messages to Ollama and timed the request that immediately follows a todo
+update, three unique repeats per layout, with the server's cache already warm:
+
+| Model | Prompt tokens | Old layout, prompt evaluation | New layout, prompt evaluation |
+| --- | ---: | ---: | ---: |
+| `qwen2.5-coder:3b` | 8,165 | 6.17 s (5.70–6.74) | 0.15 s (0.15–0.16) |
+| `gemma4:26b` | 9,482 | 8.09 s (7.18–8.16) | 0.25 s (0.24–1.30) |
+
+Values are medians with the observed range; the raw runs are in
+[evidence](evidence/prefix-cache-gemma4-26b.json) and
+[evidence](evidence/prefix-cache-qwen2.5-coder-3b.json). This is one machine, one
+synthetic conversation of about 8–9 thousand tokens, and two models; it measures the
+server's reported prompt evaluation, not answer quality or a whole task. The Anthropic
+cache-hit rate, the saving from pruning, and the effect of concurrent reads have not
+been measured with a live model.
+
+Compaction uses a separate tool-free model request and validates a bounded structured
+summary before committing it. Failed, truncated, nonreducing, or tool-bearing summaries
+leave history intact. Already compacted prefixes alone are never repeatedly summarized.
 Large histories can be folded incrementally after switching to a smaller working limit.
 Handoff folds a copy of history and exports editable JSON without replacing the session.
 
@@ -282,7 +400,18 @@ usage accounting, and at turn boundaries. Tool-result placeholders make interrup
 snapshots serializable in both provider formats. Resume never replays calls, restores
 read hashes, or imports approval grants. `flock` prevents concurrent use of a session;
 fsynced state boundaries and partial-tail recovery handle interrupted writes. Records
-and complete files have read/write size limits, and metadata symlinks are rejected.
+have a 16 MiB limit. Schema 3 stores image data once under
+`.smok/session-images/<sha256>.txt` and validates hashes when hydrating references;
+legacy inline image records remain readable. At 256 MiB the active journal rotates
+to a numbered archive and a new active segment containing the header and current
+state, preserving session identity and locking. All prior segments and image blobs
+are retained; total disk usage is not capped by rotation. GUI history uses a bounded
+recent window, while replay requires the complete archive sequence. Metadata symlinks
+are rejected throughout.
+Archive headers and complete tails are checked before replay. A state-size preflight
+reserves accounting headroom before generation; oversized prompts are rejected
+before history and turn budgets change. Context removal can recover an oversized
+in-memory history without spending another model request.
 
 Usage accounting separates provider-reported totals from estimates and tracks each
 model across switches. Anthropic input totals include uncached, cache-read, and
@@ -295,8 +424,21 @@ explicit prices; local inference is zero API cost. Preflight is not a billing gu
 ## Protocol references
 
 HTTP transport uses `httpx` and a small SSE parser. API keys are resolved from the
-environment at request time. OpenAI uses `max_completion_tokens`; other compatible
-routes default to `max_tokens`. Anthropic cumulative usage is emitted once per request.
+environment at request time. OpenAI uses the stateless Responses API with
+`max_output_tokens`; `openai-chat` retains Chat Completions with
+`max_completion_tokens`. Other compatible routes default to `max_tokens`.
+Anthropic cumulative usage is emitted once per request.
+
+Provider-specific continuation material stays private, bound to its exact model
+selector and endpoint. It can persist in local journal state for resume, but does not
+appear in GUI transcripts, shares, or cross-model handoffs. Compaction and changes
+to the tool/system context can prevent a provider from reusing reasoning or cache.
+
+`connections` hosts separate official-CLI tasks. `gui.connections` exposes authenticated
+setup, model discovery, sign-in, polling, approvals, and cancellation. A shared busy
+guard prevents Smok chat actions or settings changes from overlapping a native run.
+These runs have native permission rules and unknown costs; they do not reuse Smok
+chat budgets, checkpoints, or durable session journals. See [connections](connections.md).
 
 - [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 - [OpenAI function calling](https://developers.openai.com/api/docs/guides/function-calling)

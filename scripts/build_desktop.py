@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,6 +15,11 @@ def run(argv, cwd=ROOT):
 
 def main():
     run(["npm", "--prefix", "web", "run", "build"])
+    credentials = (
+        ["--collect-submodules", "keyring.backends", "--copy-metadata", "keyring"]
+        if find_spec("keyring") is not None
+        else []
+    )
     run(
         [
             sys.executable,
@@ -38,6 +44,7 @@ def main():
             "uvicorn",
             "--collect-submodules",
             "mcp.client",
+            *credentials,
             "scripts/gui_sidecar.py",
         ]
     )

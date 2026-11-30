@@ -172,14 +172,14 @@ It reuses selected tuning failures to investigate this fix; it is not a fresh ho
 study or a general performance benchmark.
 
 The 0.8.0 replay completed one of three previous timeouts; the
-[historical comparison](reliability-results.json) preserves the remaining interval
+[historical comparison](evidence/reliability-results.json) preserves the remaining interval
 and CSV failures. In 0.8.1, all six original-task replay turns completed within the
 same 180-second deadline. CSV passed all three independent checks. Expanded grading
 then exposed an interval boundary error in two repairs accepted by the old grader.
 
 After clarifying the public interval contract and strengthening its grader, three
 fresh interval attempts completed and passed in 76.84–96.42 seconds. The
-[follow-up evidence](reliability-followup-results.json) records these separately,
+[follow-up evidence](evidence/reliability-followup-results.json) records these separately,
 including the original outcomes and stricter rescoring. All nine follow-up turns
 completed without tool errors or denials. This resolves the observed timeout paths
 on these fixtures; it does not guarantee completion within any chosen deadline or

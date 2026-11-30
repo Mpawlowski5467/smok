@@ -1,14 +1,17 @@
+import asyncio
 import json
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from jsonschema import Draft202012Validator, ValidationError
 
+from smok.evidence import command_evidence, file_signature
 from smok.extensions.catalog import Hook, fingerprint
 from smok.extensions.runtime import Extensions
 from smok.instructions import Instructions
 from smok.lsp import LanguageServers
 from smok.outputs import CAPTURE_BYTES, OutputStore
+from smok.python_runtime import command_environment, runtime_context
 from smok.repo_map import RepoMap
 from smok.settings import LanguageServer, ProjectSettings
 from smok.team.jobs import Jobs
@@ -20,6 +23,8 @@ from smok.tools.search import Search
 from smok.tools.shell import run_shell
 from smok.tuning import TOOL_SETS
 from smok.types import ToolCall, ToolSpec
+from smok.workbench.tools import SPECS as WORKBENCH_SPECS
+from smok.workbench.tools import execute as workbench_tool
 
 
 def schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -201,6 +206,8 @@ class PreparedTool:
     extension_context: dict | None = None
     generation: int = 0
     workspace: str = ""
+    sandbox: dict | None = None
+    python_runtime: dict | None = None
 
     def permission_data(self) -> dict[str, Any]:
         return {
@@ -208,6 +215,7 @@ class PreparedTool:
             "name": self.call.name,
             "arguments": self.arguments,
             "workspace": self.workspace,
+            "sandbox": self.sandbox,
             "diff": self.write.diff if self.write else None,
             "server_command": list(self.server.command) if self.server else None,
             "hooks": [asdict(hook) for hook in self.hooks],
@@ -243,7 +251,10 @@ class ToolRegistry:
         self.allowed_tools = None
         self.mode_ceiling = None
         self.enable_hooks = True
+        self.before_write = None
         self.model_config = lambda: None
+        self.workbench = None
+        self.workbench_task = lambda: None
 
     def set_mode(self, mode):
         if mode not in {"plan", "build"}:
@@ -263,6 +274,7 @@ class ToolRegistry:
     def specs_for(self, config):
         specs = (
             [s for s in SPECS if not self.read_only or s.name not in MUTATING]
+            + (WORKBENCH_SPECS if self.workbench is not None else [])
             + self.extensions.specs(self.mode)
             + [
                 s
@@ -326,6 +338,7 @@ class ToolRegistry:
             (
                 s
                 for s in SPECS
+                + (WORKBENCH_SPECS if self.workbench is not None else [])
                 + self.extensions.specs("build")
                 + [s for s in TEAM_SPECS if self.team or s.name.endswith("_process")]
                 if s.name == call.name
@@ -382,6 +395,14 @@ class ToolRegistry:
             extension_context = extension_context | {"hooks_backend": asdict(self.sandbox)}
             if server:
                 extension_context["language_server_command"] = list(server.command)
+        python_runtime = None
+        if call.name in {"run_shell", "start_process"} or hooks:
+            try:
+                python_runtime = runtime_context(self.settings)
+            except (ValueError, OSError) as exc:
+                raise ToolError(str(exc)) from exc
+            if python_runtime:
+                extension_context = extension_context | {"python_environment": python_runtime}
         key = (
             self.approval_key(call.name, args, hooks, extension_context)
             if hooks or extension_context
@@ -399,6 +420,8 @@ class ToolRegistry:
             extension_context,
             self.extensions.generation,
             str(self.workspace.root),
+            asdict(self.sandbox) if call.name == "run_shell" else None,
+            python_runtime,
         )
 
     def team_context(self, name, args):
@@ -436,6 +459,15 @@ class ToolRegistry:
             raise ToolError(self.outputs.preview(str(exc))) from exc
 
     def check_prepared(self, prepared, approved):
+        if prepared.call.name in {"run_shell", "start_process"} or prepared.hooks:
+            try:
+                current_runtime = runtime_context(self.settings)
+            except (ValueError, OSError) as exc:
+                raise ToolError(str(exc)) from exc
+            if prepared.python_runtime != current_runtime:
+                raise ToolError("Project Python changed while waiting for approval.")
+        if prepared.sandbox is not None and prepared.sandbox != asdict(self.sandbox):
+            raise ToolError("Shell configuration changed while waiting for approval.")
         self.check_profile(prepared.call.name, prepared.arguments)
         if self.allowed_tools is not None and prepared.call.name not in self.allowed_tools:
             raise ToolError("This run's restricted tool set blocks the action.")
@@ -489,6 +521,7 @@ class ToolRegistry:
                     sandbox=self.sandbox,
                     output_limit=24000,
                     input_data=json.dumps(payload).encode(),
+                    environment=command_environment(self.settings),
                 )
             except (ToolError, OSError) as exc:
                 self.shell_evidence.append(
@@ -516,6 +549,8 @@ class ToolRegistry:
     async def _execute(self, prepared: PreparedTool, *, approved: bool = False) -> str:
         self.check_prepared(prepared, approved)
         args = prepared.arguments
+        if prepared.spec in WORKBENCH_SPECS and self.workbench is not None:
+            return workbench_tool(self.workbench, self.workbench_task(), prepared.call.name, args)
         match prepared.call.name:
             case "start_process":
                 return await self.jobs.start(**args)
@@ -540,6 +575,8 @@ class ToolRegistry:
                 assert prepared.write is not None
                 # Instructions can change while the approval prompt is open, too.
                 self.instructions.require_before_edit(args["path"])
+                if self.before_write is not None:
+                    self.before_write(prepared.write.resolved_path)
                 result = self.workspace.apply_write(prepared.write)
                 self.revision += 1
                 self.diffs.append(prepared.write.diff)
@@ -556,11 +593,13 @@ class ToolRegistry:
             case "glob":
                 return await self.search.glob(**args)
             case "run_shell":
+                before = await asyncio.to_thread(file_signature, self.workspace.root, self.settings)
                 try:
                     result = await run_shell(
                         root=self.workspace.root,
                         sandbox=self.sandbox,
                         output_limit=CAPTURE_BYTES,
+                        environment=command_environment(self.settings),
                         **args,
                     )
                 except ToolError as exc:
@@ -568,8 +607,14 @@ class ToolRegistry:
                         {"command": args["command"], "ok": False, "output": str(exc)[-2000:]}
                     )
                     raise
+                after = await asyncio.to_thread(file_signature, self.workspace.root, self.settings)
                 self.shell_evidence.append(
-                    {"command": args["command"], "ok": True, "output": result[-2000:]}
+                    {
+                        "command": args["command"],
+                        "ok": True,
+                        "output": result[-2000:],
+                        "file_evidence": command_evidence(before, after),
+                    }
                 )
                 return result
             case "lsp_diagnostics" | "lsp_definition" | "lsp_references":

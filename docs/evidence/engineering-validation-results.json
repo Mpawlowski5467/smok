@@ -1,0 +1,82 @@
+{
+  "date": "2026-11-28",
+  "version": "0.12.2",
+  "release_status": "unreleased working tree",
+  "platform": "Apple Silicon macOS",
+  "python": "3.12.14",
+  "checks": {
+    "pytest": {
+      "passed": 712,
+      "seconds": 47.43
+    },
+    "ruff": {
+      "lint": "passed",
+      "formatted_files": 182
+    },
+    "playwright": {
+      "passed": 6,
+      "seconds": 16.0
+    },
+    "production_frontend": "passed",
+    "cargo_check_locked": "passed",
+    "cargo_fmt": "passed",
+    "native_server": "engineering-native-results.json",
+    "native_active_jobs": "engineering-native-lifecycle-results.json",
+    "live_setup": "engineering-setup-results.json",
+    "uv_lock_offline": "passed",
+    "fresh_model_trials": "engineering-fresh-results.json",
+    "known_byte_regression": "engineering-byte-results.json",
+    "post_run_contract_audit": "engineering-contract-audit.json",
+    "post_run_integrity": "engineering-integrity-results.json",
+    "package": {
+      "passed": true,
+      "wheel_files_matched": 70,
+      "source_files_matched": 382,
+      "graders": 37,
+      "local_receipt": "../dist/release-check-engineering-0.12.2.json"
+    },
+    "documentation": {
+      "local_link_targets_checked": 344,
+      "missing_targets": 0,
+      "json_files_parsed": 104
+    }
+  },
+  "native_ui": [
+    "workspace picker",
+    "WebKit rendering",
+    "offline setup diagnostics",
+    "mode save/resume",
+    "saved-session resume",
+    "verification dialog",
+    "settings and keyring availability",
+    "close-to-hide",
+    "reopen hidden window",
+    "quit"
+  ],
+  "user_credentials_migrated": false,
+  "license_selected": false,
+  "source_freeze": "engineering-source-freeze.json",
+  "model_protocol": "engineering-validation-protocol.json",
+  "model_result_summary": {
+    "original_fresh": {
+      "qwen": "4/6",
+      "gemma": "5/6",
+      "combined_gate_passed": false
+    },
+    "post_run_audited_fresh": {
+      "qwen": "5/6",
+      "gemma": "5/6",
+      "new_model_requests": 0
+    },
+    "known_byte_regression": {
+      "gemma": "3/3",
+      "gate_passed": true
+    },
+    "attempts": 15,
+    "retries": 0,
+    "requests": 109,
+    "accounted_tokens": 391854,
+    "known_local_api_spend_usd": 0.0,
+    "hardware_power_cost_measured": false
+  }
+}

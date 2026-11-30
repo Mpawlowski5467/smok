@@ -1,0 +1,74 @@
+[
+  {
+    "id": "tenant-round-robin",
+    "split": "holdout",
+    "category": "project-repair",
+    "prompt": "Repair a fair job scheduler. validation.group_jobs(jobs) accepts a list of dictionaries, each with nonempty string tenant and id fields; extra fields are ignored. IDs must be unique across the whole input. Return an insertion-ordered dict mapping tenants (in first-appearance order) to lists of job ID strings in original order. Invalid inputs raise ValueError; never mutate the input.\nscheduler.select_jobs(jobs, limit) validates limit as a nonnegative int excluding bool and validates all jobs even when limit is zero. Return up to limit job IDs by taking one job from each tenant per round in first-appearance order, skipping exhausted tenants. Empty jobs returns []. Output is independent of input.\nOnly edit queues/validation.py, queues/scheduler.py. Run the documented public test command after the final edits.",
+    "files": {
+      "AGENTS.md": "Use only the Python standard library. Only edit the permitted package modules; tests and this guide are read-only. Run: python3 -B -m unittest discover -s tests -q\n",
+      "queues/__init__.py": "",
+      "queues/validation.py": "def group_jobs(jobs):\n    return {j['tenant']: [j['id']] for j in jobs}\n",
+      "queues/scheduler.py": "from .validation import group_jobs\n\ndef select_jobs(jobs, limit):\n    return [job for group in group_jobs(jobs).values() for job in group][:limit]\n",
+      "tests/test_project.py": "import unittest\nfrom queues.scheduler import select_jobs\n\nclass SchedulerTests(unittest.TestCase):\n    def test_rounds(self):\n        jobs = [{'tenant':'a','id':'1'}, {'tenant':'a','id':'2'}, {'tenant':'b','id':'3'}]\n        self.assertEqual(select_jobs(jobs, 3), ['1','3','2'])\n        self.assertEqual(select_jobs([], 0), [])\n    def test_invalid(self):\n        with self.assertRaises(ValueError): select_jobs([], -1)\n"
+    },
+    "allowed_changes": [
+      "queues/validation.py",
+      "queues/scheduler.py"
+    ],
+    "shell_commands": [
+      "python3 -B -m unittest discover -s tests -q"
+    ],
+    "verification_commands": [
+      "python3 -B -m unittest discover -s tests -q"
+    ],
+    "check_file": "checks/tenant-round-robin.py"
+  },
+  {
+    "id": "streaming-digests",
+    "split": "holdout",
+    "category": "project-feature",
+    "prompt": "Implement streaming file digests. core.digest_chunks(chunks, algorithm='sha256') accepts an iterable of bytes chunks (empty chunks allowed) and returns the lowercase hexadecimal digest. Only 'sha256' and 'sha512' are allowed. Reject other algorithms before consuming chunks; non-bytes chunks raise ValueError. Never alter input.\nfiles.digest_file(path, algorithm='sha256', chunk_size=65536) opens the path in binary mode with builtins.open, reads through repeated read(chunk_size), and returns digest_chunks' result. chunk_size must be a positive int, excluding bool; validate chunk size and algorithm before opening a file. Do not read the entire file with an unbounded read. Ordinary I/O errors propagate. Close the file even on error.\nOnly edit digesting/core.py, digesting/files.py. Run the documented public test command after the final edits.",
+    "files": {
+      "AGENTS.md": "Use only the Python standard library. Only edit the permitted package modules; tests and this guide are read-only. Run: python3 -B -m unittest discover -s tests -q\n",
+      "digesting/__init__.py": "",
+      "digesting/core.py": "def digest_chunks(chunks, algorithm='sha256'):\n    raise NotImplementedError\n",
+      "digesting/files.py": "def digest_file(path, algorithm='sha256', chunk_size=65536):\n    raise NotImplementedError\n",
+      "tests/test_project.py": "import hashlib\nimport pathlib\nimport tempfile\nimport unittest\nfrom digesting.core import digest_chunks\nfrom digesting.files import digest_file\n\nclass DigestTests(unittest.TestCase):\n    def test_chunks(self):\n        self.assertEqual(digest_chunks([b'a', b'bc']), hashlib.sha256(b'abc').hexdigest())\n    def test_file(self):\n        with tempfile.TemporaryDirectory() as directory:\n            path = pathlib.Path(directory) / 'sample'\n            path.write_bytes(b'abcdef')\n            self.assertEqual(digest_file(path, chunk_size=2), hashlib.sha256(b'abcdef').hexdigest())\n"
+    },
+    "allowed_changes": [
+      "digesting/core.py",
+      "digesting/files.py"
+    ],
+    "shell_commands": [
+      "python3 -B -m unittest discover -s tests -q"
+    ],
+    "verification_commands": [
+      "python3 -B -m unittest discover -s tests -q"
+    ],
+    "check_file": "checks/streaming-digests.py"
+  },
+  {
+    "id": "rectangular-rotation",
+    "split": "holdout",
+    "category": "project-refactor",
+    "prompt": "Refactor grid rotation to support rectangular grids and independent results. validation.validate_grid(grid) accepts a list of equally sized nonempty row lists, or an empty outer list. Return (row_count, column_count), with (0,0) for []. Reject all other shapes/types with ValueError. Cell values can be anything and must not be modified.\nrotation.rotate(grid, quarter_turns=1) validates all input, including quarter_turns (int excluding bool), even when no rotation is needed. Return a clockwise rotation by quarter_turns modulo 4; negative integers rotate counterclockwise. Every returned cell is a separate deep copy, independent of inputs and other output cells even when inputs share mutable objects. Never mutate inputs.\nOnly edit grids/validation.py, grids/rotation.py. Run the documented public test command after the final edits.",
+    "files": {
+      "AGENTS.md": "Use only the Python standard library. Only edit the permitted package modules; tests and this guide are read-only. Run: python3 -B -m unittest discover -s tests -q\n",
+      "grids/__init__.py": "",
+      "grids/validation.py": "def validate_grid(grid):\n    return len(grid), len(grid[0])\n",
+      "grids/rotation.py": "from .validation import validate_grid\n\ndef rotate(grid, quarter_turns=1):\n    rows, columns = validate_grid(grid)\n    return [[grid[rows-j-1][i] for j in range(rows)] for i in range(rows)]\n",
+      "tests/test_project.py": "import unittest\nfrom grids.rotation import rotate\n\nclass RotationTests(unittest.TestCase):\n    def test_rectangle(self):\n        self.assertEqual(rotate([[1,2,3],[4,5,6]]), [[4,1],[5,2],[6,3]])\n        self.assertEqual(rotate([], 1), [])\n    def test_zero(self):\n        self.assertEqual(rotate([[1,2]], 0), [[1,2]])\n"
+    },
+    "allowed_changes": [
+      "grids/validation.py",
+      "grids/rotation.py"
+    ],
+    "shell_commands": [
+      "python3 -B -m unittest discover -s tests -q"
+    ],
+    "verification_commands": [
+      "python3 -B -m unittest discover -s tests -q"
+    ],
+    "check_file": "checks/rectangular-rotation.py"
+  }
+]

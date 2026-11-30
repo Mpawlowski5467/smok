@@ -307,9 +307,9 @@ async def test_countdown_stays_outside_anthropic_stable_cache_block(tmp_path):
         ]
     assert payloads[0]["system"][0] == payloads[1]["system"][0]
     assert "cache_control" in payloads[0]["system"][0]
-    assert "TURN TIME BUDGET" not in payloads[0]["system"][0]["text"]
-    assert "TURN TIME BUDGET" not in payloads[0]["system"][1]["text"]
-    assert "cache_control" not in payloads[0]["system"][1]
+    # Without pinned files the system prompt is a single, fully cached block.
+    assert all("TURN TIME BUDGET" not in block["text"] for block in payloads[0]["system"])
+    assert len(payloads[0]["system"]) == 1
     assert payloads[0]["system"] == payloads[1]["system"]
     first, second = [p["messages"][-1]["content"] for p in payloads]
     assert first[:-1] == second[:-1] and "cache_control" in first[-2]

@@ -4,6 +4,224 @@ Based on the [supplied Smok harness game plan](harness-gameplan.pdf) (October 18
 usable before expanding the scope. This file distinguishes implemented code from
 release exit checks and future features.
 
+The 29 November [Workbench implementation](workbench.md) covers the seventeen
+approved product ideas with explicit limits and project-local evidence. It is an
+unreleased implementation increment, not a claim that every broader historical
+milestone or model qualification gate below is complete.
+
+The [28 November engineering status](current-status.md) records the subsequent
+reliability implementation and remaining gates. The proposal and historical records
+below retain their original scope; partially validated milestones are not complete.
+
+## Product direction — October 21, 2026
+
+Smok should turn an unfamiliar project into something the user can run, understand,
+change, and verify, using their choice of local or hosted intelligence.
+The next milestones prioritize dependable completion and a clear daily workflow.
+Version targets below are proposed sequencing, not promised release dates.
+All unchecked items are planned; the historical implementation record follows below.
+
+### Current baseline: 0.12.2
+
+The CLI, browser UI, and Apple Silicon desktop app share a Python coding loop with
+approvals, diffs, checkpoints/undo, sessions, context controls, and budgets. Model
+profiles, role routing, workers/councils, MCP, skills, recipes, browser tools, and
+optional Docker/SSH execution already exist. Extend these foundations rather than
+reimplementing them as new features.
+
+The latest recorded checks report 614 passing Python tests plus frontend, browser,
+package, and local native checks; see [validation](validation.md). These are recorded
+results, not checks rerun for this roadmap edit. Fresh-task model reliability remains
+a gap: the audited Phase 12 comparison passed Qwen 4/8 and Gemma 1/8 attempts. The
+later 64K Gemma parser result is 3/3 on a known regression, not general qualification.
+Hosted-provider quality and broader runtime/platform validation remain open.
+
+### Proposed sequence
+
+| Milestone | Main outcome | Priority |
+| --- | --- | --- |
+| 0.13 | Reliable task completion, guided setup, qualified provider profiles | Now |
+| 0.14 | GitHub-to-working-project MVP and clear change/verification workspace | Next |
+| 0.15 | Codex backend pilot, controlled escalation, project workflows and task queue | After the core workflows qualify |
+| Research | Reproducible demos, evidence-linked memory, outcome-based routing, and behavioral previews | Validate small prototypes before committing |
+| Wider release | Licenses, secure credential storage, verified integrations/platforms, signed installers | Release gates across milestones |
+
+## Phase 13: dependable coding and model setup — proposed 0.13
+
+- [ ] Finish repeated byte-range validation on the final runtime; preserve failed runs.
+- [ ] Qualify on fresh multi-file fixes, small features, refactors, and interrupted/resumed
+      tasks, with frozen inputs and independent graders; keep tuned regressions separate.
+- [ ] Report correctness, verification on final bytes, completion, latency, and cost
+      separately. Publish the sample size and limitations for every profile recommendation.
+- [ ] Extend setup diagnostics with an explicit, bounded generation/tool-use smoke test
+      in a disposable workspace; distinguish connection success from coding capability.
+- [ ] Offer measured profiles with context/hardware requirements and easy explicit
+      selection. Do not silently promote a profile or infer quality from model discovery.
+- [ ] Add a provider capability matrix covering streaming, tools, reasoning controls,
+      images, usage reporting, cancellation, and context limits.
+
+Exit: a reproducible fresh-task report with predeclared acceptance thresholds,
+no unexplained deterministic regressions, and an end-to-end first-use flow that
+verifies a selected model and completes a checked edit. A successful setup probe
+must not be presented as broad model qualification.
+
+### Frontier models and external agent backends
+
+Users should be able to choose local models, Claude, Kimi (Moonshot), and OpenAI
+models, and eventually run tasks through Codex. Treat two integration types separately:
+
+| Integration | Plan | Evidence needed before claiming support |
+| --- | --- | --- |
+| Claude model API | Qualify the existing Anthropic adapter and expose clear setup | Live tools, streaming, accounting, cancellation, and representative coding tasks |
+| Kimi model API | Add a named Moonshot provider/profile using the documented compatible API | Provider-specific tool/reasoning behavior, usage, errors, and live coding checks |
+| OpenAI model API | Qualify existing compatibility support; add Responses support where required by the selected models | Native response/tool lifecycle, supported controls, usage, and live task checks |
+| Codex agent backend | Pilot the official local app-server integration in Phase 15 | Authentication, approvals, events, resume, cancellation, workspace changes, and budget limitations |
+| Other providers | Keep custom endpoints and existing Gemini/OpenRouter routes; qualify incrementally | A published tested-capability record per route |
+
+- [ ] Make endpoint, model, credential source, local/hosted status, and measured support
+      visible in setup and the session header; use available model IDs rather than stale aliases.
+- [ ] Keep provider API credentials distinct from subscription or agent-backend sign-in.
+      Use supported authentication; do not assume a chat subscription provides API access.
+- [ ] Preserve provider-specific state within its backend; use a compact evidence handoff
+      when switching execution engines rather than pretending raw histories are interchangeable.
+- [ ] Show unknown cost as unknown, respect advertised limits, and state where an external
+      backend cannot enforce Smok's per-call budgets or permission semantics.
+
+Planning references, checked October 21, 2026:
+[Codex app-server](https://learn.chatgpt.com/docs/app-server),
+[Claude APIs and agent SDKs](https://platform.claude.com/docs/en/cli-sdks-libraries/overview),
+and [Kimi API overview](https://www.kimi.ai/help/kimi-api/api-overview).
+Codex integration is a separate execution backend, not another Chat Completions model name.
+Prefer a version-pinned local stdio pilot; review the documented experimental boundaries.
+
+## Phase 14: from GitHub link to working project — proposed 0.14
+
+**User outcome:** “Here is a GitHub link, owner/repo, or project name. Set it up and
+show me how to use what it does.” For example, a web app opens with its main flow
+checked; a CLI processes a sample input; a library runs a documented usage example.
+Cloning, installing dependencies, or observing a running process alone is not success.
+
+- [ ] Resolve URLs and owner/repo directly. For an ambiguous name, show candidate
+      repositories with owner, description, license, and link before choosing one.
+- [ ] Inspect README/setup guidance, manifests, lockfiles, runtime requirements,
+      services, environment variables, license, and expected resource needs.
+- [ ] Present a concrete setup plan: chosen revision, destination, environment,
+      dependency commands, required credentials/services, startup, and success check.
+- [ ] Start with public Python and Node CLI/web projects on Apple Silicon macOS.
+      Identify unsupported stacks and required hardware/services honestly.
+- [ ] Clone into a dedicated folder, record the commit, and use project-local dependency
+      environments. Respect existing approval policy for install scripts and commands;
+      repository content cannot grant itself additional permissions or secret access.
+- [ ] Configure placeholders or sample data where documented; ask for truly missing
+      secrets without putting them into generated reports or model context unnecessarily.
+- [ ] Install, build, launch, and perform a representative functional check. Capture
+      the URL, command, or output artifact that demonstrates the project's main purpose.
+- [ ] Diagnose failures with bounded repair attempts and reviewable setup patches;
+      keep upstream source changes explicit and preserve original evidence.
+- [ ] Save a project runbook with revision, environment, commands, configuration names,
+      checks, logs, start/stop actions, and cleanup ownership. Support resume after failure.
+- [ ] Provide “Open”, “Run again”, “Stop”, and “Remove setup” actions with a preview of
+      managed resources; preserve user data and describe side effects beyond file undo.
+
+Exit: a fixed representative matrix of Python/Node CLI and web repositories completes
+from clean workspaces, including restart and functional demonstration. Include failure
+cases for missing credentials, unsupported platforms, ambiguous names, occupied ports,
+and interrupted installs. Report blocked/partial outcomes rather than claiming success.
+Public deployment, arbitrary system installers, and support for every repository are
+outside this first milestone.
+
+### Priority: GitHub setup plus replayable demos
+
+Treat these as one flagship workflow: paste a repository, get a verified working
+example, then reproduce it later. Promote the minimum replayable-demo experiment
+into the Phase 14 MVP; richer export/sharing remains exploratory.
+
+- [ ] Save the setup revision, environment requirements, dependency locks where
+      available, startup command, sample inputs, and functional check as a local recipe.
+- [ ] Replay that recipe in a fresh managed environment and compare expected behavior;
+      surface unavailable dependencies and upstream drift as explicit outcomes.
+- [ ] Keep credentials and personal sample data out of exported recipes. Include
+      provenance and required external services without implying a fully offline bundle.
+
+Exit: at least one supported CLI and one supported web project can each be set up,
+functionally demonstrated, stopped, and reproduced from the saved recipe in clean
+environments. Publish the broader supported-project matrix separately.
+
+### Daily coding experience
+
+- [ ] Add a dedicated changes/verification view joining diffs, touched files, actual
+      check results, outstanding checks, completion status, and checkpoint restore.
+- [ ] Save per-project test/lint/start commands, preferred profiles, context pins, and
+      workflows using the existing settings and recipe infrastructure.
+- [ ] Make task completion a clear receipt: what changed, what was exercised, what
+      remains unverified, and how to reproduce the result.
+
+## Phase 15: controlled teamwork and repeatable work — proposed 0.15
+
+- [ ] Pilot Codex as an external execution backend using the integration contract above.
+- [ ] Expose existing local-first escalation in the UI: reason for switching, destination,
+      context to be sent, and budget impact; retain explicit user controls and a local-only mode.
+- [ ] Add a task queue and worktree dashboard for progress, checks, conflicts, candidate
+      comparison, cancellation, and explicit acceptance of changes.
+- [ ] Package useful workflows such as “fix failing tests”, “review this change”, and
+      “set up this repository” with editable inputs and verifiable completion criteria.
+
+Exit: users can follow and stop work, understand which engine acts on which files,
+and inspect verification evidence before accepting a candidate. Engine switching must
+not silently widen permissions, lose task constraints, or double-count usage.
+
+## Distinctive feature experiments
+
+These are product hypotheses, not claims that no other harness implements them.
+Prioritize the first two because they extend Smok's setup and evidence foundations.
+
+| Idea | User experience | Smallest useful experiment |
+| --- | --- | --- |
+| Reproducible project demo | Save “this repo actually works” as a replayable setup and functional demo, not just a chat transcript | Export a secret-free runbook pinned to a commit; replay it in a clean environment and detect drift |
+| Evidence-linked project memory | Remember decisions, constraints, and known fixes with links to files/checks; flag facts when supporting code changes | Store a few approved facts with source hashes; invalidate stale entries after edits and support correction/deletion |
+| Outcome-based model routing | Learn which of the user's configured models completes this project's task types within their budget | Opt-in local scorecard from verified outcomes; compare to fixed routing on held-out tasks before enabling suggestions |
+| Behavioral change preview | Show how a feature behaves before and after an edit through the same sample inputs or UI flow | Capture a deterministic CLI/API example or browser journey on both revisions, alongside the diff |
+
+Success measures: clean replay rate, stale-memory detection, verified completion per
+unit cost/time, and whether users can spot behavioral regressions from the preview.
+Do not rank models by their own confidence or treat model agreement as proof.
+
+### Additional discovery backlog
+
+These ideas are candidates for user feedback and small prototypes, not committed
+release scope. They should build on the existing checkpoints, recipes, worktrees,
+review, and model routing. No market-exclusivity claim is implied.
+
+| Idea | Concrete user experience | First prototype and success criterion |
+| --- | --- | --- |
+| Turn a demonstration into a regression test | “This flow works now; make sure future changes keep it working.” Convert a recorded demo into an editable test | Generate one browser or CLI test from a reviewed example; show it passes the baseline and fails a deliberately broken variant without overfitting to incidental output |
+| Explain a failure before spending on another repair | A failure card separates environment, dependency, configuration, and code problems, with evidence and the next diagnostic step | Handle missing runtime, occupied port, missing key, and failing assertion fixtures; label uncertain diagnoses and avoid repeating a disproven repair |
+| Try an upstream update without risking my working copy | “Can I upgrade this GitHub project?” Replay its saved demo against the new revision in isolation and show changes | Compare old/new revisions with identical fixtures in separate environments; report regressions and keep the current setup until explicit acceptance; exclude irreversible data migrations from the prototype |
+| Find a small alternative to an oversized dependency | “I only need the PDF extraction part.” Identify a documented library/CLI entry point and build a minimal wrapper | Demonstrate one narrow use case through a supported interface with provenance, license notes, and a test; avoid copying arbitrary upstream internals |
+| Show competing implementation choices | “Show me the simplest option and the most extensible option.” Compare two working candidates against the same acceptance checks | Reuse council worktrees for two bounded candidates; display behavior, changed-file count, dependencies, and check results; user chooses explicitly |
+| Stop when the task is demonstrably done | Agree on observable acceptance checks before a long task, then show which criteria have evidence | Create an editable task contract with required checks and constraints; distinguish passed, failed, unverified, and waived criteria without treating model self-assessment as proof |
+
+Recommended exploration order: demonstration-to-test first, failure diagnosis second,
+and upstream-update rehearsal third. Together they extend the initial setup into a
+repeatable maintenance loop: get it running, preserve working behavior, and update it.
+Acceptance contracts can be prototyped alongside the verification view. Alternative
+implementations and minimal dependency wrappers are later experiments.
+
+## Wider release gates
+
+- [x] Select Apache-2.0 for source and documentation.
+- [ ] Resolve artwork permissions and confirm distribution naming.
+- [ ] Validate live hosted providers, Docker execution, and the SSH runner before
+      advertising those paths as tested; retain route-specific limitations.
+- [ ] Move saved credentials toward OS-backed secure storage with explicit migration.
+- [ ] Define supported platforms, validate them, and sign/notarize applicable installers.
+- [ ] Keep deterministic CI separate from explicit, budgeted live-model qualification.
+
+## Historical implementation milestones
+
+The following Phase 1–12 record is retained for provenance. Earlier unchecked exit
+checks remain open unless later evidence explicitly closes them.
+
 ## Phase 1: terminal foundation
 
 - [x] Python 3.12 package, uv environment, CLI entry point
@@ -175,7 +393,7 @@ This milestone builds on Phase 8 with first-use guidance and repeatable local va
 - [x] Setup guide separating local checks, model discovery, and actual generation
 
 Validation and built artifacts are recorded in [validation](validation.md). Local
-artifact checks do not certify public-release readiness; signing, licensing, other
+artifact checks do not certify public-release readiness; signing, artwork permissions, other
 platforms, and the outstanding live integrations remain explicit release work.
 
 ## Phase 10: project workflow reliability
@@ -293,7 +511,7 @@ The public source repository is [Mpawlowski5467/smok](https://github.com/Mpawlow
 It is a development preview with setup, capability, evaluation, and contribution guides.
 This does not publish a package or a signed desktop installer.
 
-Before wider distribution, select a source/artwork license, confirm package naming,
+Before wider distribution, resolve artwork permissions, confirm package naming,
 complete live provider and platform exit checks, and finish signing/notarization.
 Measured local model support and remaining reliability work are documented separately
 from implemented adapter routes in the [model results](model-results.md).

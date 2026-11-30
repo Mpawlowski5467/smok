@@ -11,6 +11,8 @@ from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
+LICENSE_EXPRESSION = "Apache-2.0"
+LICENSE_FILES = {"LICENSE", "NOTICE"}
 EXCLUDED = {
     ".git",
     ".smok",
@@ -109,6 +111,18 @@ def verify(root, wheel, sdist, version):
             metadata["Version"] == version and metadata["Name"] == "smok-harness",
             "Wheel metadata differs.",
         )
+        require(
+            metadata["License-Expression"] == LICENSE_EXPRESSION
+            and set(metadata.get_all("License-File", [])) == LICENSE_FILES,
+            "Wheel license metadata differs.",
+        )
+        for name in LICENSE_FILES:
+            entry = info + "licenses/" + name
+            require(entry in names, f"Wheel is missing license file: {name}")
+            require(
+                archive.read(entry) == (root / name).read_bytes(),
+                f"Wheel license bytes differ: {name}",
+            )
     with tarfile.open(sdist, "r:gz") as archive:
         members = archive.getmembers()
         names = [m.name for m in members]
@@ -129,25 +143,34 @@ def verify(root, wheel, sdist, version):
             if name == "PKG-INFO":
                 metadata = BytesParser().parsebytes(data)
                 require(metadata["Version"] == version, "Source archive version differs.")
+                require(
+                    metadata["License-Expression"] == LICENSE_EXPRESSION
+                    and set(metadata.get_all("License-File", [])) == LICENSE_FILES,
+                    "Source archive license metadata differs.",
+                )
             else:
                 require(
                     (root / name).is_file() and data == (root / name).read_bytes(),
                     f"Source archive bytes differ: {name}",
                 )
-        required = {
-            "README.md",
-            "pyproject.toml",
-            "uv.lock",
-            "docs/setup.md",
-            "docs/validation.md",
-            "scripts/check_release.py",
-            "scripts/check_desktop.py",
-            ".github/workflows/checks.yml",
-            "tests/test_phase9_setup.py",
-            "evals/phase7_tasks.json",
-            "evals/solutions.json",
-            "PKG-INFO",
-        } | {"src/" + name for name in package_files}
+        required = (
+            {
+                "README.md",
+                "pyproject.toml",
+                "uv.lock",
+                "docs/setup.md",
+                "docs/validation.md",
+                "scripts/check_release.py",
+                "scripts/check_desktop.py",
+                ".github/workflows/checks.yml",
+                "tests/test_phase9_setup.py",
+                "evals/phase7_tasks.json",
+                "evals/solutions.json",
+                "PKG-INFO",
+            }
+            | LICENSE_FILES
+            | {"src/" + name for name in package_files}
+        )
         required |= {
             str(path.relative_to(root))
             for folder in ("tests", "scripts", "docs", "evals")
@@ -164,6 +187,7 @@ def verify(root, wheel, sdist, version):
             ("phase10_tasks.json", "phase10_solutions.json"),
             ("phase11_tasks.json", "phase11_solutions.json"),
             ("phase12_tasks.json", "phase12_solutions.json"),
+            ("phase13_tasks.json", "phase13_solutions.json"),
         ):
             tasks = json.loads(archive.extractfile(prefix + "evals/" + task_file).read())
             solutions = json.loads(archive.extractfile(prefix + "evals/" + solution_file).read())

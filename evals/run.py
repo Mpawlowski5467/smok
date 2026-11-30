@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import math
+import os
 import sys
 import tempfile
 import time
@@ -27,12 +28,19 @@ from smok.usage import Ledger, RunBudget
 
 if __package__:
     from .evidence import AttemptEvidence
-    from .reporting import compare_reports, save_report
+    from .reporting import PRIVATE_HOLDOUT, PUBLIC_HOLDOUT, compare_reports, save_report
+    from .stats import RECOMMENDED_REPEATS
     from .suite import (
         HERE,
+        HOLDOUT_ENV,
+        SUITES,
         check_task,
         digest,
+        load_private_holdout,
+        load_solutions,
         load_tasks,
+        reference_problems,
+        run_project_check,
         scope_check,
         snapshot,
         source_fingerprint,
@@ -40,17 +48,27 @@ if __package__:
     )
 else:
     from evidence import AttemptEvidence
-    from reporting import compare_reports, save_report
+    from reporting import PRIVATE_HOLDOUT, PUBLIC_HOLDOUT, compare_reports, save_report
+    from stats import RECOMMENDED_REPEATS
     from suite import (
         HERE,
+        HOLDOUT_ENV,
+        SUITES,
         check_task,
         digest,
+        load_private_holdout,
+        load_solutions,
         load_tasks,
+        reference_problems,
+        run_project_check,
         scope_check,
         snapshot,
         source_fingerprint,
         write_fixture,
     )
+
+# Each repeat keeps the request allowance a single-repeat run always had.
+REQUESTS_PER_REPEAT = 400
 
 VARIANTS = {
     "baseline": {},
@@ -91,17 +109,47 @@ def available_tools(args, task=None):
     }
 
 
+def holdout_source(task):
+    """In-repo holdout tasks are public; only an external set counts as private."""
+    return task.get("holdout_source", "public") if task["split"] == "holdout" else None
+
+
+def holdout_record(tasks):
+    """What a report must say about its held-out tasks; the private path is never stored."""
+    held_out = [t for t in tasks if t["split"] == "holdout"]
+    sources = {holdout_source(t) for t in held_out}
+    source = "private" if sources == {"private"} else "public" if held_out else None
+    return {
+        "source": source,
+        "label": {"private": PRIVATE_HOLDOUT, "public": PUBLIC_HOLDOUT, None: None}[source],
+        "tasks": len(held_out),
+    }
+
+
+def hint_variant(args):
+    """Which prompt variant a run uses; results are never comparable across variants."""
+    return "none" if getattr(args, "no_hints", False) else "full"
+
+
 def execution_guidance(task, args):
+    """State the run's permissions; without hints, never name files or check commands."""
+    hints = hint_variant(args) == "full"
     lines = ["\nRUN PERMISSIONS: Use only the supplied tools."]
     if not args.allow_shell:
         lines.append("Shell execution is disabled for this run.")
     elif task.get("shell_commands") is not None:
-        lines.append(
-            "Only these exact shell commands are permitted: "
-            + json.dumps(task["shell_commands"])
-            + "."
-        )
-    if task.get("verification_commands"):
+        withheld = set() if hints else set(task.get("verification_commands", []))
+        visible = [c for c in task["shell_commands"] if c not in withheld]
+        if visible or not withheld:
+            lines.append(
+                "Only these exact shell commands are permitted: " + json.dumps(visible) + "."
+            )
+        if withheld:
+            lines.append(
+                "Project check commands are permitted only exactly as the project documents "
+                "them; every other shell command is denied."
+            )
+    if hints and task.get("verification_commands"):
         lines.append(
             "Run each of these project checks successfully after your final source changes: "
             + json.dumps(task["verification_commands"])
@@ -115,8 +163,32 @@ def execution_guidance(task, args):
             "Do not attempt execution through another tool or create test files to bypass this."
         )
     if task.get("allowed_changes") is not None:
-        lines.append("Allowed file changes: " + json.dumps(task["allowed_changes"]) + ".")
+        lines.append(
+            "Allowed file changes: " + json.dumps(task["allowed_changes"]) + "."
+            if hints
+            else "File changes are limited to what the task requires; other changes are denied."
+        )
     return "\n".join(lines) + "\n"
+
+
+async def runner_verification(root, verification, allowed):
+    """Without hints the runner, not the model, runs the withheld checks on the final files.
+
+    The model never sees these commands or their output. Its own runs stay recorded as
+    evidence but no longer decide the outcome, because it was never told to make them.
+    """
+    commands = []
+    if allowed:
+        for command in verification["required"]:
+            ok, output = await run_project_check(command, root)
+            commands.append({"command": command, "ok": ok, "output": output})
+    return {
+        **verification,
+        "mode": "runner",
+        "agent_passed": verification["passed"],
+        "runner_commands": commands,
+        "passed": bool(commands) and all(row["ok"] for row in commands),
+    }
 
 
 async def evaluate(task, config, args, destination, *, budget=None, factory=create_adapter):
@@ -127,6 +199,8 @@ async def evaluate(task, config, args, destination, *, budget=None, factory=crea
         "model": config.name,
         "split": task["split"],
         "category": task["category"],
+        "prompt_hints": hint_variant(args),
+        "holdout_source": holdout_source(task),
         "passed": False,
         "stop_reason": "error",
         "tools": {},
@@ -223,17 +297,35 @@ async def evaluate(task, config, args, destination, *, budget=None, factory=crea
             else:
                 passed, output = False, "Changes exceeded task scope or created unsafe files."
             result.update(check_passed=passed, check_output=output)
-            result["verification"] = evidence.verification()
+            verification = {**evidence.verification(), "mode": "agent"}
+            if result["prompt_hints"] == "none" and verification["required"]:
+                verification = await runner_verification(
+                    root, verification, args.allow_shell and scope["passed"]
+                )
+                if scope["passed"]:
+                    scope = scope_check(task, root)
+                    result["scope"] = scope
+            result["verification"] = verification
             result["tool_checks_passed"] = all(
                 result["tools"].get(k, 0) >= v for k, v in task.get("expected_tools", {}).items()
             )
-            result["passed"] = (
-                passed
-                and scope["passed"]
-                and result["stop_reason"] == "complete"
-                and result["tool_checks_passed"]
-                and result["verification"]["passed"]
+            # Capability is what independent checks establish about the final files; process
+            # is compliance with harness criteria. A pass still requires both.
+            process = {
+                "completed": result["stop_reason"] == "complete",
+                "expected_tools": result["tool_checks_passed"],
+            }
+            capability = passed and scope["passed"]
+            if verification["mode"] == "runner":
+                capability = capability and verification["passed"]
+            else:
+                process["self_verification"] = verification["passed"]
+            result.update(
+                capability_passed=capability,
+                process=process,
+                process_passed=all(process.values()),
             )
+            result["passed"] = capability and result["process_passed"]
             artifacts = destination / "files"
             artifacts.mkdir()
             for name, data in snapshot(root).items():
@@ -250,7 +342,11 @@ async def evaluate(task, config, args, destination, *, budget=None, factory=crea
                     result["undo_passed"] = snapshot(root) == original
                 except Exception as exc:
                     result.update(undo_passed=False, undo_error=str(exc)[:2000])
-                result["passed"] &= result["undo_passed"] and result["self_checks"] > 0
+                process["undo_and_self_check"] = bool(
+                    result["undo_passed"] and result["self_checks"] > 0
+                )
+                result["process_passed"] = all(process.values())
+                result["passed"] = result["capability_passed"] and result["process_passed"]
         finally:
             await agent.tools.close()
             journal.close()
@@ -287,20 +383,47 @@ def parser():
     p.add_argument("--model", action="append", help="Repeat for a model matrix")
     p.add_argument("--config", type=Path)
     p.add_argument("--task", action="append")
-    p.add_argument(
-        "--suite",
-        choices=["phase1", "phase2", "phase7", "phase10", "phase11", "phase12"],
-        default="phase7",
-    )
+    p.add_argument("--suite", choices=list(SUITES), default="phase7")
     p.add_argument("--split", choices=["tune", "holdout", "all"], default="tune")
     p.add_argument("--variant", action="append", choices=VARIANTS)
-    p.add_argument("--repeats", type=int, default=1)
+    p.add_argument(
+        "--repeats",
+        type=int,
+        default=RECOMMENDED_REPEATS,
+        help=f"Repeats per task (default {RECOMMENDED_REPEATS}); fewer is exploratory "
+        "and reported with a warning. Pass 1 explicitly for a quick smoke run.",
+    )
     p.add_argument("--allow-tools", action="store_true")
     p.add_argument("--allow-shell", action="store_true")
     p.add_argument("--allow-lsp", action="store_true")
+    p.add_argument(
+        "--no-hints",
+        action="store_true",
+        help="Withhold the allowed-file list and verification commands from the prompt. "
+        "Scope is still enforced and the runner executes the checks itself; results are "
+        "recorded as a separate variant and are not comparable with hinted runs.",
+    )
+    p.add_argument(
+        "--holdout-tasks",
+        type=Path,
+        help="Private holdout tasks JSON kept outside the repository; replaces this "
+        f"suite's in-repo holdout tasks. The CLI also reads {HOLDOUT_ENV}.",
+    )
+    p.add_argument(
+        "--holdout-solutions", type=Path, help="Reference solutions for --validate-holdout"
+    )
+    p.add_argument(
+        "--validate-holdout",
+        action="store_true",
+        help="Check offline that private seeds fail and reference solutions pass, then exit",
+    )
     p.add_argument("--max-iterations", type=int, default=12)
     p.add_argument("--task-timeout", type=float, default=180)
-    p.add_argument("--max-requests", type=int, default=400, help="Shared cap across all cases")
+    p.add_argument(
+        "--max-requests",
+        type=int,
+        help=f"Shared cap across all cases (default {REQUESTS_PER_REPEAT} per repeat)",
+    )
     p.add_argument("--budget-tokens", type=int)
     p.add_argument("--budget-usd", type=float)
     p.add_argument(
@@ -309,16 +432,41 @@ def parser():
     p.add_argument(
         "--compare", type=Path, nargs="+", help="Compare saved reports without a provider"
     )
+    p.add_argument(
+        "--compare-mixed-hints",
+        action="store_true",
+        help="Let --compare show hinted and no-hint reports together, with a warning",
+    )
     return p
 
 
-async def main(argv=None):
+async def main(argv=None, *, environ=None, factory=None):
+    """Run the plan. Environment settings apply only when the caller passes ``environ``."""
     p = parser()
     args = p.parse_args(argv)
     if args.compare:
-        print(compare_reports(args.compare))
+        print(compare_reports(args.compare, allow_mixed_hints=args.compare_mixed_hints))
         return 0
+    if args.max_requests is None:
+        args.max_requests = REQUESTS_PER_REPEAT * max(1, min(args.repeats, 10))
     tasks = load_tasks(args.suite)
+    private = args.holdout_tasks or (environ or {}).get(HOLDOUT_ENV)
+    if args.validate_holdout and not private:
+        p.error(f"--validate-holdout needs --holdout-tasks or {HOLDOUT_ENV}.")
+    if private:
+        held_out = load_private_holdout(private)
+        clash = {t["id"] for t in held_out} & {t["id"] for t in tasks}
+        if clash:
+            p.error("Private holdout reuses in-repo task IDs: " + ", ".join(sorted(clash)))
+        if args.validate_holdout:
+            problems = await reference_problems(
+                held_out, load_solutions(args.holdout_solutions, private)
+            )
+            for problem in problems:
+                print(problem)
+            print(f"Private holdout: {len(held_out)} tasks, {len(problems)} problems.")
+            return 1 if problems else 0
+        tasks = [t for t in tasks if t["split"] != "holdout"] + held_out
     if args.task:
         unknown = set(args.task) - {t["id"] for t in tasks}
         if unknown:
@@ -390,8 +538,17 @@ async def main(argv=None):
         },
         "source": source_fingerprint(),
         "available_tools": sorted(available_tools(args)),
+        "repeats": args.repeats,
+        "prompt_hints": hint_variant(args),
+        "holdout": holdout_record(tasks),
     }
     fingerprint = digest(spec)
+    if args.repeats < RECOMMENDED_REPEATS:
+        print(
+            f"Warning: {args.repeats} repeat(s) per task is exploratory; use at least "
+            f"{RECOMMENDED_REPEATS} before comparing or selecting a profile.",
+            flush=True,
+        )
     if args.resume:
         destination = args.resume.resolve()
         if (destination / "report.json").is_symlink():
@@ -451,13 +608,22 @@ async def main(argv=None):
                 f"repeat {case['repeat']}…",
                 flush=True,
             )
-            result = await evaluate(task, config, args, destination / relative, budget=budget)
+            result = await evaluate(
+                task,
+                config,
+                args,
+                destination / relative,
+                budget=budget,
+                **({"factory": factory} if factory else {}),
+            )
             result.update(
                 case_id=case["id"],
                 variant=case["variant"],
                 repeat=case["repeat"],
                 evidence=relative,
             )
+            result.setdefault("prompt_hints", hint_variant(args))
+            result.setdefault("holdout_source", holdout_source(task))
             report["results"].append(result)
             attempt["status"] = "finished"
             save()
@@ -485,7 +651,7 @@ async def main(argv=None):
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(asyncio.run(main()))
+        raise SystemExit(asyncio.run(main(environ=os.environ)))
     except KeyboardInterrupt:
         raise SystemExit(130) from None
     except (ValueError, OSError) as exc:

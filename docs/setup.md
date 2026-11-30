@@ -1,8 +1,11 @@
 # Setup and local release checks
 
+For API providers and signed-in Codex or Claude Code runs, open **Connections**.
+See the [model connections guide](connections.md) for setup and billing details.
+
 Smok provides first-run diagnostics and repeatable artifact checks, introduced in
 0.9. The current source preview is 0.12.2. Start with the [quick start](../README.md#quick-start)
-or the [documentation index](README.md). External signing, licensing, and package
+or the [documentation index](README.md). External signing, artwork permissions, and package
 distribution remain separate from publishing the source repository.
 
 ![Desktop setup checks](screenshots/setup-desktop.png)
@@ -18,7 +21,8 @@ checkout after `uv sync --locked --dev --extra lsp`.
 1. Choose the model you actually have installed or can access. In the desktop app,
    use **Settings → Models**; add a hosted provider key in **Settings → API keys**.
 2. Choose **Check setup** on the welcome screen or **Setup checks** in the sidebar.
-   Resolve any errors, then choose **Check model connection** when ready.
+   Resolve any errors, then choose **Check model connection**. Use **Run generation +
+   tool check** when ready to send a small model task; hosted API charges may apply.
 3. Start in **Plan** with “Inspect this project and explain its entry points.” Switch
    to **Build** for changes and review the proposed diffs and commands before approval.
 
@@ -29,6 +33,7 @@ The CLI has the same diagnostic:
 ```sh
 uv run smok --doctor -C /path/to/project --model ollama/YOUR_INSTALLED_MODEL
 uv run smok --doctor --probe-model --model ollama/YOUR_INSTALLED_MODEL
+uv run smok --doctor --smoke-model --model ollama/YOUR_INSTALLED_MODEL
 uv run smok --doctor --json --model ollama/YOUR_INSTALLED_MODEL
 ```
 
@@ -46,6 +51,16 @@ code or prompt and makes no generation request. Catalog availability does not ve
 generation, vision, or tool-call support. Adapters without supported discovery and
 endpoints without a model-list route report an unverified warning. An absent local
 model is an error; a missing hosted entry is a warning because catalogs may be incomplete.
+
+`--doctor --smoke-model` explicitly tests generation and a `read_file` round trip in
+a disposable directory. The model must read a random token and return it. Limits are
+three model requests, a 16,000-token run budget, at most 512 output tokens per request
+(or the profile's lower limit), and 45 seconds overall. Only the read tool is available;
+project files, shell commands, and executable extensions are outside this check. It
+creates no project session and removes the temporary workspace. The report records
+usage and separate generation/tool results. This can incur hosted API charges and
+does not establish coding quality, vision support, or shell/Docker readiness. The CLI
+runs it only after the preceding setup checks have no errors.
 
 `--json` emits one report object with a schema version and per-check status, detail,
 and suggested remedy. API key values, endpoint URLs, and HTTP response bodies are
@@ -66,8 +81,48 @@ Common fixes:
 | Docker configured | Check its daemon and installed image separately; setup checks do not start Docker. |
 
 The [GUI guide](gui.md) explains approvals, sessions, key storage, sharing, and
-desktop prerequisites. An explicit small task is the next step for verifying actual
-generation; hosted generation may incur API charges.
+desktop prerequisites. OS credential storage is optional: install it with
+`uv sync --extra credentials`, then explicitly choose **Move saved keys to OS credential
+store** in Settings. Migration verifies stored values before clearing the local key
+file. After opting in, unavailable or locked OS storage causes an error; there is no
+plaintext fallback. Environment-only credentials remain supported.
+
+## Optional browser lab
+
+The Workbench browser experiment requires the optional Python Playwright package
+and its matching Chromium installation. In a source checkout:
+
+```sh
+uv sync --locked --dev --extra browser
+uv run --extra browser python -m playwright install chromium
+uv run --extra browser smok --gui -C /path/to/project
+```
+
+Chromium is a separate local download; normal Smok setup does not install it or
+start your project server. Start the local application, open **Workbench → Lab**,
+and enter its loopback URL and explicit actions. See the [browser journey limits](gui.md#workbench-browser-journeys).
+Packaged builds without Playwright cannot gain it by installing a package into an
+unrelated Python environment; use a source launch or a build that includes the
+`browser` extra. A native build that includes Playwright still needs its matching
+Chromium cache on the computer where it runs.
+
+For a native build with browser support, include the extra during both environment
+setup and packaging: `uv sync --locked --dev --group desktop --extra browser`, then
+`uv run --group desktop --extra browser python scripts/build_desktop.py`. Install
+the matching Chromium version with `uv run --extra browser python -m playwright
+install chromium` separately; the app bundle does not contain that browser cache.
+
+The optional live regression check uses disposable local HTTP fixtures and no
+model inference. It verifies actions, separate contexts, screenshots, output
+comparison, blocked cross-origin resources and redirects, and fixture cleanup:
+
+```sh
+SMOK_TEST_BROWSER=1 uv run --extra browser pytest -q tests/test_workbench_browser.py
+```
+
+Without `SMOK_TEST_BROWSER=1`, the live Chromium case is skipped; URL validation,
+permission and export tests still run. The download and live case are kept separate
+from ordinary deterministic checks.
 
 ## Verify a local build
 
@@ -92,6 +147,7 @@ then verify the current macOS bundle:
 
 ```sh
 uv run python scripts/check_desktop.py
+uv run python scripts/check_desktop_lifecycle.py
 # Optional alternate app path and a saved report:
 uv run python scripts/check_desktop.py --app /path/to/Smok.app --report /tmp/smok-native.json
 ```
@@ -103,7 +159,39 @@ release. It makes no generation request. It does not exercise native menu intera
 or certify notarization. Both scripts support `--report` for retaining evidence; the
 archive checker also accepts `--dist`.
 
+`check_desktop_lifecycle.py` separately uses a local fixture provider and a real
+approved background child in disposable workspaces. It exercises both parent-death
+and SIGTERM shutdown, then verifies descendant cleanup, closed listeners, and a
+readable, unlocked journal. Its two fixture responses per case are synthetic;
+no external model inference is requested. It also supports `--app` and `--report`.
+
 Current native validation covers Apple Silicon macOS. Developer ID signing,
 hardened-runtime packaging, notarization, other platforms, provider billing/vision,
-physical microphone behavior, naming, source/artwork licensing, and package distribution
+physical microphone behavior, naming, artwork permissions, and package distribution
 remain the release work listed in the [roadmap](roadmap.md).
+
+## Project Python and slow command startup
+
+In **Setup checks**, choose **Use isolated project Python** to create or select
+this project's `.venv`. Creation uses the installed Python and its bundled venv
+support without downloading packages. Existing environments must exclude global
+site packages; Smok preserves incompatible or incomplete environments and reports
+why they cannot be selected. Install the project's dependencies into this environment
+as usual.
+
+After selection, host shell commands, hooks, background jobs, Workbench experiments,
+and workers use its `bin` directory first on PATH. Branches and disposable experiments
+reuse the originating project's environment. Python's inherited `PYTHONHOME` and
+`PYTHONPATH` are omitted in this explicit mode. Docker and explicit language-server
+configuration keep their existing behavior. This is dependency isolation, not an OS
+sandbox. **Use system Python** restores the inherited host command environment and
+keeps `.venv` and its installed packages. Changes wait for idle chats and stopped
+background jobs; pending approvals and verification fingerprints include the selected
+runtime. Missing selected environments fail clearly rather than falling back.
+
+**Check command startup** runs a bounded print-only Python probe in the workspace.
+A slow or failed start triggers one separate bounded trace that can identify a slow
+startup directory. It does not rerun project commands or increase their deadlines.
+Global editable Python installations can add unrelated project directories to startup;
+project isolation avoids those global paths. A fast repeat cannot establish that an
+intermittent operating-system access delay is permanently resolved.

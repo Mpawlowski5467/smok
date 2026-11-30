@@ -17,7 +17,11 @@ tool-capable model endpoint. The optional `lsp` extra installs the Python langua
 Use **Check setup** on the desktop welcome screen, or `smok --doctor --model
 ollama/YOUR_INSTALLED_MODEL` in the CLI. Local checks create no session and make no
 network request. Add `--probe-model` to request the endpoint's model list; generation
-and tool support remain a separate check. `--json` emits a machine-readable report.
+and tool support remain a separate check. Add `--smoke-model` for an explicit generation
+and file-read test in a disposable workspace: at most three requests, a 16,000-token
+budget, 512 output tokens per request (or the profile's lower limit), and 45 seconds.
+Hosted API charges may apply. `--json` emits a machine-readable report, including
+usage for the generation check. See [setup details](setup.md).
 
 ```sh
 uv sync --dev --extra lsp
@@ -45,7 +49,7 @@ startup. Enter `y` to allow once, `a` to remember approval, or Enter/`n` to deny
 | `/permissions ask` | Ask for actions unless a saved rule permits them |
 | `/permissions auto-edit` | Approve file edits; keep asking for commands and server startup |
 | `/permissions full-auto` | Approve all available actions in the current mode |
-| `/allow git status` | Save a shell argument pattern |
+| `/allow git status` | Save a shell argument pattern for the current backend, image, and network settings |
 | `/rules`, `/rules clear` | Inspect or clear saved approvals |
 | `/undo` | Restore the latest changed turn if its files still match |
 | `/checkpoints` | List checkpoint history |
@@ -103,6 +107,11 @@ reports findings with file/line references; its findings and severity are model 
 
 - `read_file` returns numbered lines with `offset` and `limit`; UTF-8 files up to
   16 MiB are supported, with bounded output. Existing files must be read before edits.
+  Reading the same range again while the file is unchanged returns a one-line
+  "unchanged" note instead of the content; the earlier result stays valid for edits.
+- A response that contains only read-only lookups (`read_file`, `list_dir`, `grep`,
+  `glob`, `read_output`, `repo_map`) runs them concurrently. Any other tool, approval
+  request, or matching hook in the response keeps the whole response sequential.
 - `edit_file` replaces one exact, unique string and shows a unified diff. Ambiguous
   matches, stale reads, and files changed during approval are refused. `write_file`
   supports new files and complete replacements. Both write atomically.
@@ -158,12 +167,30 @@ One process can open a given session at a time. A partial final JSONL record fro
 crash is discarded; a damaged complete record is rejected. Older 0.1/0.2 event-only
 logs can be listed but cannot be resumed.
 
-At 80% of the configured context allowance, Smok summarizes older history into goal,
-files touched, decisions, open todos, and notes. It retains the last four complete
-history groups by default; a tool call and all its results always stay together.
+Schema 3 journals store repeated image data once in private, content-addressed blobs.
+The active JSONL file rotates at 256 MiB while retaining the session ID and writer
+lock; prior segments remain alongside it. Schema 2 sessions remain resumable and
+upgrade on their next write. Keep all segment archives and `.smok/session-images/`
+when copying a session: full replay needs the complete archive sequence, and image
+references require their blobs. Rotation does not delete old data or cap total disk
+usage; the GUI reads a bounded recent history window.
+
+At 80% of the configured context allowance (`compact_at`), Smok first clears large
+tool outputs from older exchanges, which needs no model request. Outside the last four
+complete history groups (`keep_recent`), each output over 1,500 characters keeps its
+first 300 characters and a `read_output` reference to the full text. A file whose
+`read_file` output was cleared must be read again before it is edited. JSON output
+reports this step as a `context_pruned` event.
+
+Only if that is not enough does Smok spend a model request to summarize older history
+into goal, files touched, decisions, open todos, and notes. It retains the last four
+complete history groups by default; a tool call and all its results always stay together.
 Compaction clears file-read grants and preserves original history if generation or
 validation fails. Summaries are lossy: the append-only journal retains earlier states.
 Pins, the current todo list, and project guidance stay outside the summarized history.
+Pinned files and project guidance are part of the system prompt; the repository
+outline and todo list are sent after the conversation on each request, so updating
+them does not change the system prompt.
 If a recent exchange or fixed context cannot fit, Smok stops before generation and
 asks you to drop context or adjust the working limit.
 
@@ -214,17 +241,67 @@ undo. `smok -C /path/to/repo --undo` also works without contacting a model.
 Undo preflights every changed path and refuses the operation if any differs from the
 end-of-turn snapshot. Files created during the turn are removed; deleted files and
 previous contents/modes/symlinks are restored. Unrelated later files remain untouched.
-Snapshots include tracked files and nonignored untracked files, up to 5,000 files,
-16 MiB per file, and 128 MiB total. Ignored/generated files, excluded metadata, empty
-directories, and effects outside the workspace are not restored. File-to-directory
-replacements may require manual recovery. Avoid concurrent manual edits during a
-turn: snapshots capture workspace changes, not authorship.
+Snapshots include tracked files and nonignored untracked files, up to 50,000 files
+and 1 GiB in total. File, directory, and symlink transitions are supported. Empty
+directories observed at a file/directory transition are retained; unrelated existing
+empty directories are not captured. Avoid concurrent manual edits during a turn:
+snapshots capture workspace changes, not authorship.
+
+Limits degrade instead of failing the turn:
+
+- A file larger than 16 MiB, or a special file such as a socket, is not copied. A
+  change to it is still detected and listed as not restorable; undo restores every
+  other path and leaves that file exactly as it is.
+- A workspace over the file-count or total-size limit runs the turn without a
+  checkpoint. Smok reports that undo and automatic change review are unavailable for
+  that turn; edits still apply. Ignoring large generated folders restores checkpoints.
+- A file that Smok's own `write_file` or `edit_file` changes is recorded even when Git
+  ignores it (for example `.env`), so undo restores it. Ignored files changed by shell
+  commands, excluded metadata, and effects outside the workspace are still not restored.
+
+Unchanged files are not re-read between snapshots (matched by inode, size, and
+modification and change times, and never for a file modified within the last two
+seconds). Restore and conflict checks always read the actual bytes. Each boundary's
+file map is stored once under `.smok/checkpoints/maps/`, so the history file stays
+small however long the session runs; history written by earlier versions is read
+as-is and converted on its next save. `smok --cleanup-apply` also packs the object
+store with `git gc`; every saved blob is reachable from the checkpoint commits, so no
+undo data is removed.
 
 Cancelled turns retain an end snapshot when cleanup succeeds. A hard crash has no
 reliable end boundary; Smok preserves the before snapshot and refuses automatic undo
 of that interrupted turn. A later turn archives it as abandoned. `--no-checkpoints`
 explicitly disables snapshots and undo. Without checkpoints, self-check can review
 file-tool diffs but cannot discover shell-only changes.
+
+## Storage cleanup
+
+`.smok/` grows with use. `--cleanup` lists what can be removed and removes nothing;
+`--cleanup-apply` removes the listed items. Neither creates a session or contacts a model.
+
+```sh
+uv run smok -C /path/to/repo --cleanup
+uv run smok -C /path/to/repo --cleanup --older-than 7
+uv run smok -C /path/to/repo --cleanup-apply --older-than 7
+```
+
+| Item | Selected when |
+| --- | --- |
+| Tool-output archives (`.smok/outputs/*.txt`) | Last modified more than `--older-than DAYS` ago |
+| Team-run folders (`.smok/team/runs/*`) | Folder last modified more than `--older-than DAYS` ago |
+| Share snapshots (`.smok/shares/*.json`) | Their expiry time has passed, regardless of `--older-than` |
+
+`--older-than` takes a whole number of days from 0 to 3650 and defaults to 30. The
+listing gives a count and size for each kind. Worktrees inside a removed team run are
+unregistered through Git (`git worktree remove --force`, then `git worktree prune`)
+before the folder is deleted. Symlinks are skipped, and a path outside this workspace's
+`.smok/` is refused. Sessions and checkpoints are never removed. `--cleanup-apply` also
+packs the checkpoint object store with `git gc`; this removes no checkpoint or undo
+data and is refused while a turn is unfinished.
+
+A removed output archive can no longer be retrieved with `read_output`, including from
+a resumed session that still refers to its ID. A removed team run can no longer be
+inspected or accepted. Removal is not reversible.
 
 ## Project settings and shell execution
 
@@ -235,8 +312,10 @@ CLI overrides apply only to that run. An example configuration:
 {
   "permissions": "ask",
   "allow_rules": [
-    {"tool": "run_shell", "match": "argv", "command": "git status"},
-    {"tool": "run_shell", "match": "argv", "command": "pytest tests/*"}
+    {
+      "tool": "run_shell", "match": "argv", "command": "git status",
+      "sandbox": {"backend": "host", "image": "python:3.12-slim", "network": false}
+    }
   ],
   "sandbox": {"backend": "host", "image": "python:3.12-slim", "network": false}
 }
@@ -247,10 +326,24 @@ argument. Shell operators, substitution, pipelines, redirection, and newlines re
 separate approval. Remembered commands match the exact command string; remembered
 file grants match the exact resolved file. Manually configured `file_edit` rules can
 use `"match": "glob"`. Review local settings before using an unfamiliar workspace.
+Shell grants also bind the backend, image, and network settings. Changing that scope
+requires renewed approval; a prepared command is rejected if its scope changes while
+approval is pending. Older shell rules without a `sandbox` scope remain visible but
+do not authorize execution. Approve them again or recreate them with `/allow`.
 
 The default **host** backend runs commands with your user's permissions and network
-access. Approval and workspace file checks do not provide OS isolation. To use the
-optional Docker shell backend, start Docker and install the chosen image yourself:
+access. Approval and workspace file checks do not provide OS isolation.
+
+Provider API keys are withheld from processes started on the host: `run_shell`
+commands, extension hooks, background jobs, and language servers start without any
+environment variable that a bundled profile, a resolved custom profile, or a key saved
+in the GUI names as its `api_key_env`. Other variables, such as `GITHUB_TOKEN`, pass
+through unchanged. A project's own tests that need a provider key will not see it when
+Smok runs them. Matching is by variable name only; see
+[architecture](architecture.md#tool-execution) for the exact scope.
+
+To use the optional Docker shell backend, start Docker and install the chosen image
+yourself:
 
 ```sh
 uv run smok --sandbox docker --sandbox-image python:3.12-slim \
@@ -265,6 +358,11 @@ images nor falls back to the host when Docker fails. Timeout/cancellation remove
 named container. Choose an image with the tools your project needs; host virtual
 environments usually cannot run in Linux containers.
 
+Docker shell execution rejects linked Git worktrees and external Git directories
+represented by a `.git` pointer file, as well as symlinked metadata. Use a standalone
+clone with its Git directory inside the workspace. External Git metadata is never
+mounted automatically; this also limits Docker shell checks in detached team candidates.
+
 Docker applies to `run_shell`. Model HTTP calls and configured language servers run
 on the host. LSP server startup is executable code and needs approval; the LSP client
 rejects server-initiated workspace edits. Additional servers can be configured with
@@ -275,15 +373,24 @@ and optional `settings`. The default Python command is `pylsp`.
 
 Use actual model IDs available to your account or endpoint. Set credentials in your
 shell; `.env.example` documents variables but `.env` is not automatically loaded.
+Smok uses these key variables for its own model requests and does not pass them to
+commands, hooks, background jobs, or language servers it starts; see
+[shell execution](#project-settings-and-shell-execution).
 
 | Prefix | Endpoint | Key variable |
 | --- | --- | --- |
 | `ollama/` | `http://127.0.0.1:11434/v1` | Optional `OLLAMA_API_KEY` |
 | `anthropic/` | Anthropic Messages | `ANTHROPIC_API_KEY` |
-| `openai/` | OpenAI Chat Completions | `OPENAI_API_KEY` |
+| `openai/` | OpenAI Responses | `OPENAI_API_KEY` |
+| `openai-chat/` | OpenAI Chat Completions | `OPENAI_API_KEY` |
 | `gemini/` | Gemini OpenAI-compatible endpoint | `GEMINI_API_KEY` |
 | `openrouter/` | OpenRouter | `OPENROUTER_API_KEY` |
 | `local/` | `http://127.0.0.1:1234/v1` | Optional `SMOK_API_KEY` |
+
+The **Connections** panel also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
+Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs. It offers separate
+native runs through your signed-in Codex or Claude Code installation. See
+[model connections](connections.md) for the full provider list, setup, and billing boundaries.
 
 ```sh
 uv run smok --model anthropic/YOUR_MODEL_ID
@@ -340,5 +447,10 @@ Completion still requires checking the model's work.
 Sessions write owner-only JSONL files under `.smok/sessions/`, including conversation
 state, prompts, and tool outputs. `--no-log` disables session persistence and cannot
 be combined with resume; checkpoints and output archives remain enabled. Add `.smok/`
-to the repository's ignore file. JSONL records are capped at 16 MiB and sessions at
-256 MiB; start a handoff session before reaching the storage limit.
+to the repository's ignore file. JSONL records are capped at 16 MiB and each journal
+segment at 256 MiB. Rotation retains all prior segments; archive retention and image
+blobs must be managed together. Use compaction or a handoff if an individual saved
+state approaches the record limit.
+An already oversized state is rejected before model generation. Remove older
+exchanges with `/context drop group:N` before retrying recovery; this action needs no
+model request. An oversized new prompt is rejected without adding it to history.

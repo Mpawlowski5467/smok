@@ -1,0 +1,163 @@
+.transcript-live-entry {
+  animation: transcript-arrive 180ms ease-out both;
+}
+
+.tool-call.tool-motion {
+  background: #211e1c;
+  border-color: #42362f;
+  color: #b5a093;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.tool-motion > summary {
+  cursor: pointer;
+}
+
+.tool-motion > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-motion > summary:hover {
+  background: #b5763e0b;
+}
+
+.tool-motion > summary:focus-visible {
+  outline: 2px solid var(--ember, #ed794d);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+
+.tool-motion .tool-chevron {
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.tool-motion .tool-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.tool-call.tool-working {
+  border-color: #895537;
+}
+
+.tool-motion .tool-state-working,
+.tool-motion .tool-state-waiting {
+  color: #e6b083;
+}
+
+.tool-motion .tool-state-done {
+  color: #b1c39a;
+}
+
+.tool-motion .tool-state-error,
+.tool-motion .tool-state-interrupted {
+  color: #e79d8d;
+}
+
+.tool-motion .tool-state-stopped,
+.tool-motion .tool-state-denied,
+.tool-motion .tool-state-unknown {
+  color: #ad998b;
+}
+
+.tool-running-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #eba16b;
+  box-shadow: 0 0 7px #e8864840;
+  animation: tool-ember-breathe 1.8s ease-in-out infinite;
+}
+
+.tool-status-live .tool-state-icon {
+  animation: tool-result-arrive 220ms ease-out both;
+}
+
+.tool-motion[open] > .tool-body {
+  animation: tool-detail-reveal 160ms ease-out both;
+}
+
+.tool-motion .tool-permission {
+  padding: 8px 13px;
+}
+
+.prose-streaming > p:nth-last-child(2) {
+  display: inline;
+}
+
+.stream-cursor {
+  display: inline-block;
+  width: 5px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  border-radius: 2px;
+  background: #eda771;
+  animation: stream-cursor-breathe 1s ease-in-out infinite;
+}
+
+@keyframes transcript-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tool-ember-breathe {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes tool-result-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tool-detail-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stream-cursor-breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transcript-live-entry,
+  .tool-running-mark,
+  .tool-status-live .tool-state-icon,
+  .tool-motion[open] > .tool-body,
+  .stream-cursor {
+    animation: none;
+  }
+
+  .tool-call.tool-motion,
+  .tool-motion .tool-chevron {
+    transition: none;
+  }
+}

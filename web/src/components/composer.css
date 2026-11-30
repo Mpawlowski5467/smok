@@ -1,0 +1,131 @@
+/* A follow-up waiting for the running turn sits just above the composer. */
+.queued-message {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  margin: 0 2px 8px;
+  padding: 5px 6px 5px 11px;
+  border: 1px dashed #7a5a45;
+  border-radius: 10px;
+  background: #2a2420;
+  font-size: 11px;
+  color: #e5c4a7;
+}
+.queued-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.queued-copy strong {
+  flex-shrink: 0;
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #e0a878;
+}
+.queued-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #eadbcd;
+}
+.queued-message small {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: #b9a595;
+}
+.queued-message > button:last-child {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 26px;
+  min-height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #c7b09f;
+}
+.queued-message > button:last-child:hover {
+  background: #493121;
+}
+/* File suggestions open upward from the composer, over the transcript. */
+.composer {
+  position: relative;
+}
+.mention-popup {
+  position: absolute;
+  left: 10px;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  width: min(460px, calc(100% - 20px));
+  border: 1px solid #70503c;
+  border-radius: 10px;
+  background: #24201e;
+  box-shadow: 0 10px 34px #0007;
+  overflow: hidden;
+}
+.mention-popup ul {
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  max-height: 232px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3f373d transparent;
+}
+.mention-popup li {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font:
+    11px 'SFMono-Regular',
+    Consolas,
+    monospace;
+  color: #e3d5ca;
+  cursor: pointer;
+}
+.mention-popup li strong {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.mention-popup li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #a8958a;
+}
+.mention-popup li[aria-selected='true'] {
+  background: #4a3122;
+  color: #f7d3b8;
+}
+.mention-popup li[aria-selected='true'] span {
+  color: #d9bca6;
+}
+.mention-popup p {
+  margin: 0;
+  padding: 9px 12px;
+  font-size: 11px;
+  color: #b9a595;
+}
+.mention-popup .mention-note {
+  padding: 6px 12px 7px;
+  border-top: 1px solid #3a2e28;
+  font-size: 9px;
+  color: #a8958a;
+}
+@media (max-width: 680px) {
+  .queued-message {
+    flex-wrap: wrap;
+  }
+  .queued-hint {
+    order: 3;
+    width: 100%;
+  }
+}

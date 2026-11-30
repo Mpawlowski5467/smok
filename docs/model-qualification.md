@@ -101,13 +101,19 @@ Selection rules are fixed before the live run:
 - Fewer than three distinct tasks or fewer than two repeats for any task produce
   `exploratory`.
 - Any paired pass, correctness, verification, or scope regression produces `tradeoff`.
-- With sufficient complete coverage and no observed regression, a candidate pass gain
-  produces `candidate_supported`. Without a pass gain, at least three shared passing
-  pairs and a median per-pair time reduction of 10% or more produce the same verdict.
+- With sufficient complete coverage and no observed regression, `candidate_supported`
+  also requires at least six distinct tasks and an exact paired sign test over tasks
+  with p < 0.05: for the pass gain, or, without a pass gain, for time on at least three
+  shared passing pairs together with a median per-pair time reduction of 10% or more.
+- An observed advantage that misses those thresholds is `insufficient_evidence`.
 - Otherwise the verdict is `no_clear_preference`.
 
-These are transparent selection heuristics, not statistical significance tests or a
-claim of general reliability. A supported candidate may still fail cases that baseline
+Reports also give pass rates with Wilson 95% intervals, per-task flakiness across
+repeats, and capability separately from process compliance. The test is not corrected
+for trying many candidates. Before 30 November 2026 a pass gain alone produced
+`candidate_supported`; earlier reports keep the verdict recorded at the time.
+
+Significance on this suite is still not a claim of general reliability. A supported candidate may still fail cases that baseline
 also failed. Always inspect the individual results and remaining failures. Cache state,
 sampling, machine load, and execution order affect timing; no server compute-time claim
 is made. Local API cost excludes hardware and electricity.
