@@ -1,0 +1,52 @@
+{
+  "model": "qwen2.5-coder:3b",
+  "context_window": 16384,
+  "repeats": 3,
+  "measured": "the request immediately after a todo update, cache already warm",
+  "old_layout": {
+    "prompt_tokens": 8165,
+    "prompt_seconds": 6.172,
+    "wall_seconds": 6.338
+  },
+  "new_layout": {
+    "prompt_tokens": 8171,
+    "prompt_seconds": 0.15,
+    "wall_seconds": 0.319
+  },
+  "runs": {
+    "old": [
+      {
+        "prompt_tokens": 8165,
+        "prompt_seconds": 5.701,
+        "wall_seconds": 5.851
+      },
+      {
+        "prompt_tokens": 8165,
+        "prompt_seconds": 6.172,
+        "wall_seconds": 6.338
+      },
+      {
+        "prompt_tokens": 8165,
+        "prompt_seconds": 6.744,
+        "wall_seconds": 6.921
+      }
+    ],
+    "new": [
+      {
+        "prompt_tokens": 8171,
+        "prompt_seconds": 0.15,
+        "wall_seconds": 0.308
+      },
+      {
+        "prompt_tokens": 8171,
+        "prompt_seconds": 0.156,
+        "wall_seconds": 0.329
+      },
+      {
+        "prompt_tokens": 8171,
+        "prompt_seconds": 0.145,
+        "wall_seconds": 0.319
+      }
+    ]
+  }
+}

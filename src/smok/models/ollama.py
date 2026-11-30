@@ -98,6 +98,19 @@ async def stream_objects(url, headers, payload, *, timeout, client=None):  # noq
     try:
         async with client.stream("POST", url, headers=headers, json=payload) as response:
             if response.status_code != 200:
+                # The response body can echo prompts; only request facts are reported.
+                model = str(payload.get("model", ""))[:120]
+                if response.status_code == 404 and model:
+                    raise ModelError(
+                        f"Provider returned HTTP 404: Ollama has no installed model named "
+                        f"{model!r}. Install it with `ollama pull {model}`, or choose an "
+                        "installed model (`ollama list`) with --model or the model picker."
+                    )
+                if response.status_code == 400 and payload.get("tools"):
+                    raise ModelError(
+                        "Provider returned HTTP 400. This model may not support tool calling, "
+                        "which Smok requires; choose a tool-capable model."
+                    )
                 raise ModelError(
                     f"Provider returned HTTP {response.status_code}. Check model and key."
                 )
