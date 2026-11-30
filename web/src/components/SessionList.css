@@ -138,3 +138,67 @@
     transition: none;
   }
 }
+
+/* Chats found by the text of their messages, listed under the title matches. */
+.message-search {
+  margin-top: 10px;
+  padding-top: 4px;
+  border-top: 1px solid #382d27;
+}
+.message-search > p {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.message-search .search-incomplete {
+  color: #e0b48c;
+}
+.search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.search-result:hover:not(:disabled),
+.search-result.selected {
+  background: #2c2622;
+}
+.search-result strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e9d8c9;
+}
+.search-result small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #b9a99d;
+  overflow-wrap: anywhere;
+}
+.search-result small > span {
+  margin-right: 6px;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #b08b72;
+}
+.search-result mark {
+  border-radius: 2px;
+  background: #6b4424;
+  color: #ffe0c2;
+}

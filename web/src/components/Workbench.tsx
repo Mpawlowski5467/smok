@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -20,6 +20,7 @@ import {
   type WorkbenchSnapshot,
   type WorkbenchTask,
 } from '../lib/api';
+import { pollWhileVisible } from '../lib/polling';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 import { Diff } from './Transcript';
@@ -100,8 +101,12 @@ function labChecks(run: WorkbenchRun): CheckEvidence[] {
   return found;
 }
 
-export function Workbench({
+// Memoized: with stable props from the workspace, a streamed token does not re-render
+// the panel. `activityKey` moves only when the session meaningfully advances.
+export const Workbench = memo(function Workbench({
   session,
+  activityKey,
+  failed,
   sessions,
   models,
   onClose,
@@ -111,6 +116,10 @@ export function Workbench({
   onVerification,
 }: {
   session: SessionView;
+  /** Changes when the chat's event log advances; see `activityKey` in lib/polling. */
+  activityKey: string;
+  /** The chat's latest event is an error. */
+  failed: boolean;
   sessions: Data[];
   models: Data[];
   onClose: () => void;
@@ -143,8 +152,8 @@ export function Workbench({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState('');
-  const [now, setNow] = useState(Date.now());
-  const [activityAt, setActivityAt] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [activityAt, setActivityAt] = useState(() => Date.now());
   const revision = useRef(-1);
   const mounted = useRef(true);
   const request = useRef(0);
@@ -163,14 +172,18 @@ export function Workbench({
     runPending.filter(
       ({ approval }) => !sessionPending.some((item) => item.request_id === approval.request_id),
     ).length;
-  const lastEvent = session.events?.at(-1);
-  const activity = JSON.stringify([
-    lastEvent,
-    running.map((run) => [run.id, run.status, run.pending, run.activity_cursor]),
-  ]);
+  const runActivity = useMemo(
+    () =>
+      JSON.stringify(
+        (snapshot?.runs || [])
+          .filter((run) => run.session_id === session.id && active(run))
+          .map((run) => [run.id, run.status, run.pending, run.activity_cursor]),
+      ),
+    [snapshot, session.id],
+  );
   useEffect(() => {
     setActivityAt(Date.now());
-  }, [activity]);
+  }, [activityKey, runActivity]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(timer);
@@ -181,7 +194,7 @@ export function Workbench({
       sessionRuns[0]?.status,
     ) ||
     ['failed', 'conflict', 'unverified', 'denied'].includes(sessionRuns[0]?.result?.status) ||
-    lastEvent?.type === 'error';
+    failed;
   const dragon = permissionCount
     ? 'Needs your decision'
     : staleActivity
@@ -225,13 +238,14 @@ export function Workbench({
   useEffect(() => {
     mounted.current = true;
     void refresh();
-    const timer = setInterval(() => {
+    // A hidden tab stops asking; it refreshes once when it is shown again.
+    const stop = pollWhileVisible(() => {
       void refresh(true);
     }, 2500);
     return () => {
       mounted.current = false;
       request.current += 1;
-      clearInterval(timer);
+      stop();
     };
   }, [refresh]);
   const perform = async (name: string, action: () => Promise<void>) => {
@@ -590,7 +604,7 @@ export function Workbench({
       </div>
     </Dialog>
   );
-}
+});
 
 function Plan({
   snapshot,
@@ -622,12 +636,14 @@ function Plan({
   const [noteKind, setNoteKind] = useState('memory');
   const [noteTask, setNoteTask] = useState('');
   const [notePath, setNotePath] = useState('');
+  const savedLevel = snapshot.scope.level;
+  const savedConstraints = snapshot.scope.constraints.join('\n');
   useEffect(() => {
     if (!scopeDirty) {
-      setLevel(snapshot.scope.level);
-      setConstraints(snapshot.scope.constraints.join('\n'));
+      setLevel(savedLevel);
+      setConstraints(savedConstraints);
     }
-  }, [snapshot.scope.level, snapshot.scope.constraints.join('\n'), scopeDirty]);
+  }, [savedLevel, savedConstraints, scopeDirty]);
   const resolved = (task: WorkbenchTask) =>
     task.dependencies.every((id) =>
       successful(snapshot.tasks.find((item) => item.id === id)?.status),
@@ -1100,7 +1116,7 @@ function Lab({
   const [consumerPath, setConsumerPath] = useState('');
   const [consumerCheck, setConsumerCheck] = useState('');
   const [consumerIds, setConsumerIds] = useState<string[]>([]);
-  const [timeout, setTimeout] = useState(30);
+  const [commandTimeout, setCommandTimeout] = useState(30);
   const checkpoints = (session.checkpoints || []).filter((item: Data) => !item.abandoned);
   const names: Record<string, string> = {
     hypotheses: 'Test two hypotheses',
@@ -1126,7 +1142,7 @@ function Lab({
       'Drive a local app with explicit selectors, capture evidence, and optionally compare a second local URL. Browser dependencies must be installed.',
   };
   const submit = async () => {
-    let data: Data = { timeout_seconds: timeout };
+    let data: Data = { timeout_seconds: commandTimeout };
     if (kind === 'hypotheses')
       data = {
         ...data,
@@ -1543,8 +1559,8 @@ function Lab({
                   type="number"
                   min="1"
                   max="300"
-                  value={timeout}
-                  onChange={(event) => setTimeout(Number(event.target.value))}
+                  value={commandTimeout}
+                  onChange={(event) => setCommandTimeout(Number(event.target.value))}
                 />
               </label>
             )}

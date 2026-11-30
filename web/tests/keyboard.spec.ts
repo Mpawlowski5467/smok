@@ -1,0 +1,233 @@
+import { expect, test, type Page } from '@playwright/test';
+import { liveSession, releaseIdleSessions } from './support/live-session';
+
+test.afterEach(async ({ page }) => releaseIdleSessions(page));
+
+const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+
+/** Count stop requests for one session without touching the real turn. */
+async function captureStops(page: Page, id: string) {
+  const stops: string[] = [];
+  await page.route(`**/api/sessions/${id}/stop`, async (route) => {
+    stops.push(route.request().method());
+    await route.fulfill({ json: { ok: true } });
+  });
+  return stops;
+}
+
+test('Esc stops the running turn from the composer or the transcript, and nowhere else', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  const stops = await captureStops(page, session.id);
+  const composer = page.getByRole('textbox', { name: 'Message Smok' });
+
+  // Nothing is running: Esc in the composer is inert.
+  await composer.focus();
+  await page.keyboard.press('Escape');
+  session.start('Count the files.');
+  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
+  expect(stops).toEqual([]);
+
+  // Focus elsewhere in the page: the session search keeps Esc for itself.
+  await page.getByRole('textbox', { name: 'Search sessions' }).focus();
+  await page.keyboard.press('Escape');
+  // An open dialog closes on Esc and the turn keeps running.
+  await page.getByRole('button', { name: 'Changes and verification', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Changes and verification', exact: true }),
+  ).toBeFocused();
+  // So does the command palette.
+  await composer.focus();
+  await page.keyboard.press(`${modifier}+k`);
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(stops).toEqual([]);
+
+  // From the composer, one press stops the turn.
+  await page.keyboard.press('Escape');
+  await expect.poll(() => stops).toEqual(['POST']);
+  // The transcript is focusable for keyboard scrolling and accepts Esc as well.
+  await page.getByRole('log', { name: 'Conversation' }).focus();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => stops).toEqual(['POST', 'POST']);
+
+  session.finish('cancelled');
+  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
+  await composer.focus();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(stops).toHaveLength(2);
+});
+
+test('the command palette lists actions, filters, and is fully keyboard operable', async ({
+  page,
+}, testInfo) => {
+  const session = await liveSession(page);
+  const stops = await captureStops(page, session.id);
+  const composer = page.getByRole('textbox', { name: 'Message Smok' });
+  await composer.fill('Half-written thought');
+  await page.keyboard.press(`${modifier}+k`);
+
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const search = palette.getByRole('combobox', { name: 'Search commands' });
+  const options = palette.getByRole('option');
+  await expect(search).toBeFocused();
+  await expect(palette.getByRole('listbox', { name: 'Commands' })).toBeVisible();
+  for (const label of [
+    'New chat',
+    'Stop the running turn',
+    'Switch to Plan mode',
+    'Switch to Build mode',
+    'Open settings',
+    'Open workbench',
+    'Compact context',
+    'Focus the message box',
+  ])
+    await expect(palette.getByRole('option', { name: label })).toBeVisible();
+  // Recent sessions follow the actions; the current session is not offered.
+  await expect(palette.getByRole('group', { name: 'Recent sessions' })).toBeVisible();
+  // Unavailable actions are announced as disabled and skipped by the arrow keys.
+  await expect(palette.getByRole('option', { name: 'Stop the running turn' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(palette.getByRole('option', { name: 'Switch to Build mode' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  const selected = palette.locator('[role="option"][aria-selected="true"]');
+  await expect(selected).toHaveText(/New chat/);
+  await expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    (await selected.getAttribute('id'))!,
+  );
+  await page.keyboard.press('ArrowDown');
+  await expect(selected).toHaveText(/Switch to Plan mode/);
+  await expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    (await selected.getAttribute('id'))!,
+  );
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  // Wraps to the last entry.
+  await expect(selected).toHaveAttribute('id', (await options.last().getAttribute('id'))!);
+  await page.screenshot({
+    path: testInfo.outputPath('command-palette-desktop.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  // Focus stays inside the palette.
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(
+      true,
+    );
+  }
+  await search.focus();
+  await search.fill('zzz no such command');
+  await expect(options).toHaveCount(0);
+  await expect(palette.getByRole('status')).toHaveText('No matching commands.');
+  await page.keyboard.press('Enter');
+  await expect(palette).toBeVisible();
+
+  await search.fill('plan mode');
+  await expect(options).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(page.locator('.mode-switch .active')).toHaveText('Plan');
+  // The draft is intact and the composer has focus again.
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue('Half-written thought');
+
+  // The shortcut toggles; closing without a command returns focus where it was.
+  await page.getByRole('textbox', { name: 'Search sessions' }).focus();
+  await page.keyboard.press(`${modifier}+k`);
+  await expect(palette).toBeVisible();
+  await page.keyboard.press(`${modifier}+k`);
+  await expect(palette).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Search sessions' })).toBeFocused();
+
+  // While a turn runs, Stop is available from the palette.
+  session.start('Keep working.');
+  await page.keyboard.press(`${modifier}+k`);
+  await search.fill('stop');
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => stops).toEqual(['POST']);
+  session.finish('cancelled');
+});
+
+test('palette commands open panels, start chats and switch to recent sessions', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const search = palette.getByRole('combobox', { name: 'Search commands' });
+  const run = async (query: string) => {
+    await page.keyboard.press(`${modifier}+k`);
+    await search.fill(query);
+    await expect(palette.getByRole('option')).not.toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(palette).toHaveCount(0);
+  };
+
+  await run('open settings');
+  await expect(page.getByRole('dialog')).toContainText('Models');
+  // The shortcut does not stack a palette on top of another dialog.
+  await page.keyboard.press(`${modifier}+k`);
+  await expect(palette).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+
+  await run('workbench');
+  await expect(page.locator('.workbench')).toBeVisible();
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+
+  await run('focus message');
+  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toBeFocused();
+
+  // Clicking an entry works too.
+  await page.keyboard.press(`${modifier}+k`);
+  await palette.getByRole('option', { name: 'New chat' }).click();
+  await expect(palette).toHaveCount(0);
+  await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
+    'data-session-id',
+    session.id,
+  );
+  const created = await page.locator('.session-row.selected').getAttribute('data-session-id');
+
+  // The session we just left is now a recent session.
+  await page.keyboard.press(`${modifier}+k`);
+  const recent = palette.getByRole('group', { name: 'Recent sessions' }).getByRole('option');
+  await expect(recent.first()).toBeVisible();
+  await recent.first().click();
+  await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
+    'data-session-id',
+    created!,
+  );
+});
+
+test('the command palette fits a phone screen', async ({ page }, testInfo) => {
+  await liveSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press(`${modifier}+k`);
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(palette).toBeInViewport({ ratio: 1 });
+  await expect(palette.getByRole('option', { name: 'New chat' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.screenshot({
+    path: testInfo.outputPath('command-palette-mobile.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+});

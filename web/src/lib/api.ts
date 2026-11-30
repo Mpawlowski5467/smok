@@ -243,7 +243,61 @@ export function reconcileEventSnapshot(
   });
 }
 
-export function mergeEvent(events: SmokEvent[], event: SmokEvent): SmokEvent[] {
+/**
+ * Put a longer, older window of the same log in front of the events already held.
+ *
+ * The rows on screen keep their objects (and so their keys, open state and any text
+ * still streaming); only the part of `incoming` that precedes them is added. Either
+ * window may be slightly ahead of the other while a turn runs. Returns nothing when the
+ * two cannot be lined up, so the caller can fall back to replacing the log.
+ */
+export function prependEarlierEvents(
+  previous: SmokEvent[],
+  incoming: SmokEvent[],
+  nextKey: () => number,
+): SmokEvent[] | undefined {
+  const used = new Set(previous.map((event) => event.uiKey));
+  const adopt = (event: SmokEvent) => {
+    let uiKey = nextKey();
+    while (used.has(uiKey)) uiKey = nextKey();
+    return { ...event, uiKey, live: false };
+  };
+  if (!previous.length) return incoming.map(adopt);
+  const signature = (event: SmokEvent) =>
+    durableEventIdentity(event) || JSON.stringify([event.type, event.data]);
+  const streamed = (event?: SmokEvent) =>
+    !!event && ['text_delta', 'reasoning_delta'].includes(event.type);
+  // A paragraph still being written differs between the two windows; line up the rest.
+  const held = previous
+    .slice(0, previous.length - (streamed(previous.at(-1)) ? 1 : 0))
+    .map(signature);
+  const settled = incoming.slice(0, incoming.length - (streamed(incoming.at(-1)) ? 1 : 0));
+  const fetched = settled.map(signature);
+  if (!held.length) return;
+  // Usually the fetched window ends where the held rows begin and run on.
+  let start = fetched.length - suffixOverlap(fetched, held);
+  if (start === fetched.length) {
+    // Otherwise the fetched window may already contain newer events than the socket
+    // has delivered: look for the held rows inside it.
+    start = -1;
+    search: for (let at = 0; at + held.length <= fetched.length; at++) {
+      for (let i = 0; i < held.length; i++) if (fetched[at + i] !== held[i]) continue search;
+      start = at;
+      break;
+    }
+    if (start < 0) return;
+  }
+  return [...settled.slice(0, start).map(adopt), ...previous];
+}
+
+/** Rows kept in the browser unless a longer history was loaded for the session. */
+export const defaultEventCap = 400;
+
+export function mergeEvent(
+  events: SmokEvent[],
+  event: SmokEvent,
+  cap = defaultEventCap,
+): SmokEvent[] {
   const last = events.at(-1);
   if (
     ['text_delta', 'reasoning_delta'].includes(event.type) &&
@@ -260,7 +314,7 @@ export function mergeEvent(events: SmokEvent[], event: SmokEvent): SmokEvent[] {
         data: { ...event.data, text: (last.data.text + event.data.text).slice(-100000) },
       },
     ];
-  return [...events, event].slice(-400);
+  return [...events, event].slice(-cap);
 }
 export const number = (n: number = 0) =>
   new Intl.NumberFormat('en-US', {

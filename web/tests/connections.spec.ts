@@ -529,3 +529,34 @@ test('OpenRouter authorization refreshes saved API credentials and exposes model
   );
   expect(fixture.authorizations()).toHaveLength(1);
 });
+
+test('an authorized key that is waiting to be saved says so instead of asking for the browser', async ({
+  page,
+}) => {
+  const fixture = await connectionFixture(page);
+  await page.getByLabel('API provider', { exact: true }).selectOption('openrouter');
+  const card = page.getByLabel('Official sign-in status', { exact: true });
+  await expect(card.getByText('Waiting for browser sign-in', { exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Open sign-in page', exact: true })).toBeVisible();
+  await expect(card).toContainText('after you finish in your browser');
+
+  // The browser step is over, but a running chat turn delays saving the key.
+  const login = [...fixture.logins.values()][0];
+  const message =
+    'OpenRouter authorized Smok. The new key is saved as soon as the current action finishes; keep Smok open.';
+  Object.assign(login, { pending_save: true, url: null, message });
+  await expect(card.getByText('Authorized · saving your key', { exact: true })).toBeVisible();
+  await expect(card.getByRole('status')).toHaveText(message);
+  await expect(card.getByText('Waiting for browser sign-in', { exact: true })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Open sign-in page', exact: true })).toHaveCount(0);
+  await expect(card).not.toContainText('after you finish in your browser');
+  await expect(card).toContainText('Nothing more is needed in your browser.');
+
+  Object.assign(login, { pending_save: false });
+  fixture.complete(login);
+  await expect(card.getByText('Authorized · saving your key', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('OPENROUTER_API_KEY', { exact: true })).toHaveAttribute(
+    'placeholder',
+    /Configured/,
+  );
+});

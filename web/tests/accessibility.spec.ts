@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test';
+import { liveSession, releaseIdleSessions } from './support/live-session';
+
+test.afterEach(async ({ page }) => releaseIdleSessions(page));
+
+test('the transcript is a polite log that holds back a paragraph still being written', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  session.start('Describe the project.');
+  const log = page.getByRole('log', { name: 'Conversation' });
+  await expect(log).toBeVisible();
+  await expect(log).toHaveAttribute('aria-busy', 'false');
+  session.emit('text_delta', { text: 'The project ' });
+  await expect(log).toHaveAttribute('aria-busy', 'true');
+  session.emit('text_delta', { text: 'has one file.' });
+  await expect(log.locator('.assistant-message')).toContainText('The project has one file.');
+  // The working indicator announces its state politely.
+  await expect(page.getByLabel('Run activity', { exact: true }).getByRole('status')).toHaveText(
+    'Writing a response',
+  );
+  session.finish();
+  await expect(log).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByLabel('Run activity', { exact: true }).getByRole('status')).toHaveText(
+    'Finished',
+  );
+});
+
+test('mode buttons report their pressed state and the context meter its value', async ({
+  page,
+}) => {
+  await liveSession(page);
+  const mode = page.getByRole('group', { name: 'Agent mode' });
+  const build = mode.getByRole('button', { name: 'Build', exact: true });
+  const plan = mode.getByRole('button', { name: 'Plan', exact: true });
+  await expect(build).toHaveAttribute('aria-pressed', 'true');
+  await expect(plan).toHaveAttribute('aria-pressed', 'false');
+  await plan.click();
+  await expect(plan).toHaveAttribute('aria-pressed', 'true');
+  await expect(build).toHaveAttribute('aria-pressed', 'false');
+
+  const meter = page.getByRole('meter', { name: 'Working context used' });
+  await expect(meter).toHaveAttribute('aria-valuemin', '0');
+  await expect(meter).toHaveAttribute('aria-valuemax', '100');
+  const value = Number(await meter.getAttribute('aria-valuenow'));
+  expect(value).toBeGreaterThan(0);
+  expect(value).toBeLessThanOrEqual(100);
+  await expect(page.locator('.context-caption')).toContainText(`${value}% with output allowance`);
+});
+
+test('keyboard focus shows a ring on buttons and returns to the opener when a dialog closes', async ({
+  page,
+}) => {
+  await liveSession(page);
+  const ring = (label: string) =>
+    page.getByRole('button', { name: label, exact: true }).evaluate((node) => {
+      const style = getComputedStyle(node);
+      return `${style.outlineStyle} ${style.outlineWidth}`;
+    });
+  const verification = page.getByRole('button', { name: 'Changes and verification', exact: true });
+  // A pointer click leaves no ring; reaching the button by keyboard draws one.
+  await page.getByRole('button', { name: 'Open workbench', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(verification).toBeFocused();
+  expect(await ring('Changes and verification')).toBe('solid 2px');
+  expect(await ring('Open workbench')).not.toBe('solid 2px');
+  for (const label of ['New session', 'Settings', 'Toggle context panel']) {
+    await page.getByRole('button', { name: label, exact: true }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    expect(await ring(label), label).toBe('solid 2px');
+  }
+
+  await verification.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(verification).toBeFocused();
+
+  // A dialog opened from another dialog still returns to the control that began it.
+  const setup = page.getByRole('button', { name: 'Setup checks', exact: true });
+  await setup.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Open model settings', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Models');
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(setup).toBeFocused();
+});

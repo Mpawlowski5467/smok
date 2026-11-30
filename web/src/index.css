@@ -1,4 +1,9 @@
 @import 'tailwindcss';
+/* Tooling and tests are not UI; keep their words out of utility-class detection. */
+@source not "../eslint.config.js";
+@source not "../vitest.config.ts";
+@source not "../tests";
+@source not "./**/*.test.{ts,tsx}";
 
 /* Workbench keeps project planning and run evidence in one navigable surface. */
 .dialog-content:has(.workbench) {
@@ -491,6 +496,13 @@ textarea {
 }
 button {
   cursor: pointer;
+}
+/* Keyboard focus is always visible; pointer clicks do not leave a ring behind. */
+button:focus-visible,
+summary:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
 }
 button:disabled {
   opacity: 0.4;
@@ -1019,6 +1031,20 @@ strong {
   width: 100%;
   margin: 0 auto;
   padding: 28px 40px 35px;
+}
+.history-window {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 18px;
+  text-align: center;
+}
+.transcript-log:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 6px;
+  border-radius: 8px;
 }
 .welcome {
   text-align: center;
@@ -1617,6 +1643,27 @@ strong {
   color: #78666e;
   margin-left: 10px;
 }
+.message .message-body {
+  position: relative;
+}
+.message-copy {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  opacity: 0;
+}
+.message:hover .message-copy,
+.message-copy:focus-visible {
+  opacity: 1;
+}
+.message-copy:disabled {
+  cursor: not-allowed;
+}
+@media (hover: none) {
+  .message-copy {
+    opacity: 1;
+  }
+}
 .user-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1710,6 +1757,24 @@ strong {
 .tool-call[open] summary > svg:first-child {
   transform: rotate(90deg);
 }
+.tool-name {
+  flex-shrink: 0;
+}
+.tool-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #d9b79f;
+}
+.tool-partial {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid #7a5a45;
+  border-radius: 9px;
+  font: 9px system-ui;
+  color: #e6b083;
+}
 .tool-status {
   margin-left: auto;
   font: 9px system-ui;
@@ -1776,6 +1841,70 @@ strong {
   border-color: #76403e;
   color: #efb2a3;
 }
+/* Quiet, one-line facts about the run: pruned context, an unavailable undo. */
+.event-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 12px 43px;
+  font-size: 10px;
+  line-height: 1.7;
+  color: #b9a595;
+}
+.event-notice > svg {
+  margin-top: 2px;
+  color: #c99c80;
+}
+.event-notice strong {
+  font-weight: 600;
+  color: #e3c5b3;
+}
+.unrestorable code {
+  margin-right: 6px;
+  color: #e7aa8c;
+  overflow-wrap: anywhere;
+}
+.hunk-review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+}
+.hunk-card {
+  border: 1px solid #4a3a36;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #221d20;
+}
+.hunk-card .diff {
+  margin: 0 !important;
+  border-bottom: 0;
+}
+.hunk-choice {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+  color: #e3c5b3;
+  cursor: pointer;
+}
+.hunk-choice input {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  accent-color: var(--ember);
+}
+.hunk-skipped {
+  border-style: dashed;
+}
+.hunk-skipped .diff {
+  opacity: 0.45;
+}
+.hunk-skipped .hunk-choice {
+  color: var(--muted);
+  text-decoration: line-through;
+}
 .approval {
   margin: 20px 0 20px 43px;
   padding: 17px;
@@ -1820,10 +1949,31 @@ strong {
   overflow: auto;
   font-size: 10px;
 }
+.event-banner:has(.recovery-actions) {
+  flex-wrap: wrap;
+}
+.banner-message {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recovery-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+}
+.event-banner .recovery-actions {
+  margin: -3px -5px -3px 0;
+}
 .turn-end {
   font-size: 10px;
   text-align: center;
   margin: 16px;
+}
+.turn-end .recovery-actions {
+  margin-left: 10px;
+  vertical-align: middle;
 }
 .working {
   display: flex;

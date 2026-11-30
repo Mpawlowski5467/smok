@@ -1,5 +1,5 @@
 import { ChevronDown, RefreshCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { Button } from './ui/button';
 import type { ContextLimitsData, Data } from '@/lib/api';
 import { contextDescription, ContextLimits } from './ContextLimits';
@@ -108,6 +108,7 @@ export function ModelPicker({
   issue,
   onSelect,
   onRefresh,
+  selectRef,
 }: {
   models: ModelChoice[];
   value: string;
@@ -118,6 +119,8 @@ export function ModelPicker({
   issue: string;
   onSelect: (choice: ModelChoice) => void;
   onRefresh: () => void;
+  /** Lets the surrounding screen move focus here, for example after a failed turn. */
+  selectRef?: Ref<HTMLSelectElement>;
 }) {
   const requestedModel = useRef<string | null>(null);
   const previousModel = useRef(value);
@@ -155,6 +158,7 @@ export function ModelPicker({
       <div className={'model-picker' + (changed ? ' model-just-changed' : '')}>
         <span className={needsAttention ? 'offline-dot' : 'local-dot'} />
         <select
+          ref={selectRef}
           aria-label="Active model"
           disabled={disabled}
           value={value}

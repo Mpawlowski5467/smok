@@ -11,6 +11,34 @@ export type ActivityPhase =
   | 'error'
   | 'reconnecting';
 
+/** Tool arguments arrive as JSON text that may be partial, empty, or not an object. */
+export function toolArguments(value: unknown): Data {
+  let parsed = value;
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Data) : {};
+}
+
+/** The one argument that tells a person what a tool call is about. */
+export function toolDetail(data: Data): string {
+  const args = toolArguments(data.arguments);
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const path = text(args.path) || text(args.file_path);
+  const command = text(args.command) || text(args.cmd);
+  const pattern = text(args.pattern) || text(args.query);
+  const detail = command
+    ? command.split('\n')[0] + (command.includes('\n') ? ' …' : '')
+    : pattern
+      ? pattern + (path ? ' in ' + path : '')
+      : path || text(args.url);
+  return detail.length > 180 ? detail.slice(0, 179) + '…' : detail;
+}
+
 export function toolActivity(data: Data) {
   const name = String(data.name || data.tool || 'Tool');
   const labels: Record<string, string> = {
@@ -26,19 +54,7 @@ export function toolActivity(data: Data) {
     write_file: 'Writing a file',
     apply_patch: 'Applying changes',
   };
-  let args = data.arguments;
-  if (typeof args === 'string') {
-    try {
-      args = JSON.parse(args);
-    } catch {
-      args = {};
-    }
-  }
-  const detail = args?.path || args?.command || args?.pattern || '';
-  return {
-    label: labels[name] || name.replaceAll('_', ' '),
-    detail: typeof detail === 'string' ? detail.slice(0, 180) : '',
-  };
+  return { label: labels[name] || name.replaceAll('_', ' '), detail: toolDetail(data) };
 }
 
 /** Derive activity only from observed events in the latest main-agent turn. */

@@ -24,7 +24,7 @@ export function ActivityPanel({
     () => turnActivity(events, busy, pending, connection === 'Connected'),
     [events, busy, pending, connection],
   );
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState(false);
   const notesElement = useRef<HTMLDivElement>(null);
   const followNotes = useRef(true);

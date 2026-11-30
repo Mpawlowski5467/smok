@@ -48,6 +48,125 @@ function Summary({ session, brief = false }: { session: Data; brief?: boolean })
   );
 }
 
+type MessageMatch = { role: string; text: string };
+type SearchResult = { id: string; title: string; updated: string; matches: MessageMatch[] };
+type SearchOutcome = { query: string; results: SearchResult[]; complete: boolean; issue?: string };
+
+/** The snippet with each occurrence of the search text marked. */
+function Marked({ text, term }: { text: string; term: string }) {
+  const parts: (string | { hit: string })[] = [];
+  const lower = text.toLowerCase();
+  const needle = term.toLowerCase();
+  let from = 0;
+  for (let at = lower.indexOf(needle); needle && at >= 0; at = lower.indexOf(needle, from)) {
+    if (at > from) parts.push(text.slice(from, at));
+    parts.push({ hit: text.slice(at, at + needle.length) });
+    from = at + needle.length;
+  }
+  parts.push(text.slice(from));
+  return (
+    <>
+      {parts.map((part, index) =>
+        typeof part === 'string' ? part : <mark key={index}>{part.hit}</mark>,
+      )}
+    </>
+  );
+}
+
+/**
+ * Chats whose prompts or replies contain the searched text. The request is debounced and
+ * an answer is shown only for the text that is still in the box.
+ */
+function MessageSearch({
+  query,
+  selected,
+  listed,
+  disabled,
+  onSelect,
+}: {
+  query: string;
+  selected: string;
+  /** Sessions already listed by their title. */
+  listed: ReadonlySet<string>;
+  disabled: boolean;
+  onSelect: (id: string) => void | Promise<void>;
+}) {
+  const term = query.trim();
+  const searchable = term.length >= 2 && term.length <= 200;
+  const [outcome, setOutcome] = useState<SearchOutcome>();
+  const sequence = useRef(0);
+  useEffect(() => {
+    const request = ++sequence.current;
+    if (!searchable) return;
+    const timer = setTimeout(async () => {
+      try {
+        const found = await api<{ results: SearchResult[]; complete: boolean }>(
+          `/sessions/search?query=${encodeURIComponent(term)}&limit=30`,
+        );
+        if (request === sequence.current)
+          setOutcome({ query: term, results: found.results || [], complete: !!found.complete });
+      } catch (error) {
+        if (request === sequence.current)
+          setOutcome({
+            query: term,
+            results: [],
+            complete: true,
+            issue: String(error).replace(/^Error: /, ''),
+          });
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [term, searchable]);
+  if (!searchable) return null;
+  const current = outcome?.query === term ? outcome : undefined;
+  // A chat found only by its title is already listed above.
+  const rows = (current?.results || []).filter(
+    (row) => !listed.has(row.id) || row.matches.some((match) => match.role !== 'title'),
+  );
+  return (
+    <section className="message-search" aria-label="Matches in messages">
+      <div className="section-label">
+        IN MESSAGES {current && !current.issue && <span>{rows.length}</span>}
+      </div>
+      {!current ? (
+        <p role="status">Searching messages…</p>
+      ) : current.issue ? (
+        <p role="alert">{current.issue}</p>
+      ) : (
+        <>
+          {rows.map((row) => (
+            <button
+              type="button"
+              key={row.id}
+              data-search-session-id={row.id}
+              className={'search-result ' + (selected === row.id ? 'selected' : '')}
+              aria-current={selected === row.id ? 'page' : undefined}
+              disabled={disabled}
+              onClick={() => onSelect(row.id)}
+            >
+              <strong>{row.title}</strong>
+              {row.matches.map((match, index) => (
+                <small key={index}>
+                  <span>
+                    {match.role === 'user' ? 'You' : match.role === 'assistant' ? 'Smok' : 'Title'}
+                  </span>
+                  <Marked text={match.text} term={term} />
+                </small>
+              ))}
+            </button>
+          ))}
+          {!rows.length && <p role="status">No messages match.</p>}
+          {!current.complete && (
+            <p role="status" className="search-incomplete">
+              Search stopped early. Older chats were not searched; try a more specific phrase.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function SessionList({
   sessions,
   selected,
@@ -161,6 +280,7 @@ export function SessionList({
   const visible = sessions.filter((row) =>
     `${row.title} ${row.id}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const listed = new Set<string>(visible.map((row) => row.id));
   return (
     <>
       <div className="section-label session-list-heading">
@@ -248,9 +368,19 @@ export function SessionList({
         ))}
         {!visible.length && (
           <p className="chat-list-empty">
-            {search ? 'No matching chats.' : 'Your chats will appear here.'}
+            {search ? 'No chat titles match.' : 'Your chats will appear here.'}
           </p>
         )}
+        <MessageSearch
+          query={search}
+          selected={selected}
+          listed={listed}
+          disabled={disabled}
+          onSelect={(id) => {
+            setPreview(undefined);
+            return onSelect(id);
+          }}
+        />
       </nav>
       {undo && (
         <div className="chat-trash-undo" role="status">

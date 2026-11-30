@@ -454,7 +454,7 @@ export function ProjectHome({
                   <RefreshCw size={15} />
                 </Button>
               </div>
-              {!!data?.recent.length ? (
+              {data?.recent.length ? (
                 <div className="ph-project-grid">
                   {data.recent.map((project, index) => (
                     <article

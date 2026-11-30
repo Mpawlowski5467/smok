@@ -3,14 +3,29 @@ export type ProjectDraft = {
   attachments: { name: string; media_type: string; data: string }[];
   revision: number;
 };
-type WorkspaceNavigation = { selected: string; drafts: Record<string, ProjectDraft> };
+/** One follow-up per session, waiting for the running turn to finish. */
+export type QueuedMessage = { prompt: string; attachments: ProjectDraft['attachments'] };
+type WorkspaceNavigation = {
+  selected: string;
+  drafts: Record<string, ProjectDraft>;
+  queued?: Record<string, QueuedMessage>;
+};
+const validAttachments = (value: unknown) =>
+  Array.isArray(value) &&
+  value.every(
+    (attachment) =>
+      attachment &&
+      typeof attachment.name === 'string' &&
+      typeof attachment.media_type === 'string' &&
+      typeof attachment.data === 'string',
+  );
 const storageKey = 'smok.workspace-navigation.v1';
 let saveCurrentWorkspace: (() => void) | undefined;
 
 // sessionStorage is private to this browser tab and project origin. Desktop
 // projects retain their webviews; browser navigation needs this small handoff.
-export function restoreWorkspaceNavigation(): WorkspaceNavigation {
-  const empty = { selected: '', drafts: {} };
+export function restoreWorkspaceNavigation(): Required<WorkspaceNavigation> {
+  const empty = { selected: '', drafts: {}, queued: {} };
   try {
     const raw = sessionStorage.getItem(storageKey);
     if (!raw || raw.length > 5_000_000) return empty;
@@ -33,19 +48,32 @@ export function restoreWorkspaceNavigation(): WorkspaceNavigation {
         typeof draft.prompt !== 'string' ||
         !Number.isSafeInteger(draft.revision) ||
         draft.revision < 0 ||
-        !Array.isArray(draft.attachments) ||
-        !draft.attachments.every(
-          (attachment) =>
-            attachment &&
-            typeof attachment.name === 'string' &&
-            typeof attachment.media_type === 'string' &&
-            typeof attachment.data === 'string',
-        )
+        !validAttachments(draft.attachments)
       )
         continue;
       Object.defineProperty(drafts, id, { value: draft, enumerable: true, writable: true });
     }
-    return { selected: value.selected, drafts };
+    // Saved by newer pages only; older payloads simply have no queue.
+    const queued: Record<string, QueuedMessage> = {};
+    if (value.queued && typeof value.queued === 'object' && !Array.isArray(value.queued))
+      for (const [id, item] of Object.entries(value.queued)) {
+        const message = item as QueuedMessage;
+        if (
+          !id ||
+          id.length > 200 ||
+          !message ||
+          typeof message.prompt !== 'string' ||
+          !message.prompt.trim() ||
+          !validAttachments(message.attachments)
+        )
+          continue;
+        Object.defineProperty(queued, id, {
+          value: { prompt: message.prompt, attachments: message.attachments },
+          enumerable: true,
+          writable: true,
+        });
+      }
+    return { selected: value.selected, drafts, queued };
   } catch {
     return empty;
   }
@@ -65,12 +93,21 @@ export function persistWorkspaceNavigation(value: WorkspaceNavigation) {
   const drafts = Object.fromEntries(
     Object.entries(value.drafts).filter(([, draft]) => draft.prompt || draft.attachments.length),
   );
+  const queued = Object.fromEntries(
+    Object.entries(value.queued || {}).filter(([, message]) => message.prompt.trim()),
+  );
+  const unsent = Object.keys(drafts).length + Object.keys(queued).length;
   try {
-    const serialized = JSON.stringify({ version: 1, selected: value.selected, drafts });
+    const serialized = JSON.stringify({
+      version: 1,
+      selected: value.selected,
+      drafts,
+      ...(Object.keys(queued).length ? { queued } : {}),
+    });
     if (serialized.length > 5_000_000) throw new Error('Draft storage is full.');
     sessionStorage.setItem(storageKey, serialized);
   } catch {
-    if (Object.keys(drafts).length)
+    if (unsent)
       throw new Error(
         'Your draft could not be saved for switching projects. Copy it somewhere safe or clear it, then try again.',
       );

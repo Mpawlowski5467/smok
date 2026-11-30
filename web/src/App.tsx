@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { version } from '../package.json';
 import {
   ArrowDown,
@@ -11,7 +20,6 @@ import {
   GitBranch,
   History,
   LayoutDashboard,
-  ImagePlus,
   Menu,
   Mic,
   PanelRightClose,
@@ -23,7 +31,6 @@ import {
   Settings2,
   Share2,
   ShieldCheck,
-  Sparkles,
   Square,
   Terminal,
   Unplug,
@@ -65,17 +72,26 @@ const ProjectHome = lazy(() =>
 const ProjectDialog = lazy(() =>
   import('./components/ProjectHome').then((m) => ({ default: m.ProjectDialog })),
 );
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+);
 import { Transcript } from './components/Transcript';
+import { Composer } from './components/Composer';
 import { ActivityPanel } from './components/ActivityPanel';
 import { SessionList, type SessionChange } from './components/SessionList';
 import type { ModelChoice } from './components/ModelPicker';
+import type { PaletteCommand } from './components/CommandPalette';
 import { api, money, number, type Data, type SessionView } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
+import { lastUserPrompt } from './lib/turns';
+import { activityKey, pollWhileVisible } from './lib/polling';
 import {
   useSessionWorkspace,
   type Attachment,
   type SessionScope,
 } from './hooks/useSessionWorkspace';
+
+const noPending: Data[] = [];
 
 export default function App() {
   const share = location.pathname.match(/^\/share\/([\w-]+)$/);
@@ -154,10 +170,16 @@ function WorkspaceApp() {
       if (request === refreshSequence.current) report(error);
     }
   }, [report]);
-  const workspace = useSessionWorkspace(report, refreshSessions, (scope) => {
-    setCompletion({ ...scope, at: Date.now() });
-    void refreshModels(false);
-  });
+  // Assigned below, once the functions it needs exist.
+  const whenIdle = useRef<(scope: SessionScope, finishedNormally: boolean) => void>(() => {});
+  const workspace = useSessionWorkspace(
+    report,
+    (scope, finishedNormally) => whenIdle.current(scope, finishedNormally),
+    (scope) => {
+      setCompletion({ ...scope, at: Date.now() });
+      void refreshModels(false);
+    },
+  );
   const {
     selected,
     view,
@@ -170,18 +192,27 @@ function WorkspaceApp() {
     draft,
     setDraft,
     clearSubmittedDraft,
+    queued,
+    setQueued,
+    history: loadedHistory,
+    historyRevision,
+    loadingHistory,
+    loadEarlier,
     select: selectSession,
     open: openSession,
     branch: branchSession,
   } = workspace;
   const { prompt, attachments } = draft;
+  const latestAttachments = useRef(attachments);
+  useLayoutEffect(() => {
+    latestAttachments.current = attachments;
+  }, [attachments]);
   const sending = sendingSessions.has(selected);
   const setPrompt = (value: string | ((text: string) => string)) =>
     setDraft((d) => ({ prompt: typeof value === 'function' ? value(d.prompt) : value }));
   const setAttachments = (value: Attachment[] | ((items: Attachment[]) => Attachment[])) =>
     setDraft((d) => ({ attachments: typeof value === 'function' ? value(d.attachments) : value }));
   const scroll = useRef<HTMLDivElement>(null),
-    fileInput = useRef<HTMLInputElement>(null),
     textarea = useRef<HTMLTextAreaElement>(null),
     nearBottom = useRef(true),
     recognizer = useRef<any>(null);
@@ -195,9 +226,12 @@ function WorkspaceApp() {
     window.addEventListener('smok:open-projects', openProjects);
     return () => window.removeEventListener('smok:open-projects', openProjects);
   }, [openProjects]);
-  const reportFor = (scope: SessionScope, error: unknown) => {
-    if (current(scope)) report(error);
-  };
+  const reportFor = useCallback(
+    (scope: SessionScope, error: unknown) => {
+      if (current(scope)) report(error);
+    },
+    [current, report],
+  );
   const prepareNavigation = useCallback(() => {
     recognizer.current?.abort();
     setVoice(false);
@@ -238,7 +272,7 @@ function WorkspaceApp() {
       await navigation;
     }
   };
-  const openSettings = async () => {
+  const openSettings = useCallback(async () => {
     const scope = capture();
     const revision = ++panelRevision.current;
     try {
@@ -250,7 +284,7 @@ function WorkspaceApp() {
     } catch (e) {
       if (current(scope) && revision === panelRevision.current) report(e);
     }
-  };
+  }, [capture, current, report, setModal]);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -281,17 +315,37 @@ function WorkspaceApp() {
   useEffect(() => {
     if (bootstrap?.settings) void refreshModels(true);
   }, [bootstrap?.settings, refreshModels]);
+  // When earlier history is put in front, keep the rows the reader was looking at in
+  // place instead of jumping, and do not announce them as new messages.
+  const heightBefore = useRef(0);
+  const appliedHistory = useRef(historyRevision);
+  const historyJustLoaded = useRef(false);
+  useLayoutEffect(() => {
+    const element = scroll.current;
+    if (!element) return;
+    if (appliedHistory.current !== historyRevision) {
+      appliedHistory.current = historyRevision;
+      element.scrollTop += element.scrollHeight - heightBefore.current;
+      historyJustLoaded.current = true;
+    }
+    heightBefore.current = element.scrollHeight;
+  }, [events, historyRevision]);
   useEffect(() => {
+    if (historyJustLoaded.current) {
+      historyJustLoaded.current = false;
+      return;
+    }
     if (nearBottom.current) {
       scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'instant' });
       setNewMessages(false);
     } else setNewMessages(true);
   }, [events, view?.pending]);
+  const workspaceReady = !!bootstrap && bootstrap.mode !== 'projects';
   useEffect(() => {
-    if (!bootstrap || bootstrap.mode === 'projects') return;
-    const id = setInterval(refreshSessions, 7000);
-    return () => clearInterval(id);
-  }, [refreshSessions, bootstrap?.mode, !!bootstrap]);
+    if (!workspaceReady) return;
+    // The session list is not refreshed while the tab is in the background.
+    return pollWhileVisible(() => void refreshSessions(), 7000);
+  }, [refreshSessions, workspaceReady]);
   useEffect(() => {
     if (!completion) return;
     const timer = setTimeout(() => setCompletion(undefined), 5000);
@@ -302,32 +356,98 @@ function WorkspaceApp() {
     const timer = setTimeout(() => setFreshSession(''), 750);
     return () => clearTimeout(timer);
   }, [freshSession]);
+  const stopTurn = useCallback(() => {
+    const scope = capture();
+    if (!scope.id) return;
+    api(`/sessions/${scope.id}/stop`, 'POST', {}).catch((error) => reportFor(scope, error));
+  }, [capture, reportFor]);
+  // Esc is a stop key only for a turn this page drives, and only from the conversation.
+  const stoppable = !!view?.busy && !!view?.owned && !selecting;
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!bootstrap || bootstrap.mode === 'projects' || showProjects) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+      if (!workspaceReady || showProjects) return;
+      const command = e.metaKey || e.ctrlKey;
+      if (command && e.key === ',') {
         e.preventDefault();
         openSettings();
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      if (command && e.key === 'Enter') {
         e.preventDefault();
         newSession();
+      }
+      if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        if (modal === 'palette') {
+          e.preventDefault();
+          setModal('');
+        } else if (!modal && !document.querySelector('[role="dialog"]')) {
+          e.preventDefault();
+          recognizer.current?.abort();
+          setShowSessions(false);
+          setModal('palette');
+        }
+      }
+      if (
+        e.key === 'Escape' &&
+        !command &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        stoppable &&
+        !modal &&
+        !showSessions &&
+        // An open dialog, preview or toolbar popup owns Esc.
+        !document.querySelector('[role="dialog"], [role="tooltip"], .session-toolbar details[open]')
+      ) {
+        const focused = document.activeElement;
+        if (
+          !focused ||
+          focused === document.body ||
+          focused.closest('.composer-area, .chat-scroll')
+        ) {
+          e.preventDefault();
+          stopTurn();
+        }
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [bootstrap, showProjects, newSession, openSettings]);
-  const sessionRequest = async (suffix: string, method = 'GET', body?: unknown) => {
-    const scope = capture();
-    if (!scope.id || selecting) return;
-    try {
-      const result = await api<SessionView>(`/sessions/${scope.id}${suffix}`, method, body);
-      applyView(scope, result);
-      return current(scope) ? result : undefined;
-    } catch (error) {
-      reportFor(scope, error);
-    }
-  };
+  }, [
+    workspaceReady,
+    showProjects,
+    showSessions,
+    modal,
+    stoppable,
+    newSession,
+    openSettings,
+    setModal,
+    stopTurn,
+  ]);
+  const sessionRequest = useCallback(
+    async (suffix: string, method = 'GET', body?: unknown) => {
+      const scope = capture();
+      if (!scope.id || selecting) return;
+      try {
+        const result = await api<SessionView>(`/sessions/${scope.id}${suffix}`, method, body);
+        applyView(scope, result);
+        return current(scope) ? result : undefined;
+      } catch (error) {
+        reportFor(scope, error);
+      }
+    },
+    [capture, selecting, applyView, current, reportFor],
+  );
+  // Stable callbacks for the memoized Workbench.
+  const closeModal = useCallback(() => setModal(''), [setModal]);
+  const openVerification = useCallback(() => setModal('verification'), [setModal]);
+  const refreshWorkbenchSession = useCallback(async () => {
+    await sessionRequest('');
+    await refreshSessions();
+  }, [sessionRequest, refreshSessions]);
+  const stopFromWorkbench = useCallback(async () => {
+    await api(`/sessions/${selected}/stop`, 'POST', {});
+    await sessionRequest('');
+  }, [selected, sessionRequest]);
   const update = (body: Data) => sessionRequest('', 'PATCH', body);
   const run = async (action: string, data: Data = {}) => {
     const scope = capture();
@@ -341,27 +461,31 @@ function WorkspaceApp() {
       reportFor(scope, error);
     }
   };
-  const send = async () => {
-    const scope = capture();
-    if (
-      !prompt.trim() ||
-      sending ||
-      view?.busy ||
-      !view?.owned ||
-      selecting ||
-      changingModelRef.current ||
-      !scope.id
-    )
-      return;
-    const submittedRevision = draft.revision;
+  /** Whether a new prompt may start a turn in the selected session right now. */
+  const canPrompt = (scope: SessionScope) =>
+    !sending &&
+    !view?.busy &&
+    !!view?.owned &&
+    !selecting &&
+    !changingModelRef.current &&
+    !!scope.id;
+  const postPrompt = async (
+    scope: SessionScope,
+    text: string,
+    images: { media_type: string; data: string }[],
+    accepted?: () => void,
+  ) => {
     setCompletion(undefined);
     setSendingSessions((ids) => new Set(ids).add(scope.id));
     try {
       await api(`/sessions/${scope.id}/actions`, 'POST', {
         action: 'prompt',
-        data: { prompt, images: attachments.map(({ media_type, data }) => ({ media_type, data })) },
+        data: {
+          prompt: text,
+          images: images.map(({ media_type, data }) => ({ media_type, data })),
+        },
       });
-      clearSubmittedDraft(scope.id, submittedRevision);
+      accepted?.();
       if (current(scope)) {
         nearBottom.current = true;
         setError('');
@@ -377,18 +501,122 @@ function WorkspaceApp() {
       });
     }
   };
-  const decide = async (id: string, decision: string) => {
+  // Draft revision of the submission in flight, so a second Enter cannot queue a copy.
+  const inFlight = useRef<Record<string, number>>({});
+  const send = async () => {
     const scope = capture();
-    if (!scope.id || selecting) return;
+    if (!prompt.trim() || !canPrompt(scope)) return;
+    const submittedRevision = draft.revision;
+    inFlight.current[scope.id] = submittedRevision;
     try {
-      await api(`/sessions/${scope.id}/approvals`, 'POST', { request_id: id, decision });
-      applyView(scope, (v) =>
-        v ? { ...v, pending: v.pending.filter((p: Data) => p.request_id !== id) } : v,
+      await postPrompt(scope, prompt, attachments, () =>
+        clearSubmittedDraft(scope.id, submittedRevision),
       );
-    } catch (error) {
-      reportFor(scope, error);
+    } finally {
+      delete inFlight.current[scope.id];
     }
   };
+  // One follow-up may wait for the running turn. It is sent when this page sees the
+  // turn complete; after an error, a stop or a missed ending it stays queued.
+  const queueFollowUp = () => {
+    if (!prompt.trim() || queued || !view?.owned || selecting || !selected) return;
+    if (inFlight.current[selected] === draft.revision) return;
+    setQueued(selected, { prompt, attachments });
+    setDraft({ prompt: '', attachments: [] });
+  };
+  const submit = () => (view?.busy || sending ? queueFollowUp() : void send());
+  const sendQueued = () => {
+    const scope = capture();
+    if (queued && canPrompt(scope))
+      void postPrompt(scope, queued.prompt, queued.attachments, () => setQueued(scope.id));
+  };
+  const cancelQueued = () => {
+    if (!queued || !selected) return;
+    setQueued(selected);
+    // Nothing typed is lost: the text returns to an empty composer.
+    if (!prompt.trim() && !attachments.length) setDraft(queued);
+    textarea.current?.focus();
+  };
+  useLayoutEffect(() => {
+    whenIdle.current = (scope, finishedNormally) => {
+      void refreshSessions();
+      // `view.busy` is still true in this render; the idle event is what clears it.
+      if (
+        finishedNormally &&
+        current(scope) &&
+        queued &&
+        view?.owned &&
+        !view.pending?.length &&
+        !sending &&
+        !selecting &&
+        !changingModelRef.current
+      )
+        void postPrompt(scope, queued.prompt, queued.attachments, () => setQueued(scope.id));
+    };
+  });
+  // Retry resends the latest prompt through the same request as the composer.
+  const retryLastPrompt = () => {
+    const scope = capture();
+    const last = lastUserPrompt(events);
+    if (last && canPrompt(scope)) void postPrompt(scope, last.prompt, last.images);
+  };
+  const latestRetry = useRef(retryLastPrompt);
+  useLayoutEffect(() => {
+    latestRetry.current = retryLastPrompt;
+  });
+  // Stable identities keep the memoized transcript from re-rendering on every keystroke.
+  const retry = useCallback(() => latestRetry.current(), []);
+  // "Edit and branch": continue from the checkpoint before a message, with that
+  // message waiting in the new branch's composer.
+  const branchAndEdit = async (checkpoint: number, text: string) => {
+    if (!view?.owned || view.busy || selecting || sending) return;
+    prepareNavigation();
+    const created = await branchSession(checkpoint);
+    if (created) {
+      setDraft({ prompt: text, attachments: [] }, created.id);
+      textarea.current?.focus();
+    }
+    void refreshSessions();
+  };
+  const latestBranch = useRef(branchAndEdit);
+  useLayoutEffect(() => {
+    latestBranch.current = branchAndEdit;
+  });
+  const editAndBranch = useCallback(
+    (checkpoint: number, text: string) => void latestBranch.current(checkpoint, text),
+    [],
+  );
+  const checkpoints: Data[] | undefined = view?.checkpoints;
+  const branchable = useMemo(
+    () =>
+      new Set<number>((checkpoints || []).filter((item) => !item.abandoned).map((item) => item.id)),
+    [checkpoints],
+  );
+  const modelSelect = useRef<HTMLSelectElement>(null);
+  const chooseAnotherModel = useCallback(() => {
+    modelSelect.current?.scrollIntoView({ block: 'nearest' });
+    modelSelect.current?.focus();
+  }, []);
+  // Stable, so typing in the composer does not re-render the transcript.
+  const decide = useCallback(
+    async (id: string, decision: string, hunks?: number[]) => {
+      const scope = capture();
+      if (!scope.id || selecting) return;
+      try {
+        await api(`/sessions/${scope.id}/approvals`, 'POST', {
+          request_id: id,
+          decision,
+          ...(hunks ? { hunks } : {}),
+        });
+        applyView(scope, (v) =>
+          v ? { ...v, pending: v.pending.filter((p: Data) => p.request_id !== id) } : v,
+        );
+      } catch (error) {
+        reportFor(scope, error);
+      }
+    },
+    [capture, selecting, applyView, reportFor],
+  );
   const releaseSession = async () => {
     const scope = capture();
     try {
@@ -436,13 +664,12 @@ function WorkspaceApp() {
         added.push({ name: file.name, media_type: file.type, data });
       }
       if (!current(scope)) return;
-      setAttachments((a) => {
-        if (a.length + added.length > 4) {
-          report('Attach at most four images.');
-          return a;
-        }
-        return [...a, ...added];
-      });
+      // Reading files is asynchronous; check against the draft as it is now.
+      if (latestAttachments.current.length + added.length > 4) {
+        report('Attach at most four images.');
+        return;
+      }
+      setAttachments((a) => (a.length + added.length > 4 ? a : [...a, ...added]));
     } catch (e) {
       reportFor(scope, e);
     }
@@ -491,7 +718,7 @@ function WorkspaceApp() {
     usage = view?.state?.usage || {},
     editable = !!view?.owned && !view?.busy && !selecting && !changingModel,
     model = view?.state?.model || bootstrap?.settings?.default_model || 'Choose model',
-    models = bootstrap?.settings?.models || [],
+    savedModels: Data[] | undefined = bootstrap?.settings?.models,
     activeEvents =
       !!view?.pending?.length ||
       events.some((e) =>
@@ -499,24 +726,32 @@ function WorkspaceApp() {
           e.type,
         ),
       ),
+    writing = !!view?.busy && !view.pending?.length && events.at(-1)?.type === 'text_delta',
     fraction = ctx.fraction_with_output || 0,
     project = (view?.workspace || bootstrap?.workspace || 'Workspace').split('/').at(-1);
-  const catalogModels: ModelChoice[] =
-    catalog?.models ||
-    models.map((row: Data) => ({
-      selector: row.name,
-      name: row.name,
-      model: row.name,
-      label: row.name,
-      provider: row.name.split('/')[0],
-      engine: 'smok',
-      source: 'saved',
-      available: true,
-      context_limits: row.context_limits,
-    }));
-  const workflowModels = catalogModels
-    .filter((choice) => choice.selectable !== false)
-    .map((choice) => ({ ...choice, name: choice.selector }));
+  const catalogModels = useMemo<ModelChoice[]>(
+    () =>
+      catalog?.models ||
+      (savedModels || []).map((row: Data) => ({
+        selector: row.name,
+        name: row.name,
+        model: row.name,
+        label: row.name,
+        provider: row.name.split('/')[0],
+        engine: 'smok',
+        source: 'saved',
+        available: true,
+        context_limits: row.context_limits,
+      })),
+    [catalog?.models, savedModels],
+  );
+  const workflowModels = useMemo(
+    () =>
+      catalogModels
+        .filter((choice) => choice.selectable !== false)
+        .map((choice) => ({ ...choice, name: choice.selector })),
+    [catalogModels],
+  );
   const modelLabel = (selector?: string) =>
     catalogModels.find((choice) => choice.selector === selector)?.label ||
     selector?.replace(/^native:(codex|claude-code):/, '').replace(/^[^/]+\//, '') ||
@@ -539,6 +774,94 @@ function WorkspaceApp() {
       changingModelRef.current = false;
       setChangingModel(false);
     }
+  };
+  const paletteCommands = (): PaletteCommand[] => {
+    const mode = view?.state?.mode;
+    const busyList = selecting || changingModel || sending;
+    return [
+      {
+        id: 'new-chat',
+        group: 'Actions',
+        label: 'New chat',
+        hint: '⌘ ↵',
+        keywords: 'session create start',
+        disabled: selecting,
+        run: () => void newSession(),
+      },
+      {
+        id: 'stop',
+        group: 'Actions',
+        label: 'Stop the running turn',
+        hint: 'Esc',
+        keywords: 'cancel interrupt halt',
+        disabled: !view?.busy || selecting,
+        run: stopTurn,
+      },
+      {
+        id: 'mode-plan',
+        group: 'Actions',
+        label: 'Switch to Plan mode',
+        hint: mode === 'plan' ? 'Current' : undefined,
+        keywords: 'agent mode read only',
+        disabled: !editable || mode === 'plan',
+        run: () => void update({ mode: 'plan' }),
+      },
+      {
+        id: 'mode-build',
+        group: 'Actions',
+        label: 'Switch to Build mode',
+        hint: mode === 'build' ? 'Current' : undefined,
+        keywords: 'agent mode edit write',
+        disabled: !editable || mode === 'build',
+        run: () => void update({ mode: 'build' }),
+      },
+      {
+        id: 'settings',
+        group: 'Actions',
+        label: 'Open settings',
+        hint: '⌘ ,',
+        keywords: 'preferences models permissions keys',
+        opensPanel: true,
+        run: () => void openSettings(),
+      },
+      {
+        id: 'workbench',
+        group: 'Actions',
+        label: 'Open workbench',
+        keywords: 'tasks plan runs review',
+        disabled: !selected || selecting || !view,
+        opensPanel: true,
+        run: () => setModal('workbench'),
+      },
+      {
+        id: 'compact',
+        group: 'Actions',
+        label: 'Compact context',
+        keywords: 'summarize history tokens',
+        disabled: !editable || !events.length,
+        run: () => void run('compact'),
+      },
+      {
+        id: 'focus-composer',
+        group: 'Actions',
+        label: 'Focus the message box',
+        keywords: 'composer prompt write type',
+        disabled: !view?.owned,
+        run: () => {},
+      },
+      ...sessions
+        .filter((row) => row.id !== selected)
+        .slice(0, 6)
+        .map((row) => ({
+          id: 'session-' + row.id,
+          group: 'Recent sessions',
+          label: row.title || 'New session',
+          hint: modelLabel(row.model),
+          keywords: 'switch go open chat',
+          disabled: busyList,
+          run: () => void select(row.id),
+        })),
+    ];
   };
   if (!bootstrap)
     return (
@@ -762,9 +1085,10 @@ function WorkspaceApp() {
           </div>
         </header>
         <div className="session-toolbar">
-          <div className="mode-switch" aria-label="Agent mode">
+          <div className="mode-switch" role="group" aria-label="Agent mode">
             <button
               disabled={!editable}
+              aria-pressed={view?.state?.mode === 'build'}
               className={view?.state?.mode === 'build' ? 'active' : ''}
               onClick={() => update({ mode: 'build' })}
             >
@@ -773,6 +1097,7 @@ function WorkspaceApp() {
             </button>
             <button
               disabled={!editable}
+              aria-pressed={view?.state?.mode === 'plan'}
               className={view?.state?.mode === 'plan' ? 'active' : ''}
               onClick={() => update({ mode: 'plan' })}
             >
@@ -788,6 +1113,7 @@ function WorkspaceApp() {
               refreshing={catalogLoading}
               sources={catalog?.sources || []}
               issue={catalogIssue}
+              selectRef={modelSelect}
               onSelect={(choice) => void chooseModel(choice.selector)}
               onRefresh={() => void refreshModels(true)}
             />
@@ -850,10 +1176,28 @@ function WorkspaceApp() {
           }}
         >
           <div className="chat-content" key={selected}>
-            {view?.truncated_events && (
-              <p className="muted small" role="status">
-                Showing the latest transcript events. Earlier events remain in the saved journal.
-              </p>
+            {(view?.truncated_events || loadedHistory) && (
+              <div className="history-window" role="status">
+                <span className="muted small">
+                  {!loadedHistory
+                    ? 'Showing the latest transcript events. Earlier events remain in the saved journal.'
+                    : !loadedHistory.more
+                      ? 'Showing this conversation from its beginning.'
+                      : loadedHistory.limit >= 6000
+                        ? 'Showing the latest 6,000 events. The beginning remains in the saved journal.'
+                        : `Showing the latest ${number(loadedHistory.limit)} events.`}
+                </span>
+                {(loadedHistory ? loadedHistory.more && loadedHistory.limit < 6000 : true) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={loadingHistory || selecting}
+                    onClick={() => void loadEarlier()}
+                  >
+                    {loadingHistory ? 'Loading…' : 'Load earlier messages'}
+                  </Button>
+                )}
+              </div>
             )}
             {!activeEvents ? (
               <div className="welcome">
@@ -926,18 +1270,33 @@ function WorkspaceApp() {
                 </div>
               </div>
             ) : (
-              <Transcript
-                events={events}
-                pending={view?.pending || []}
-                decide={decide}
-                busy={!!view?.busy && connection === 'Connected'}
-                disabled={connection !== 'Connected' || selecting}
-              />
+              // A polite log: finished rows are announced, a paragraph still being
+              // written is held back until it settles.
+              <div
+                className="transcript-log"
+                role="log"
+                aria-label="Conversation"
+                aria-busy={writing}
+                tabIndex={0}
+              >
+                <Transcript
+                  events={events}
+                  pending={view?.pending || noPending}
+                  decide={decide}
+                  busy={!!view?.busy && connection === 'Connected'}
+                  disabled={connection !== 'Connected' || selecting}
+                  onRetry={view?.owned && !view.busy ? retry : undefined}
+                  onChooseModel={chooseAnotherModel}
+                  onEditBranch={view?.owned ? editAndBranch : undefined}
+                  branchable={branchable}
+                  actionsDisabled={!editable || sending}
+                />
+              </div>
             )}{' '}
             <ActivityPanel
               events={events}
               busy={!!view?.busy}
-              pending={view?.pending || []}
+              pending={view?.pending || noPending}
               connection={connection}
             />
           </div>
@@ -978,134 +1337,32 @@ function WorkspaceApp() {
               </button>
             </div>
           )}
-          <div
-            className={'composer ' + (voice ? 'listening' : '')}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              addFiles(e.dataTransfer.files);
-            }}
-          >
-            {attachments.length > 0 && (
-              <div className="attachments">
-                {attachments.map((a, i) => (
-                  <div key={i}>
-                    <img src={`data:${a.media_type};base64,${a.data}`} alt={a.name} />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={'Remove ' + a.name}
-                      onClick={() => setAttachments(attachments.filter((_, j) => j !== i))}
-                    >
-                      <X size={12} />
-                    </Button>
-                    <span>{a.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <textarea
-              ref={textarea}
-              aria-label="Message Smok"
-              value={prompt}
-              disabled={!view?.owned || selecting}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder={
-                view?.owned
-                  ? 'Ask Smok to build, fix, or explore…'
-                  : 'Resume this session to continue the conversation.'
-              }
-              onKeyDown={(e) => {
-                if (
-                  e.key === 'Enter' &&
-                  !e.shiftKey &&
-                  !e.metaKey &&
-                  !e.ctrlKey &&
-                  !e.nativeEvent.isComposing
-                ) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-            />
-            <div className="composer-controls">
-              <input
-                hidden
-                ref={fileInput}
-                type="file"
-                multiple
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => {
-                  if (e.target.files) addFiles(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-              <div className="composer-tools">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={!editable}
-                  aria-label="Attach images"
-                  title={
-                    view?.vision
-                      ? 'Attach images (or drag and drop)'
-                      : 'Choose a model with image support'
-                  }
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <ImagePlus size={17} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={!editable}
-                  aria-label={voice ? 'Stop dictation' : 'Voice input'}
-                  onClick={() => (voice ? recognizer.current?.stop() : setModal('voice'))}
-                >
-                  <Mic size={17} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!editable}
-                  onClick={() => setModal('tools')}
-                >
-                  <Sparkles size={14} />
-                  Tools
-                </Button>
-              </div>
-              <div className="send-controls">
-                <span>
-                  {voice ? 'Listening… review text before sending' : '↵ send · ⇧ ↵ newline'}
-                </span>
-                {view?.busy ? (
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Stop turn"
-                    disabled={selecting}
-                    onClick={() => {
-                      const scope = capture();
-                      api(`/sessions/${scope.id}/stop`, 'POST', {}).catch((error) =>
-                        reportFor(scope, error),
-                      );
-                    }}
-                  >
-                    <Square size={16} />
-                  </Button>
-                ) : (
-                  <Button
-                    size="icon"
-                    aria-label="Send message"
-                    disabled={!prompt.trim() || !editable || sending}
-                    onClick={send}
-                  >
-                    <ArrowUp size={18} />
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
+          <Composer
+            textareaRef={textarea}
+            prompt={prompt}
+            attachments={attachments}
+            queued={queued}
+            owned={!!view?.owned}
+            selecting={selecting}
+            editable={editable}
+            busy={!!view?.busy}
+            sending={sending}
+            stoppable={stoppable}
+            awaitingApproval={!!view?.busy && !!view.pending?.length}
+            vision={!!view?.vision}
+            voice={voice}
+            onPrompt={setPrompt}
+            onRemoveAttachment={(index) =>
+              setAttachments(attachments.filter((_, j) => j !== index))
+            }
+            onFiles={addFiles}
+            onSubmit={submit}
+            onStop={stopTurn}
+            onVoice={() => (voice ? recognizer.current?.stop() : setModal('voice'))}
+            onTools={() => setModal('tools')}
+            onSendQueued={sendQueued}
+            onCancelQueued={cancelQueued}
+          />
           <div className="composer-footer">
             <ShieldCheck size={12} />
             <select
@@ -1164,7 +1421,12 @@ function WorkspaceApp() {
             </div>
             <div
               className="context-meter"
-              aria-label={'Context ' + Math.round(fraction * 100) + ' percent'}
+              role="meter"
+              aria-label="Working context used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(100, Math.max(0, Math.round(fraction * 100)))}
+              aria-valuetext={Math.round(fraction * 100) + ' percent with output allowance'}
             >
               {Object.entries(ctx.breakdown_estimated_tokens || {}).map(([key, value], i) => (
                 <span
@@ -1505,20 +1767,16 @@ function WorkspaceApp() {
         {modal === 'workbench' && view && (
           <Workbench
             key={selected}
-            session={{ ...view, events }}
+            session={view}
+            activityKey={activityKey(events)}
+            failed={events.at(-1)?.type === 'error'}
             sessions={sessions}
             models={workflowModels}
-            onClose={() => setModal('')}
-            onRefresh={async () => {
-              await sessionRequest('');
-              await refreshSessions();
-            }}
+            onClose={closeModal}
+            onRefresh={refreshWorkbenchSession}
             onNavigate={select}
-            onStop={async () => {
-              await api(`/sessions/${selected}/stop`, 'POST', {});
-              await sessionRequest('');
-            }}
-            onVerification={() => setModal('verification')}
+            onStop={stopFromWorkbench}
+            onVerification={openVerification}
           />
         )}
         {modal === 'share' && (
@@ -1552,6 +1810,13 @@ function WorkspaceApp() {
         {modal === 'budget' && (
           <Budget limits={view?.limits} onClose={() => setModal('')} save={update} />
         )}
+        {modal === 'palette' && (
+          <CommandPalette
+            commands={paletteCommands()}
+            onClose={() => setModal('')}
+            onFinished={() => textarea.current?.focus()}
+          />
+        )}
       </Suspense>
     </div>
   );
@@ -1568,7 +1833,7 @@ function Budget({
   const [tokens, setTokens] = useState(String(limits?.budget_tokens ?? '')),
     [dollars, setDollars] = useState(String(limits?.budget_usd ?? '')),
     [iterations, setIterations] = useState(String(limits?.max_iterations ?? 12)),
-    [timeout, setTimeout] = useState(String(limits?.turn_timeout ?? '')),
+    [turnTimeout, setTurnTimeout] = useState(String(limits?.turn_timeout ?? '')),
     [saving, setSaving] = useState(false);
   return (
     <Dialog
@@ -1620,8 +1885,8 @@ function Budget({
             type="number"
             min="1"
             max="86400"
-            value={timeout}
-            onChange={(e) => setTimeout(e.target.value)}
+            value={turnTimeout}
+            onChange={(e) => setTurnTimeout(e.target.value)}
           />
           <span className="small muted">
             Includes approval waits and model routing. Partial work is retained when time runs out.
@@ -1638,7 +1903,7 @@ function Budget({
                 budget_tokens: tokens ? +tokens : null,
                 budget_usd: dollars ? +dollars : null,
                 max_iterations: +iterations,
-                turn_timeout: timeout ? +timeout : null,
+                turn_timeout: turnTimeout ? +turnTimeout : null,
               });
               if (saved) onClose();
             } finally {

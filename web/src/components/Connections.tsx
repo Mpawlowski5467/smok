@@ -361,7 +361,10 @@ export function Connections({
         {value.status === 'completed'
           ? 'Account connected'
           : activeLogin(value)
-            ? 'Waiting for browser sign-in'
+            ? // The browser step is done; the key is saved once the running turn ends.
+              value.pending_save
+              ? 'Authorized · saving your key'
+              : 'Waiting for browser sign-in'
             : `Sign-in ${String(value.status || 'instructions').replaceAll('_', ' ')}`}
       </strong>
       <p role="status">{value.message}</p>
@@ -410,7 +413,9 @@ export function Connections({
       {value.command && <pre>{value.command}</pre>}
       {activeLogin(value) && (
         <p className="muted small">
-          Smok will update automatically after you finish in your browser.
+          {value.pending_save
+            ? 'Nothing more is needed in your browser. This updates when the key has been saved.'
+            : 'Smok will update automatically after you finish in your browser.'}
         </p>
       )}
     </section>
@@ -545,8 +550,8 @@ export function Connections({
                     )}
                     {accountProvider && (
                       <p className="muted small">
-                        Sign in with your subscription to use these models in Smok chats.
-                        Your conversation and workspace tools stay available when you switch models.
+                        Sign in with your subscription to use these models in Smok chats. Your
+                        conversation and workspace tools stay available when you switch models.
                       </p>
                     )}
                   </section>
