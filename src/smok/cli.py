@@ -326,7 +326,8 @@ def parser():
     cli.add_argument(
         "--cleanup",
         action="store_true",
-        help="List old tool outputs, team runs, and expired shares; removes nothing",
+        help="List old tool outputs, team runs and snapshot refs, and expired shares; "
+        "removes nothing",
     )
     cli.add_argument("--older-than", type=int, default=30, metavar="DAYS", help="Cleanup retention")
     cli.add_argument(

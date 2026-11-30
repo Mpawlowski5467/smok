@@ -20,7 +20,7 @@ from smok.team.worktrees import Worktrees, snapshot
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
 from smok.types import Event, Text, ToolCall, messages_to_data
-from smok.usage import BudgetExceeded, Ledger
+from smok.usage import BudgetExceeded, BudgetShare, Ledger
 
 
 def final_text(agent):
@@ -185,8 +185,8 @@ class Team:
             )
             self.emit(Event("permission_requested", data))
             decision = await self.agent.approver(prepared)
-            if decision is not True and decision != "always":
-                self.denied_in_turn = True
+            if decision is not True and decision != "always" and not isinstance(decision, dict):
+                self.denied_in_turn = True  # a dict accepts some of a write's changes
             return decision
 
     async def action(self, agent, name, args):
@@ -241,6 +241,7 @@ class Team:
         check=None,
         extra_system="",
         prompts=None,
+        token_share=None,
     ):
         async with self.semaphore:
             root = root or self.root
@@ -269,7 +270,9 @@ class Team:
                 approver=self.approve_child,
                 policy=WorkerPolicy(registry.settings, self.agent.policy),
                 max_iterations=self.config.worker_iterations,
-                budget=self.agent.budget,
+                budget=self.agent.budget
+                if token_share is None
+                else BudgetShare(self.agent.budget, token_share),
                 shared_usage=self.agent.usage,
                 journal=journal,
                 self_check=role == "edit",
@@ -411,6 +414,14 @@ class Team:
             (await checkpoint_operation(lambda: snapshot(self.root)))[0] if worktrees else None
         )
 
+        # With a token budget, each worker in the batch gets an equal part of what is
+        # left, so a single long-running worker cannot use up its siblings' allowance.
+        budget, token_share = self.agent.budget, None
+        if budget.tokens is not None and len(tasks) > 1:
+            reserved = sum(row[0] for row in budget.reservations.values())
+            used = budget.usage.input_tokens + budget.usage.output_tokens
+            token_share = max(0, budget.tokens - used - reserved) // len(tasks)
+
         async def run(index, spec):
             try:
                 return await candidate(index, spec)
@@ -429,7 +440,7 @@ class Team:
                 if spec["role"] == "edit"
                 else self.root
             )
-            result = await self.worker(**spec, root=path)
+            result = await self.worker(**spec, root=path, token_share=token_share)
             if spec["role"] == "edit":
                 details = await checkpoint_operation(
                     lambda: worktrees.patch(path, baseline, details=True)
@@ -445,9 +456,11 @@ class Team:
                         },
                     )
                 )
-                patch_path = worktrees.directory / f"worker-{index}.patch"
-                patch_path.write_text(patch)
-                result["patch"] = str(patch_path)
+                if patch is None:
+                    # Keep the worker's summary; only the patch artifact is unavailable.
+                    result["patch_error"] = details["patch_error"]
+                else:
+                    result["patch"] = str(worktrees.save_patch(f"worker-{index}.patch", patch))
             return result
 
         async with asyncio.TaskGroup() as group:

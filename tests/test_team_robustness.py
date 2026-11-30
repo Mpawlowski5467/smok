@@ -67,3 +67,85 @@ async def test_finished_jobs_free_their_slot(tmp_path):
     with pytest.raises(ToolError, match="4 running"):
         await jobs.start("true")
     await agent.tools.close()
+
+
+def test_budget_share_caps_one_worker_without_touching_shared_limits():
+    from smok.usage import BudgetExceeded, BudgetShare, RunBudget
+    from tests.test_phase5_team import config
+
+    cfg = config()  # 128 output tokens reserved per request
+    shared = RunBudget(tokens=2000)
+    first, second = BudgetShare(shared, 500), BudgetShare(shared, 500)
+    reservation = first.reserve(cfg, 300)
+    with pytest.raises(BudgetExceeded, match="its share"):
+        first.reserve(cfg, 300)  # 428 pending + 428 needed exceeds this worker's 500
+    assert second.reserve(cfg, 300)  # a sibling is unaffected
+    first.settle(reservation, cfg, {"input_tokens": 300, "output_tokens": 20, "source": "provider"})
+    assert first.spent == 320 and shared.usage.input_tokens == 300
+    # Attributes the loop reads still come from the shared budget.
+    assert first.tokens == 2000 and first.requests == shared.requests == 2
+
+
+async def test_delegated_workers_each_get_an_equal_share_of_the_token_budget(tmp_path):
+    from smok.types import Event
+    from smok.usage import RunBudget
+
+    shares = []
+
+    class Worker:
+        def __init__(self, cfg):
+            self.name, self.config = cfg.name, cfg
+
+        async def stream(self, system, messages, tools):
+            yield Event("text_delta", {"text": "answer"})
+            yield Event("usage", {"input_tokens": 10, "output_tokens": 2})
+            yield Event("stop", {"reason": "stop"})
+
+    agent, team = setup(tmp_path, factory=Worker, budget=RunBudget(tokens=90_000))
+    original = team.worker
+
+    async def worker(*args, **kwargs):
+        shares.append(kwargs.get("token_share"))
+        return await original(*args, **kwargs)
+
+    team.worker = worker
+    await team.execute(
+        "delegate",
+        {"tasks": [{"task": "Find A", "role": "explore"}, {"task": "Find B", "role": "plan"}]},
+    )
+    assert shares == [45_000, 45_000]
+    await agent.tools.close()
+
+
+async def test_background_jobs_and_language_servers_start_without_provider_keys(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-secret-value")
+    monkeypatch.setenv("SMOK_UNRELATED", "visible")
+    agent, _team = setup(tmp_path)
+    jobs = agent.tools.jobs
+    started = json.loads(await jobs.start("env"))
+    await jobs.jobs[started["id"]]["task"]
+    output = json.loads(jobs.poll(started["id"]))["output"]
+    assert "secret-value" not in output and "SMOK_UNRELATED=visible" in output
+
+    await agent.tools.close()
+
+    import smok.lsp as lsp
+    from smok.settings import LanguageServer
+    from smok.tools.files import Workspace
+
+    captured = {}
+
+    async def spawn(*_command, **options):
+        captured.update(options)
+        raise OSError("stop after capturing the environment")
+
+    monkeypatch.setattr(lsp.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(lsp.shutil, "which", lambda _name: "/usr/bin/true")
+    monkeypatch.setattr(lsp.os, "access", lambda *_args: False)
+    client = lsp.LSPClient(Workspace(tmp_path), LanguageServer("python", (".py",), ("pylsp",)))
+    with pytest.raises(OSError, match="capturing"):
+        await client.start()
+    assert "ANTHROPIC_API_KEY" not in captured["env"]
+    assert captured["env"]["SMOK_UNRELATED"] == "visible"

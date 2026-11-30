@@ -186,3 +186,34 @@ class RunBudget:
     def settle(self, reservation, config, usage):
         self.reservations.pop(reservation)
         self.usage.record(config, usage)
+
+
+class BudgetShare:
+    """One worker's view of a shared budget.
+
+    Reservations still go through the shared budget, so the overall limits hold. The
+    share adds a ceiling for this worker, so one worker cannot spend what its siblings
+    in the same batch were counting on.
+    """
+
+    def __init__(self, parent, tokens):
+        self.parent, self.token_share = parent, tokens
+        self.spent, self.pending = 0, {}
+
+    def __getattr__(self, name):
+        return getattr(self.parent, name)
+
+    def reserve(self, config, input_tokens):
+        needed = input_tokens + config.max_output_tokens
+        if self.spent + sum(self.pending.values()) + needed > self.token_share:
+            raise BudgetExceeded(
+                "This worker used its share of the token budget; other workers keep theirs."
+            )
+        reservation = self.parent.reserve(config, input_tokens)
+        self.pending[reservation] = needed
+        return reservation
+
+    def settle(self, reservation, config, usage):
+        self.pending.pop(reservation, None)
+        self.spent += usage["input_tokens"] + usage["output_tokens"]
+        self.parent.settle(reservation, config, usage)
