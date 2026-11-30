@@ -15,7 +15,6 @@ from smok.checkpoints import Checkpoints
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, run_extension, run_review
 from smok.gui.config import Configuration
-from smok.gui.lookup import search_sessions
 from smok.gui.history import (
     SessionTrash,
     append_event,
@@ -23,6 +22,7 @@ from smok.gui.history import (
     journal_view,
     session_projection,
 )
+from smok.gui.lookup import search_sessions
 from smok.gui.verification import (
     VerificationRecorder,
     empty_report,
@@ -195,6 +195,11 @@ class Session:
         }
         if prepared.write:
             data.update(diff=prepared.write.diff[:100_000], path=prepared.write.path)
+            try:
+                # Lets the interface offer per-change acceptance; numbered as in the diff.
+                data["hunks"] = self.agent.tools.workspace.hunk_count(prepared.write)
+            except (ToolError, OSError, UnicodeError):
+                data["hunks"] = 0
         self.pending[key] = (future, data)
         self.emit(Event("approval_pending", data))
         try:
@@ -207,10 +212,20 @@ class Session:
             self.pending.pop(key, None)
             self.emit(Event("approval_closed", {"request_id": key}))
 
-    def decide(self, key, decision):
+    def decide(self, key, decision, hunks=None):
         entry = self.pending.get(key)
         if not entry or entry[0].done():
             raise ValueError("This approval is no longer pending.")
+        if decision == "partial":
+            total = entry[1].get("hunks", 0)
+            if (
+                not hunks
+                or len(set(hunks)) != len(hunks)
+                or any(type(i) is not int or not 0 <= i < total for i in hunks)
+            ):
+                raise ValueError("Choose one or more of the listed changes.")
+            entry[0].set_result({"hunks": sorted(hunks)})
+            return
         entry[0].set_result({"allow": True, "always": "always", "deny": False}[decision])
 
     def invalidate_previews(self):

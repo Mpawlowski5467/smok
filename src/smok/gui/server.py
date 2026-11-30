@@ -65,7 +65,8 @@ class Action(Body):
 
 class Decision(Body):
     request_id: str = Field(max_length=40)
-    decision: Literal["allow", "always", "deny"]
+    decision: Literal["allow", "always", "deny", "partial"]
+    hunks: list[int] | None = Field(default=None, max_length=2000)
 
 
 class Controls(Body):
@@ -412,7 +413,7 @@ def create_app(
 
     @app.post("/api/sessions/{identifier}/approvals")
     async def approve(identifier: str, body: Decision):
-        service.owned(identifier).decide(body.request_id, body.decision)
+        service.owned(identifier).decide(body.request_id, body.decision, body.hunks)
         return {"decided": True}
 
     @app.get("/api/sessions/{identifier}/jobs/{job}")

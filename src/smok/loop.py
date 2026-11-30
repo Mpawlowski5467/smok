@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import time
 from collections.abc import AsyncIterator
@@ -1134,7 +1135,7 @@ class Agent:
                                 "diff": bounded(prepared.write.diff, 12000),
                             },
                         )
-                    approved = False
+                    approved, partial = False, None
                     if prepared.requires_approval:
                         key = denial_key(prepared)
                         if key in denied:
@@ -1154,6 +1155,17 @@ class Agent:
                             source = "user"
                             if decision == "always":
                                 self.policy.remember(prepared)
+                            if isinstance(decision, dict) and prepared.write:
+                                # The user accepted only some of the proposed changes.
+                                total = self.tools.workspace.hunk_count(prepared.write)
+                                chosen = self.tools.workspace.select_hunks(
+                                    prepared.write, decision.get("hunks")
+                                )
+                                approved = True
+                                if chosen is not prepared.write:
+                                    prepared = dataclasses.replace(prepared, write=chosen)
+                                    partial = (len(decision["hunks"]), total)
+                                    source = f"user, {partial[0]} of {partial[1]} changes"
                         if not approved:
                             denied.add(key)
                         yield Event(
@@ -1161,6 +1173,16 @@ class Agent:
                             {"id": call.id, "approved": approved, "source": source},
                         )
                     output = await self.tools.execute(prepared, approved=approved)
+                    if partial:
+                        # The file now differs from what the model proposed: say so, and
+                        # require a fresh read before it edits this file again.
+                        self.tools.workspace.read_hashes.pop(prepared.write.resolved_path, None)
+                        output += (
+                            f"\nThe user applied only {partial[0]} of your {partial[1]} proposed "
+                            f"changes to {prepared.write.path} and rejected the rest. The file "
+                            "differs from your proposal. Read it again before further edits, "
+                            "and do not re-apply the rejected changes unless asked."
+                        )
                     result = ToolResult(call.id, output)
                 except _Finished:
                     pass
