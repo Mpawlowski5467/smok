@@ -28,6 +28,7 @@ def session_projection(root, identifier):
     path = state_path(root, "sessions", identifier + ".jsonl")
     header, state, title = None, {}, "New session"
     request, reply, completion, turn_seen = "", "", None, False
+    internal_seen = False
     outcomes = deque(maxlen=3)
     for segment in Journal.history_paths(path):
         first = True
@@ -49,7 +50,9 @@ def session_projection(root, identifier):
                 state = data
             elif kind == "branch_created":
                 title = data.get("title", "Branched session")
-            elif kind == "turn_started" and not data.get("internal"):
+            elif kind == "turn_started" and data.get("internal"):
+                internal_seen = True
+            elif kind == "turn_started":
                 request, reply, completion, turn_seen = (
                     excerpt(data.get("prompt")),
                     "",
@@ -102,6 +105,8 @@ def session_projection(root, identifier):
         "resumable": header.get("schema_version") in {2, 3} and bool(state),
         "turns": state.get("turns", 0),
         "updated": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(),
+        # A team worker's own session holds only internal turns; it is not a user chat.
+        "worker": internal_seen and not turn_seen,
         "summary": {
             "request": request,
             "reply": excerpt(reply),

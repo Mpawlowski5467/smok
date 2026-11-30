@@ -1051,6 +1051,8 @@ class Service:
                         )
                         self._save_projection(path, stamp, projection)
                     self.history_cache[identifier] = (stamp, projection)
+                if projection.get("worker") and identifier not in sessions:
+                    continue  # kept on disk and reachable by ID, but not listed as a chat
                 rows.append(
                     {
                         **projection,

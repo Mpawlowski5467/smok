@@ -126,3 +126,21 @@ def test_continue_never_resumes_a_worker_session(tmp_path):
     mine = session("My question", internal=False)
     session("Find A", internal=True)  # a read-only worker's own session, written later
     assert Journal.latest(tmp_path) == mine
+
+
+def test_worker_sessions_are_not_listed_as_chats(tmp_path):
+    from smok.journal import Journal
+    from smok.types import Event
+
+    def session(prompt, *, internal):
+        record = Journal(tmp_path)
+        record.write(Event("turn_started", {"prompt": prompt, "internal": internal}))
+        record.close()
+        return record.id
+
+    mine = session("My question", internal=False)
+    session("Find A", internal=True)
+    empty = Journal(tmp_path)
+    empty.close()
+    service, _app = setup(tmp_path)
+    assert {row["id"] for row in service.listing()} == {mine, empty.id}
