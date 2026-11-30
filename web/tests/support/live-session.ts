@@ -28,21 +28,33 @@ export async function liveSession(page: Page) {
   await expect.poll(() => channels.has(id)).toBe(true);
   const emit = (type: string, data: Record<string, any> = {}) =>
     channels.get(id)!.socket.send(JSON.stringify({ type, data }));
+  // The test, not the fixture server, owns this chat's turn state. The page also
+  // re-reads the chat over HTTP after sending a prompt; a slow reply must not report
+  // the scripted turn as idle after the test has already started it.
+  let busy = false;
+  await page.route(`**/api/sessions/${id}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), busy } });
+  });
   return {
     id,
     emit,
     /** Begin a turn as the server would announce it. */
     start(prompt = 'Inspect the fixture.') {
       const startedAt = Date.now() / 1000;
+      busy = true;
       emit('metadata', { id, busy: true });
       emit('turn_started', { prompt, started_at: startedAt });
       emit('model_started', { model: 'local/gui-test' });
       return startedAt;
     },
-    snapshot(events: FixtureEvent[], busy = false) {
-      emit('snapshot', { ...channels.get(id)!.snapshot, events, busy });
+    snapshot(events: FixtureEvent[], running = false) {
+      busy = running;
+      emit('snapshot', { ...channels.get(id)!.snapshot, events, busy: running });
     },
     finish(reason = 'complete') {
+      busy = false;
       emit('turn_finished', { reason, finished_at: Date.now() / 1000, seconds: 7 });
       emit('idle');
     },
