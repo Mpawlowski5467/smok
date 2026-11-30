@@ -511,7 +511,9 @@ class Journal:
 
     @classmethod
     def latest(cls, root):
-        row = next((r for r in cls.list(root) if r["resumable"]), None)
+        # A team worker's own session sits beside the user's chats; --continue must
+        # resume the user's latest chat, never a worker's.
+        row = next((r for r in cls.list(root) if r["resumable"] and not r["worker"]), None)
         if row is None:
             raise ValueError("No resumable sessions in this workspace.")
         return row["id"]

@@ -964,6 +964,28 @@ class Service:
         with self.listing_lock:
             return self._scan_sessions(branches, sessions, trashed)
 
+    @staticmethod
+    def _saved_projection(path, stamp):
+        """A sidebar preview saved by an earlier run, valid only for the same journal
+        bytes. Without it, the first listing after every start re-read each journal."""
+        try:
+            sidecar = path.with_suffix(".preview.json")
+            if sidecar.is_symlink() or sidecar.stat().st_size > 64_000:
+                return None
+            saved = json.loads(sidecar.read_text())
+            if saved.get("stamp") != list(stamp) or not isinstance(saved.get("row"), dict):
+                return None
+            return saved["row"] if saved["row"].get("id") == path.stem else None
+        except (OSError, ValueError, AttributeError):
+            return None
+
+    @staticmethod
+    def _save_projection(path, stamp, projection):
+        try:
+            write_json(path.with_suffix(".preview.json"), {"stamp": list(stamp), "row": projection})
+        except OSError:
+            pass  # a read-only folder still lists; it just re-reads next time
+
     def _session_paths(self, branches):
         paths = [(self.root, p) for p in state_path(self.root, "sessions").glob("*.jsonl")]
         for identifier in branches:
@@ -1022,7 +1044,12 @@ class Service:
                 if cached and cached[0] == stamp:
                     projection = cached[1]
                 else:
-                    projection = session_projection(self.root_for(identifier, branches), identifier)
+                    projection = self._saved_projection(path, stamp)
+                    if projection is None:
+                        projection = session_projection(
+                            self.root_for(identifier, branches), identifier
+                        )
+                        self._save_projection(path, stamp, projection)
                     self.history_cache[identifier] = (stamp, projection)
                 rows.append(
                     {

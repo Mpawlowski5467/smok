@@ -84,3 +84,45 @@ async def test_close_is_idempotent_and_closes_every_session(tmp_path):
     await service.close()  # a second call (launcher after lifespan) does nothing
     assert closed == ["first", "second"]
     first.journal.close()
+
+
+def test_sidebar_previews_survive_a_restart_and_follow_journal_changes(tmp_path, monkeypatch):
+    from smok.gui import service as module
+    from smok.journal import Journal
+    from smok.types import Event
+
+    record = Journal(tmp_path)
+    record.write(Event("turn_started", {"prompt": "First question"}))
+    record.save({"version": 1, "messages": [], "turns": 1, "model": "local/x"})
+    record.close()
+    first, _app = setup(tmp_path)
+    assert first.listing()[0]["summary"]["request"] == "First question"
+
+    # A new process has an empty in-memory cache but must not re-read the journal.
+    calls = []
+    original = module.session_projection
+    monkeypatch.setattr(module, "session_projection", lambda *a: calls.append(a) or original(*a))
+    second, _app = setup(tmp_path)
+    assert second.listing()[0]["summary"]["request"] == "First question" and calls == []
+
+    # Changed journal bytes invalidate the saved preview.
+    resumed = Journal(tmp_path, resume=record.id)
+    resumed.write(Event("turn_started", {"prompt": "Second question"}))
+    resumed.close()
+    assert second.listing()[0]["summary"]["request"] == "Second question" and len(calls) == 1
+
+
+def test_continue_never_resumes_a_worker_session(tmp_path):
+    from smok.journal import Journal
+    from smok.types import Event
+
+    def session(prompt, *, internal):
+        record = Journal(tmp_path)
+        record.write(Event("turn_started", {"prompt": prompt, "internal": internal}))
+        record.save({"version": 1, "messages": [], "turns": 1, "model": "local/x"})
+        record.close()
+        return record.id
+
+    mine = session("My question", internal=False)
+    session("Find A", internal=True)  # a read-only worker's own session, written later
+    assert Journal.latest(tmp_path) == mine

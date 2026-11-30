@@ -184,7 +184,8 @@ async def remote_run(team, runner, task):
         id = uuid4().hex[:12]
         patch = state_path(team.root, "team", "runs", id, "remote.patch")
         patch.parent.mkdir(parents=True, exist_ok=True)
-        patch.write_text(response.pop("patch"))
+        # Diffs of non-UTF-8 files arrive with escaped bytes; write them back unchanged.
+        patch.write_bytes(response.pop("patch").encode("utf-8", "surrogateescape"))
         return team.report(
             "remote",
             {"runner": runner, "baseline": baseline, "patch": str(patch), "result": response},
