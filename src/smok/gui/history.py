@@ -209,11 +209,11 @@ def append_event(events, event):
     events.append(item)
 
 
-def journal_view(root, identifier, *, checkpoint=None, private=False):
+def journal_view(root, identifier, *, checkpoint=None, private=False, window=400):
     if not re.fullmatch(ID_PATTERN, identifier):
         raise ValueError("Invalid session ID.")
     path = state_path(root, "sessions", identifier + ".jsonl")
-    events, state, selected = deque(maxlen=400), None, None
+    events, state, selected = deque(maxlen=window), None, None
     finished = None
     title, count = "New session", 0
     paths = Journal.history_paths(path)
@@ -257,7 +257,7 @@ def journal_view(root, identifier, *, checkpoint=None, private=False):
         "events": list(events),
         "record_count": count,
         "journal_revision": f"{info.st_ino}:{info.st_size}:{info.st_mtime_ns}",
-        "truncated_events": count > 400
+        "truncated_events": count > window
         or bool(next(Journal.records(path))[0]["data"].get("segment")),
     }
 

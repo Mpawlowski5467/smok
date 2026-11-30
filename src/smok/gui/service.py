@@ -4,6 +4,8 @@ import asyncio
 import contextlib
 import json
 import re
+import threading
+import time
 from collections import deque
 from contextlib import aclosing
 from pathlib import Path
@@ -13,6 +15,7 @@ from smok.checkpoints import Checkpoints
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, run_extension, run_review
 from smok.gui.config import Configuration
+from smok.gui.lookup import search_sessions
 from smok.gui.history import (
     SessionTrash,
     append_event,
@@ -60,6 +63,7 @@ class Session:
         self.workbench_task_id = None
         self.workbench_active = False
         self.workbench_tracking_error = False
+        self._previews = None
         try:
             self.verification = load_report(root, self.id)
             saved = state or self.journal.loaded
@@ -209,9 +213,34 @@ class Session:
             raise ValueError("This approval is no longer pending.")
         entry[0].set_result({"allow": True, "always": "always", "deny": False}[decision])
 
-    def view(self):
+    def invalidate_previews(self):
+        """Settings, pins, or an action changed what the next request would cost."""
+        self._previews = None
+
+    def previews(self):
+        """Context and per-model cost previews for the status panel.
+
+        Each open socket asks about three times a second. Re-estimating the whole
+        conversation for every profile on each of those stalled streaming, so the
+        result is reused while the conversation is unchanged, for at most two seconds.
+        """
+        agent = self.agent
+        key = (len(agent.messages), agent.turn_requests, agent.model.name, agent.tools.mode)
+        now = time.monotonic()
+        if self._previews and self._previews[0] == key and now - self._previews[1] < 2:
+            return self._previews[2]
+        value = (
+            agent.context_report(),
+            [agent.cost_preview(m) for m in self.service.config.profiles()],
+        )
+        self._previews = (key, now, value)
+        return value
+
+    def view(self, *, metadata=False):
+        """Full snapshot, or (metadata=True) the same without events and messages."""
         agent = self.agent
         self.service.view_sequence += 1
+        context, estimates = self.previews()
         workers = {}
         for event in self.events:
             if event["type"] in {"worker_started", "worker_finished"}:
@@ -228,13 +257,11 @@ class Session:
             "workspace": str(self.root),
             "owned": True,
             "busy": self.busy,
-            "state": agent.state(),
-            "events": list(self.events),
+            "state": agent.state(messages=not metadata),
+            **({} if metadata else {"events": list(self.events)}),
             "pending": [p[1] for p in self.pending.values()],
-            "context": agent.last_context
-            if self.busy and agent.last_context
-            else agent.context_report(),
-            "checkpoints": Checkpoints(self.root).list(),
+            "context": agent.last_context if self.busy and agent.last_context else context,
+            "checkpoints": self.service.checkpoint_rows(self.root),
             "team": self.team.listing(),
             "workers": list(workers.values()),
             "jobs": json.loads(agent.tools.jobs.poll()),
@@ -249,7 +276,7 @@ class Session:
             "vision": agent.config.vision,
             "verification": {**self.verification, "busy": self.busy},
             "workbench_task_id": self.workbench_task_id,
-            "estimates": [agent.cost_preview(m) for m in self.service.config.profiles()],
+            "estimates": estimates,
         }
 
     async def consume(self, stream):
@@ -450,6 +477,11 @@ class Session:
                         {
                             "message": "The action could not access local files. Check disk access."
                             if isinstance(exc, OSError)
+                            # A missing or mistyped field would otherwise show as a bare
+                            # name such as 'task'.
+                            else "The action's fields were incomplete or invalid. "
+                            "Check its inputs and try again."
+                            if isinstance(exc, (KeyError, TypeError))
                             else str(exc)
                         },
                     )
@@ -538,6 +570,7 @@ class Session:
                     self.workbench_active = False
                     self.verification_recorder = None
                     self.task = None
+                    self.invalidate_previews()
                     self._finish_event(Event("idle"))
 
         self.task = asyncio.create_task(run())
@@ -568,6 +601,7 @@ class Session:
                     self.workbench_active = False
                     self.verification_recorder = None
                     self.task = None
+                    self.invalidate_previews()
                     self._finish_event(Event("turn_finished", {"reason": "cancelled"}))
                     self._finish_event(Event("idle"))
 
@@ -594,14 +628,32 @@ class Service:
         self.sessions = {}
         self.operation_lock = asyncio.Lock()
         self.updating = False
+        self.closed = False
         self.view_sequence = 0
         self.branch_path = state_path(self.root, "gui-branches.json")
         self.branches = Configuration.read(self.branch_path)
         self.trash = SessionTrash(self.root)
         self.history_cache = {}
+        # Listings run in worker threads; this guards the cache they share.
+        self.listing_lock = threading.Lock()
+        self.checkpoint_cache = {}
 
-    def root_for(self, identifier):
-        branch = self.branches.get(identifier)
+    def checkpoint_rows(self, root):
+        """Checkpoint list, re-read only when its history file changes."""
+        try:
+            info = state_path(root, "checkpoints", "history.json").stat()
+            stamp = (info.st_ino, info.st_size, info.st_mtime_ns)
+        except OSError:
+            stamp = None
+        cached = self.checkpoint_cache.get(root)
+        if cached and cached[0] == stamp:
+            return cached[1]
+        rows = Checkpoints(root).list()
+        self.checkpoint_cache[root] = (stamp, rows)
+        return rows
+
+    def root_for(self, identifier, branches=None):
+        branch = (self.branches if branches is None else branches).get(identifier)
         if branch:
             if (
                 not isinstance(branch, str)
@@ -632,6 +684,7 @@ class Service:
         ):
             return  # Endpoint changes still go through the settings transaction.
         session.agent.model.config = resolved
+        session.invalidate_previews()
         if session.team.primary.name == resolved.name:
             session.team.primary = resolved
         if session.team.active_config.name == resolved.name:
@@ -741,6 +794,8 @@ class Service:
                     agent.policy = PermissionPolicy(settings, mode=permission)
                     agent.model = adapter
                     session.team.primary, session.team.active_config = primary, model
+                for session in self.sessions.values():
+                    session.invalidate_previews()
                 return self.config.view()
             finally:
                 self.updating = False
@@ -791,6 +846,13 @@ class Service:
                 self.updating = False
 
     def verification(self, identifier):
+        return self._verification_plan(identifier)()
+
+    async def verification_async(self, identifier):
+        """Read live state on the event loop; hash and read files in a worker thread."""
+        return await asyncio.to_thread(self._verification_plan(identifier))
+
+    def _verification_plan(self, identifier):
         if identifier in self.sessions:
             session = self.sessions[identifier]
             running = any(
@@ -799,24 +861,33 @@ class Service:
                 if item.root == session.root
                 for job in item.agent.tools.jobs.jobs.values()
             )
+            root, report, busy = session.root, session.verification, session.busy
+
+            def owned():
+                return {
+                    **refresh_attribution(
+                        root,
+                        report,
+                        background_running=running or busy,
+                        settings=self.project_settings(root),
+                    ),
+                    "busy": busy,
+                }
+
+            return owned
+        root = self.root_for(identifier)
+
+        def watched():
+            # Validate ownership/existence before loading the persisted action receipt.
+            self.unowned_view(root, identifier)
             return {
                 **refresh_attribution(
-                    session.root,
-                    session.verification,
-                    background_running=running or session.busy,
-                    settings=self.project_settings(session.root),
+                    root, load_report(root, identifier), settings=self.project_settings(root)
                 ),
-                "busy": session.busy,
+                "busy": False,
             }
-        # Validate ownership/existence before loading the persisted action receipt.
-        self.view(identifier)
-        root = self.root_for(identifier)
-        return {
-            **refresh_attribution(
-                root, load_report(root, identifier), settings=self.project_settings(root)
-            ),
-            "busy": False,
-        }
+
+        return watched
 
     async def migrate_credentials(self, revision=None):
         async with self.operation_lock:
@@ -837,7 +908,12 @@ class Service:
     def view(self, identifier):
         if identifier in self.sessions:
             return self.sessions[identifier].view()
-        root = self.root_for(identifier)
+        return self.unowned_view(self.root_for(identifier), identifier)
+
+    @staticmethod
+    def unowned_view(root, identifier):
+        """A watch-only session read from disk; touches no live state, so it may run
+        in a worker thread."""
         history = journal_view(root, identifier)
         context = next(
             (e["data"] for e in reversed(history["events"]) if e["type"] == "context_usage"), {}
@@ -855,15 +931,63 @@ class Service:
         }
 
     def listing(self, *, trashed=False):
-        hidden = self.trash.read()
-        paths = list(state_path(self.root, "sessions").glob("*.jsonl"))
-        for identifier in self.branches:
+        return self._listing(self._listing_state(), trashed)
+
+    async def listing_async(self, *, trashed=False):
+        """Snapshot live state on the event loop, then scan journals in a worker thread.
+
+        The scan used to read the session and branch tables directly from the thread
+        while the loop changed them, which could fail mid-iteration.
+        """
+        return await asyncio.to_thread(self._listing, self._listing_state(), trashed)
+
+    def _listing_state(self):
+        return dict(self.branches), {key: s.busy for key, s in self.sessions.items()}
+
+    def _listing(self, state, trashed):
+        branches, sessions = state
+        with self.listing_lock:
+            return self._scan_sessions(branches, sessions, trashed)
+
+    def _session_paths(self, branches):
+        paths = [(self.root, p) for p in state_path(self.root, "sessions").glob("*.jsonl")]
+        for identifier in branches:
             try:
-                paths.append(
-                    state_path(self.root_for(identifier), "sessions", identifier + ".jsonl")
-                )
+                root = self.root_for(identifier, branches)
+                paths.append((root, state_path(root, "sessions", identifier + ".jsonl")))
             except (OSError, ValueError):
                 continue
+        return paths
+
+    async def search(self, query, limit=30):
+        """Text search over this project's chats, excluding Trash."""
+        branches = dict(self.branches)
+
+        def scan():
+            hidden = self.trash.read()
+            candidates = [
+                item for item in self._session_paths(branches) if item[1].stem not in hidden
+            ]
+            return search_sessions(candidates, query, limit)
+
+        return await asyncio.to_thread(scan)
+
+    async def history(self, identifier, limit):
+        """A longer window of one chat's events than the live snapshot keeps."""
+        root = self.sessions[identifier].root if identifier in self.sessions else None
+        root = root or self.root_for(identifier)
+        limit = max(400, min(int(limit), 6000))
+        view = await asyncio.to_thread(journal_view, root, identifier, window=limit)
+        return {
+            "id": identifier,
+            "events": view["events"],
+            "limit": limit,
+            "more": view["truncated_events"] and len(view["events"]) >= limit,
+        }
+
+    def _scan_sessions(self, branches, sessions, trashed):
+        hidden = self.trash.read()
+        paths = [path for _, path in self._session_paths(branches)]
         candidates = []
         for path in paths:
             if not re.fullmatch(ID_PATTERN, path.stem) or (path.stem in hidden) != trashed:
@@ -883,15 +1007,14 @@ class Service:
                 if cached and cached[0] == stamp:
                     projection = cached[1]
                 else:
-                    projection = session_projection(self.root_for(identifier), identifier)
+                    projection = session_projection(self.root_for(identifier, branches), identifier)
                     self.history_cache[identifier] = (stamp, projection)
-                session = self.sessions.get(identifier)
                 rows.append(
                     {
                         **projection,
-                        "owned": session is not None,
-                        "busy": bool(session and session.busy),
-                        "branch": identifier in self.branches,
+                        "owned": identifier in sessions,
+                        "busy": sessions.get(identifier, False),
+                        "branch": identifier in branches,
                         "trashed": trashed,
                         "trashed_at": hidden.get(identifier),
                     }
@@ -957,8 +1080,25 @@ class Service:
         return session
 
     async def close(self):
-        await self.connections.close()
-        for session in self.sessions.values():
-            with contextlib.suppress(OSError, ValueError):
+        """Idempotent, and one failing resource never leaves the others open."""
+        if self.closed:
+            return
+        self.closed = True
+        failure = None
+        try:
+            await self.connections.close()
+        except Exception as exc:  # noqa: BLE001 - sessions and jobs must still be closed
+            failure = exc
+        for session in tuple(self.sessions.values()):
+            try:
                 await session.close()
-        self.workbench.close()
+            except (OSError, ValueError):
+                pass
+            except Exception as exc:  # noqa: BLE001 - keep closing the remaining sessions
+                failure = failure or exc
+        try:
+            self.workbench.close()
+        except Exception as exc:  # noqa: BLE001
+            failure = failure or exc
+        if failure is not None:
+            raise failure

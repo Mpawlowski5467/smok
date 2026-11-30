@@ -1,7 +1,9 @@
+import copy
 import math
 import os
 import re
 from dataclasses import dataclass, field
+from functools import cache
 from importlib.resources import files
 from pathlib import Path
 from urllib.parse import urlparse
@@ -139,6 +141,17 @@ class ModelConfig:
         return key
 
 
+@cache
+def _bundled():
+    return yaml.safe_load(files("smok.models").joinpath("profiles.yaml").read_text())
+
+
+def bundled_profiles():
+    """The packaged defaults. Parsed once: the GUI resolves every profile several times
+    a second, and YAML parsing dominated that work. Callers get their own copy."""
+    return copy.deepcopy(_bundled())
+
+
 def resolve_model(
     selector: str | None = None,
     *,
@@ -146,7 +159,7 @@ def resolve_model(
     base_url: str | None = None,
     overrides: dict | None = None,
 ) -> ModelConfig:
-    data = yaml.safe_load(files("smok.models").joinpath("profiles.yaml").read_text())
+    data = bundled_profiles()
     for custom in ([yaml.safe_load(config_path.read_text()) or {}] if config_path else []) + (
         [overrides] if overrides is not None else []
     ):

@@ -110,6 +110,13 @@ def run(
                         except ProcessLookupError:
                             server.should_exit = True
                             return
+                        except PermissionError:
+                            # The PID exists but cannot be signalled. If this server has
+                            # also been re-parented, the launcher exited and its PID was
+                            # reused; otherwise it is alive under another account.
+                            if os.getppid() != parent_pid:
+                                server.should_exit = True
+                                return
 
             parent = asyncio.create_task(watch_parent()) if parent_pid is not None else None
             task = asyncio.create_task(ready())

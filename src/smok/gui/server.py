@@ -254,12 +254,12 @@ def create_app(
             "workspace": str(service.root),
             "settings": settings,
             "default_selection": selection,
-            "sessions": await asyncio.to_thread(service.listing),
+            "sessions": await service.listing_async(),
         }
 
     @app.get("/api/sessions")
     async def sessions():
-        return await asyncio.to_thread(service.listing)
+        return await service.listing_async()
 
     @app.get("/api/project/git")
     async def project_git():
@@ -281,9 +281,19 @@ def create_app(
     async def select_project_python(body: PythonEnvironment):
         return await service.update_python_environment(body.enabled)
 
+    @app.get("/api/files")
+    async def files(query: str = "", limit: int = 50):
+        from smok.gui.lookup import workspace_files
+
+        return await workspace_files(service.root, query, limit)
+
+    @app.get("/api/sessions/search")
+    async def search_sessions(query: str, limit: int = 30):
+        return await service.search(query, limit)
+
     @app.get("/api/sessions/trash")
     async def trashed_sessions():
-        return await asyncio.to_thread(service.listing, trashed=True)
+        return await service.listing_async(trashed=True)
 
     @app.post("/api/diagnostics")
     async def diagnostics(body: SetupCheck):
@@ -319,6 +329,10 @@ def create_app(
     @app.get("/api/sessions/{identifier}")
     async def session_view(identifier: str):
         return service.view(identifier)
+
+    @app.get("/api/sessions/{identifier}/history")
+    async def session_history(identifier: str, limit: int = 1200):
+        return await service.history(identifier, limit)
 
     @app.delete("/api/sessions/{identifier}")
     async def release(identifier: str):
@@ -376,7 +390,7 @@ def create_app(
 
     @app.get("/api/sessions/{identifier}/verification")
     async def verification(identifier: str):
-        return await asyncio.to_thread(service.verification, identifier)
+        return await service.verification_async(identifier)
 
     @app.get("/api/sessions/{identifier}/acceptance")
     async def acceptance(identifier: str):
@@ -597,14 +611,17 @@ def create_app(
                     except TimeoutError:
                         pass
                     if time.monotonic() - last_metadata > 0.3:
-                        data = owned.view()
-                        data.pop("events", None)
-                        data["state"].pop("messages", None)
+                        data = owned.view(metadata=True)
                         await socket.send_json({"type": "metadata", "data": data})
                         last_metadata = time.monotonic()
                 else:
                     await asyncio.sleep(1)
-                    view = await asyncio.to_thread(service.view, identifier)
+                    if identifier in service.sessions:
+                        continue  # resumed while waiting; the owned branch takes over
+                    # Resolve the folder here; the disk read must not touch live state.
+                    view = await asyncio.to_thread(
+                        service.unowned_view, service.root_for(identifier), identifier
+                    )
                     revision = view.get("journal_revision", view.get("record_count"))
                     if revision != previous:
                         previous = revision

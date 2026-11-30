@@ -7,14 +7,12 @@ Subscription CLI connections are deliberately separate from these API routes.
 import asyncio
 import ipaddress
 import json
-from importlib.resources import files
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
-import yaml
 
 from smok.models.context_limits import provider_context_limits, token_limit
-from smok.models.profiles import ModelConfig
+from smok.models.profiles import ModelConfig, bundled_profiles
 
 DISCOVERY_SECONDS = 5
 MAX_DISCOVERY_BYTES = 8_000_000
@@ -133,7 +131,7 @@ _NATIVE = {"openai": "codex", "openai-chat": "codex", "anthropic": "claude-code"
 
 def provider_catalog():
     """Return public presets without reading environment variables or credentials."""
-    profiles = yaml.safe_load(files("smok.models").joinpath("profiles.yaml").read_text())
+    profiles = bundled_profiles()
     return [
         {
             "id": identifier,

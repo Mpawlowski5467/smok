@@ -6,7 +6,6 @@ import os
 import re
 from copy import copy
 from dataclasses import asdict, fields, replace
-from importlib.resources import files
 
 import yaml
 
@@ -14,7 +13,7 @@ from smok.extensions.mcp import configurations
 from smok.gui.context_observations import ContextObservations
 from smok.gui.credentials import CredentialStore
 from smok.models.context_limits import apply_context_limits
-from smok.models.profiles import ModelConfig, resolve_model
+from smok.models.profiles import ModelConfig, bundled_profiles, resolve_model
 from smok.models.providers import provider_catalog
 from smok.secrets import injected
 from smok.settings import ProjectSettings
@@ -169,7 +168,7 @@ class Configuration:
         self.discovered_capabilities = capabilities
 
     def profiles(self, *, include_hidden=False):
-        base = yaml.safe_load(files("smok.models").joinpath("profiles.yaml").read_text())
+        base = bundled_profiles()
         custom = self.read(self.config_path) if self.config_path else {}
         names = set(base.get("models", {})) | set(custom.get("models", {}))
         names |= set(self.data.get("profiles", {})) | {self.resolve().name}
