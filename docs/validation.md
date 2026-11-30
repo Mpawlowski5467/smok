@@ -716,7 +716,9 @@ Across eight matched pairs there were **three candidate gains, zero regressions,
 two shared passes, and three shared failures**. The predeclared heuristic returns
 `candidate_supported` because complete passes improved without an observed paired
 correctness, verification, scope, or completion regression. This describes one small
-local sample; it does not establish broad reliability. These four projects are now
+local sample; it does not establish broad reliability. Under the rule adopted on
+30 November 2026 (at least six distinct tasks and a significant exact paired sign
+test), the same sample would be reported as `insufficient_evidence`. These four projects are now
 known regression cases for subsequent tuning.
 
 Only two pairs passed both profiles, both on stock reservations. Their time ordering

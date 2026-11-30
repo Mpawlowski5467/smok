@@ -57,9 +57,12 @@ extra forbidden deletion field. The post-run audit corrected the grader and rech
 all 16 saved repairs without inference or file edits. Qwen changed from 5/8 to 4/8;
 Gemma remained 1/8. Original reports remain intact and are labeled with the correction.
 
-Phase 11's qualification verdict is `candidate_supported` for that sample. Phase 12's
-verdict is `tradeoff`; one shared-pass pair is below the declared three-pair minimum
-for latency selection. Neither result changes defaults or establishes general quality.
+Phase 11's recorded qualification verdict is `candidate_supported` for that sample,
+under the heuristic in force at the time. Under the rule adopted on 30 November 2026
+(at least six distinct tasks and a significant exact paired sign test), this four-task
+sample would be reported as `insufficient_evidence`. Phase 12's verdict is `tradeoff`;
+one shared-pass pair is below the declared three-pair minimum for latency selection.
+Neither result changes defaults or establishes general quality.
 
 ## Known-regression follow-ups
 
