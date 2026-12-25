@@ -93,6 +93,13 @@ the agent completed its turn. Legacy Phase 2 tasks additionally require their sp
 tool calls and undo check. A repair that passes its check after exhausting a call cap
 is reported as `check_passed`, but is not counted as a completed pass.
 
+With `--no-hints`, the runner withholds the file list and required commands from
+its guidance, then runs the required checks itself. Each command must exit
+successfully with the same fixture snapshot before and after execution as the
+independent grader and final saved files. A change during grading or verification,
+even to an allowed file, invalidates the grade and stops any remaining runner
+checks. The report retains command output, exit success, and snapshot fingerprints.
+
 ## Run a controlled comparison
 
 ```sh

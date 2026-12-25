@@ -171,7 +171,7 @@ def execution_guidance(task, args):
     return "\n".join(lines) + "\n"
 
 
-async def runner_verification(root, verification, allowed):
+async def runner_verification(root, evidence, graded, allowed):
     """Without hints the runner, not the model, runs the withheld checks on the final files.
 
     The model never sees these commands or their output. Its own runs stay recorded as
@@ -179,15 +179,31 @@ async def runner_verification(root, verification, allowed):
     """
     commands = []
     if allowed:
-        for command in verification["required"]:
+        for command in evidence.required:
+            before = digest(snapshot(root))
+            if before != graded:
+                break
             ok, output = await run_project_check(command, root)
-            commands.append({"command": command, "ok": ok, "output": output})
+            after = digest(snapshot(root))
+            commands.append(
+                {"command": command, "ok": ok, "output": output, "before": before, "after": after}
+            )
+            if after != graded:
+                break
+    # A withheld check may have changed an allowed file. Recompare the model's
+    # own commands as well as the runner's against the files we actually retain.
+    verification = evidence.verification()
+    final = verification["final_files_fingerprint"]
+    for row in commands:
+        row["matches_final_files"] = row["before"] == row["after"] == final
     return {
         **verification,
         "mode": "runner",
         "agent_passed": verification["passed"],
+        "graded_files_fingerprint": graded,
         "runner_commands": commands,
-        "passed": bool(commands) and all(row["ok"] for row in commands),
+        "passed": len(commands) == len(evidence.required)
+        and all(row["ok"] and row["matches_final_files"] for row in commands),
     }
 
 
@@ -290,21 +306,26 @@ async def evaluate(task, config, args, destination, *, budget=None, factory=crea
                     result["timing"] = evidence.finish_work(time.monotonic() - started)
             scope = scope_check(task, root)
             result["scope"] = scope
+            graded = digest(snapshot(root))
             if scope["passed"]:
                 passed, output = await check_task(task, root)
                 scope = scope_check(task, root)
                 result["scope"] = scope
             else:
                 passed, output = False, "Changes exceeded task scope or created unsafe files."
-            result.update(check_passed=passed, check_output=output)
-            verification = {**evidence.verification(), "mode": "agent"}
-            if result["prompt_hints"] == "none" and verification["required"]:
+            if result["prompt_hints"] == "none" and evidence.required:
                 verification = await runner_verification(
-                    root, verification, args.allow_shell and scope["passed"]
+                    root, evidence, graded, args.allow_shell and scope["passed"]
                 )
                 if scope["passed"]:
                     scope = scope_check(task, root)
                     result["scope"] = scope
+            else:
+                verification = {**evidence.verification(), "mode": "agent"}
+            if graded != verification["final_files_fingerprint"]:
+                passed = False
+                output = ("Fixture files changed during grading or verification.\n" + output)[:4000]
+            result.update(check_passed=passed, check_output=output)
             result["verification"] = verification
             result["tool_checks_passed"] = all(
                 result["tools"].get(k, 0) >= v for k, v in task.get("expected_tools", {}).items()

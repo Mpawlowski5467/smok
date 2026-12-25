@@ -118,6 +118,9 @@ async def test_no_hints_run_enforces_scope_and_runs_the_checks_itself(tmp_path):
     assert [(row["command"], row["ok"]) for row in verification["runner_commands"]] == [
         (COMMAND, True)
     ]
+    (check,) = verification["runner_commands"]
+    assert check["before"] == check["after"] == verification["final_files_fingerprint"]
+    assert check["matches_final_files"]
     assert result["capability_passed"] and result["process_passed"] and result["passed"]
     assert result["process"] == {"completed": True, "expected_tools": True}
 
@@ -128,6 +131,51 @@ async def test_no_hints_run_fails_when_the_withheld_checks_fail(tmp_path):
     assert verification["mode"] == "runner" and not verification["passed"]
     assert verification["runner_commands"][0]["ok"] is False
     assert result["process_passed"] and not result["capability_passed"] and not result["passed"]
+
+
+async def test_no_hints_rejects_successful_command_that_changes_graded_source(tmp_path):
+    # Both commands exit successfully and the edit is in scope. Only the original
+    # repair, however, was seen by the grader and the first check.
+    commands = [COMMAND, "printf 'broken = True\\n' > launch/config.py"]
+    task = {**PROJECT, "shell_commands": commands, "verification_commands": commands}
+    calls = [*repair(REPAIR), ("run_shell", {"command": COMMAND})]
+    result, _ = await attempt(tmp_path, calls, "--no-hints", task=task)
+    assert result["scope"]["passed"] and result["process_passed"]
+    assert not result["check_passed"] and "files changed" in result["check_output"]
+    assert not result["capability_passed"] and not result["passed"]
+    verification = result["verification"]
+    first, second = verification["runner_commands"]
+    assert first["ok"] and second["ok"]
+    assert first["before"] == first["after"] == second["before"]
+    assert second["before"] == verification["graded_files_fingerprint"]
+    assert second["after"] != second["before"]
+    assert not first["matches_final_files"] and not second["matches_final_files"]
+    assert not verification["passed"] and not verification["commands"][0]["matches_final_files"]
+    artifacts = tmp_path / "attempt/files"
+    assert verification["final_files_fingerprint"] == suite.digest(suite.snapshot(artifacts))
+
+
+async def test_no_hints_skips_remaining_checks_after_the_fixture_changes(tmp_path):
+    commands = ["printf 'broken = True\\n' > launch/config.py", "printf 'should not run'"]
+    task = {**PROJECT, "shell_commands": commands, "verification_commands": commands}
+    result, _ = await attempt(tmp_path, repair(REPAIR), "--no-hints", task=task)
+    verification = result["verification"]
+    assert [row["command"] for row in verification["runner_commands"]] == commands[:1]
+    assert not verification["passed"] and not result["passed"]
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-hints",)])
+async def test_grader_that_rewrites_an_allowed_file_cannot_certify_it(tmp_path, flags):
+    task = {
+        **PROJECT,
+        "check": PROJECT["check"] + "\nopen('launch/config.py', 'w').close()\n",
+    }
+    result, _ = await attempt(tmp_path, repair(REPAIR), *flags, task=task)
+    assert result["scope"]["passed"] and not result["check_passed"]
+    assert "files changed" in result["check_output"]
+    assert not result["capability_passed"] and not result["passed"]
+    if flags:
+        assert result["verification"]["runner_commands"] == []
 
 
 def private_set(root, **changes):
