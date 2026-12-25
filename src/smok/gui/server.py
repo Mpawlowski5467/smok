@@ -312,6 +312,7 @@ def create_app(
             config_path=service.config.config_path,
             base_url=service.config.base_url,
             probe=body.probe,
+            choose=body.probe,
             runtime=body.runtime,
         )
 

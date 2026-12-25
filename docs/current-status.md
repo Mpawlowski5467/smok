@@ -1,7 +1,21 @@
 # Current engineering status
 
-Updated 30 November 2026. These changes are an unreleased working-tree update to
+Updated 26 December 2026. These changes are an unreleased working-tree update to
 0.12.2. Historical phase reports retain their original runtime and results.
+
+## First run — 26 December 2026
+
+The CLI no longer starts on a model that may not be installed. With no model chosen, it
+uses the same order as the app to pick an [installed Ollama model](cli.md#default-model),
+and says which one. If none qualifies, it explains why and creates no session. `--doctor
+--probe-model` shows the choice. The app already picked an installed model; it now prefers
+one with tested settings over the first name alphabetically.
+
+The CLI and app start `ollama/gemma4:26b` and `ollama/qwen3.6:27b-mlx` from settings
+measured in earlier evaluations. Gemma passed 7/7 known tasks this way, against 2/7 with
+the general defaults, in [one small comparison](model-results.md#starting-settings-for-gemma-december-26-2026).
+Its profile turns off built-in search, extensions and MCP servers; the CLI states this at
+startup. The app does not show a notice yet.
 
 ## Harness hardening — 30 November 2026
 

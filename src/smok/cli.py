@@ -35,6 +35,7 @@ from smok.team.coordinator import Team
 from smok.team.lab import accept, council, replay
 from smok.tools.files import ToolError, Workspace, bounded
 from smok.tools.registry import PreparedTool, ToolRegistry
+from smok.tuning import TOOL_SET_LIMITS
 from smok.types import Event, Message
 from smok.types import Text as MessageText
 from smok.usage import BudgetExceeded, RunBudget
@@ -521,6 +522,27 @@ def mode_bindings(agent, emit):
     return bindings
 
 
+async def _automatic_model(args, gui_config, settings):
+    """Pick an installed model for a new session whose user has not chosen one."""
+    if (
+        args.model
+        or args.undo
+        or args.team
+        or args.accept
+        or args.remote_runner
+        or args.remote_batch
+        or args.council_model
+    ):
+        return None  # Chosen already, or this action never prompts the local model.
+    from smok.gui.model_catalog import choose_installed_model
+
+    selection = await choose_installed_model(gui_config, base_url=args.base_url)
+    # Team routes may name every model a run needs, so a missing default is not fatal.
+    if selection and not selection["selector"] and not settings.data.get("team"):
+        raise ValueError(selection["reason"])
+    return selection if selection and selection["selector"] else None
+
+
 async def run_cli(args):
     if args.require_check and (
         args.runner or args.gui or args.cleanup or args.cleanup_apply or args.mode == "plan"
@@ -612,6 +634,7 @@ async def run_cli(args):
             config_path=args.config,
             base_url=args.base_url,
             probe=args.probe_model,
+            choose=args.probe_model or args.smoke_model,
         )
         if args.smoke_model and result["ok"]:
             from types import SimpleNamespace
@@ -623,7 +646,7 @@ async def run_cli(args):
                 root=args.workspace.resolve(),
                 config=Configuration(
                     args.workspace,
-                    model=args.model,
+                    model=result["model"],
                     config_path=args.config,
                     base_url=args.base_url,
                 ),
@@ -668,7 +691,13 @@ async def run_cli(args):
         extensions = Extensions(workspace, ProjectSettings(workspace.root))
         terminal.render(Event("extension_report", extensions.listing()))
         return 0
+    from smok.gui.config import Configuration
+
+    settings = ProjectSettings(workspace.root)
+    gui_config = Configuration(workspace.root, model=args.model, config_path=args.config)
     identifier = Journal.latest(workspace.root) if args.continue_session else args.resume
+    # Before the journal exists, so a machine without a usable model leaves no empty session.
+    automatic = None if identifier else await _automatic_model(args, gui_config, settings)
     journal = (
         None
         if args.no_log or args.undo and not identifier
@@ -680,9 +709,6 @@ async def run_cli(args):
         if required_checks and (args.mode or saved.get("mode")) == "plan":
             raise ValueError("This session is in Plan mode. Use --mode build with --require-check.")
         selector = args.model or saved.get("model")
-        from smok.gui.config import Configuration
-
-        gui_config = Configuration(workspace.root, model=args.model, config_path=args.config)
         config = gui_config.resolve(selector, base_url=args.base_url)
         if saved and not args.model and not args.config:
             allowed = {
@@ -744,7 +770,10 @@ async def run_cli(args):
             else replace(config, **overrides)
         )
         override_provider = config.name.partition("/")[0]
-        settings = ProjectSettings(workspace.root)
+        limits = TOOL_SET_LIMITS.get(config.tool_set, "")
+        if automatic and terminal.json_mode:
+            notice = f"smok: using {config.name} ({automatic['reason']}). {limits}"
+            print(notice.rstrip(), file=sys.stderr)
         sandbox_changes = {
             k: v
             for k, v in {
@@ -922,7 +951,12 @@ async def run_cli(args):
             return await consume(agent.run(args.prompt, required_checks=list(required_checks)))
         title = Text("❯_  smok", style=f"bold {EMBER}")
         title.append("\nA small dragon for your code.", style=SMOKE)
-        title.append(f"\n\n{config.name}\n{workspace.root}", style=BONE)
+        title.append(f"\n\n{config.name}", style=BONE)
+        if automatic:
+            title.append(f"\nChosen for you: {automatic['reason']}. Change: /model", style="dim")
+        if limits:
+            title.append(f"\n{limits}", style="dim")
+        title.append(f"\n{workspace.root}", style=BONE)
         title.append(f"\nSession {journal.id if journal else '(not saved)'}", style=BONE)
         title.append("\n\nTab plan/build · /context · /compact · /handoff · /help", style="dim")
         terminal.console.print(Panel(title, border_style=EMBER, padding=(1, 2)))
@@ -1031,7 +1065,10 @@ async def run_cli(args):
                         agent.last_context = None
                         agent.save()
                         emit(Event("model_changed", {"model": config.name}))
-                        terminal.console.print(Text(f"Now using {config.name}.", style=BONE))
+                        note = (
+                            f"Now using {config.name}. {TOOL_SET_LIMITS.get(config.tool_set, '')}"
+                        )
+                        terminal.console.print(Text(note.rstrip(), style=BONE))
                     case "/mode":
                         if value:
                             agent.set_mode(value)

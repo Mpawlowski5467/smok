@@ -26,8 +26,10 @@ checkout after `uv sync --locked --dev --extra lsp`.
 3. Start in **Plan** with “Inspect this project and explain its entry points.” Switch
    to **Build** for changes and review the proposed diffs and commands before approval.
 
-The selected model name must match your endpoint. The default profile is a starting
-configuration, not evidence that a model is installed. Smok does not download models.
+Smok starts on an [installed Ollama model](cli.md#default-model) when you have not chosen
+one. A model you choose must match a name on your endpoint. Smok does not download models.
+Without a chosen model, `--doctor` says so; add `--probe-model` to see which one Smok
+would use.
 The CLI has the same diagnostic:
 
 ```sh

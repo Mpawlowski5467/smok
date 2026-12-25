@@ -1,0 +1,255 @@
+{
+  "date": "2026-12-26",
+  "question": "Which settings should Smok start ollama/gemma4:26b with?",
+  "source_commit": "8ffc03e",
+  "model": "ollama/gemma4:26b",
+  "model_id": "48eb98ec778c",
+  "environment": {
+    "ollama": "0.40.19",
+    "machine": "one Apple silicon Mac (arm64), 48 GB memory"
+  },
+  "command": "evals/run.py --suite <suite> --split all --repeats 1 --allow-tools --allow-shell [--config <arm>] --model ollama/gemma4:26b --task-timeout 300 --max-iterations 16",
+  "arms": {
+    "default": "no profile: full prompt, full tools, model-default thinking, 32,768-token context",
+    "tested": "examples/models/phase13-local-validation.yaml: lean prompt, minimal tools, no thinking, 65,536-token context",
+    "all_tools": "the tested profile with tool_set: full"
+  },
+  "summary": {
+    "default": {
+      "passed": 2,
+      "cases": 7,
+      "input_tokens": 117066,
+      "output_tokens": 61855
+    },
+    "tested": {
+      "passed": 7,
+      "cases": 7,
+      "input_tokens": 366113,
+      "output_tokens": 13662
+    },
+    "all_tools": {
+      "passed": 5,
+      "cases": 7,
+      "input_tokens": 314447,
+      "output_tokens": 12158
+    }
+  },
+  "paired": {
+    "tested_vs_default": {
+      "wins": 5,
+      "losses": 0,
+      "ties": 2,
+      "sign_test_p": 0.0625
+    },
+    "tested_vs_all_tools": {
+      "wins": 2,
+      "losses": 0,
+      "ties": 5,
+      "sign_test_p": 0.5
+    }
+  },
+  "limits": [
+    "One repeat per task. Neither difference reaches p < 0.05, so under evals/README.md both are insufficient evidence, not a qualification.",
+    "All seven tasks were inspected during earlier tuning. They are known regressions, not fresh projects.",
+    "The tasks are small and the prompts name the files to change, so they do not measure the cost of losing search tools.",
+    "Phase 13 ran while test suites used the same machine, and arms were not interleaved. Do not compare elapsed times.",
+    "All five default failures stopped at the 4,096-token reply limit."
+  ],
+  "cases": {
+    "default": [
+      {
+        "suite": "phase13",
+        "task": "tenant-round-robin",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 116.7
+      },
+      {
+        "suite": "phase13",
+        "task": "streaming-digests",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 115.9
+      },
+      {
+        "suite": "phase13",
+        "task": "rectangular-rotation",
+        "passed": false,
+        "capability_passed": false,
+        "process_passed": false,
+        "stop_reason": "error",
+        "seconds": 144.0
+      },
+      {
+        "suite": "phase12",
+        "task": "batch-renames",
+        "passed": false,
+        "capability_passed": false,
+        "process_passed": false,
+        "stop_reason": "error",
+        "seconds": 182.5
+      },
+      {
+        "suite": "phase12",
+        "task": "byte-windows",
+        "passed": false,
+        "capability_passed": false,
+        "process_passed": false,
+        "stop_reason": "error",
+        "seconds": 152.4
+      },
+      {
+        "suite": "phase12",
+        "task": "event-replay",
+        "passed": false,
+        "capability_passed": false,
+        "process_passed": false,
+        "stop_reason": "error",
+        "seconds": 163.1
+      },
+      {
+        "suite": "phase12",
+        "task": "command-arguments",
+        "passed": false,
+        "capability_passed": false,
+        "process_passed": false,
+        "stop_reason": "error",
+        "seconds": 231.4
+      }
+    ],
+    "tested": [
+      {
+        "suite": "phase13",
+        "task": "tenant-round-robin",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 26.4
+      },
+      {
+        "suite": "phase13",
+        "task": "streaming-digests",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 17.4
+      },
+      {
+        "suite": "phase13",
+        "task": "rectangular-rotation",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 41.9
+      },
+      {
+        "suite": "phase12",
+        "task": "batch-renames",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 43.7
+      },
+      {
+        "suite": "phase12",
+        "task": "byte-windows",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 113.3
+      },
+      {
+        "suite": "phase12",
+        "task": "event-replay",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 69.9
+      },
+      {
+        "suite": "phase12",
+        "task": "command-arguments",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 244.7
+      }
+    ],
+    "all_tools": [
+      {
+        "suite": "phase13",
+        "task": "tenant-round-robin",
+        "passed": false,
+        "capability_passed": false,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 36.2
+      },
+      {
+        "suite": "phase13",
+        "task": "streaming-digests",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 18.6
+      },
+      {
+        "suite": "phase13",
+        "task": "rectangular-rotation",
+        "passed": false,
+        "capability_passed": false,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 23.5
+      },
+      {
+        "suite": "phase12",
+        "task": "batch-renames",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 61.8
+      },
+      {
+        "suite": "phase12",
+        "task": "byte-windows",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 186.2
+      },
+      {
+        "suite": "phase12",
+        "task": "event-replay",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 50.0
+      },
+      {
+        "suite": "phase12",
+        "task": "command-arguments",
+        "passed": true,
+        "capability_passed": true,
+        "process_passed": true,
+        "stop_reason": "complete",
+        "seconds": 92.2
+      }
+    ]
+  }
+}

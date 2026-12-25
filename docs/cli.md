@@ -496,6 +496,52 @@ Null omits a field; zero is sent explicitly. CLI session resume retains the sele
 values. Omitting a field uses endpoint behavior, which may override installed model
 parameters. See [evaluation controls and the sampling audit](evaluation.md).
 
+### Default model
+
+With no `--model`, `SMOK_MODEL`, saved default or `default_model` in `--config`, a new
+session starts on a model installed in Ollama. The app and the CLI use the same order:
+
+1. a model whose tools already worked in this project's app chats
+2. a model with settings tested by Smok
+3. the bundled default, `ollama/qwen3.6:27b`
+4. the first remaining name alphabetically
+
+Only installed local models that advertise tool support qualify. Embedding, hidden and
+Ollama cloud models are skipped, and Smok never picks a hosted model or a subscription
+for you. The CLI names its choice in the welcome panel, or on stderr with `--prompt` and
+`--json`. Nothing is saved as your default. If no model qualifies, the CLI says why and
+exits without creating a session. A project with [team routes](teamwork.md) starts anyway,
+because its routes can supply the models.
+
+**Tested settings.** `tuned` in
+[`profiles.yaml`](../src/smok/models/profiles.yaml) holds settings measured on two exact
+Ollama tags. The CLI and app start from them whenever that model is used, including with
+`--model`. Your own profile, Settings and flags take precedence field by field.
+
+| Model | Settings | Recorded result |
+| --- | --- | --- |
+| `ollama/gemma4:26b` | Lean prompt, minimal tools, no thinking, 65,536-token context, temperature 1.0, top-p 0.95 | 7/7 known tasks, against 2/7 with the general defaults ([receipt](evidence/gemma-default-settings.json)) |
+| `ollama/qwen3.6:27b-mlx` | No thinking | 5/8 attempts, against 2/8 ([report](model-qualification-results.md)) |
+
+**Gemma starts with six tools:** `read_file`, `list_dir`, `read_output`, `write_file`,
+`edit_file` and `run_shell`. Built-in search, extensions, MCP servers and team tools are
+off, even if you configured them. The CLI says so when it starts. To restore them, set
+**Tool set** to `full` in **Settings → Models**, or use a `--config` file:
+
+```yaml
+models:
+  ollama/gemma4:26b:
+    tool_set: full
+```
+
+In the same comparison, Gemma passed 5/7 with every tool available.
+
+Other models keep the general defaults. The evidence is a
+[small set of local runs](model-results.md), not a general recommendation. To opt out
+completely, set the fields yourself, for example `context_mode: auto`, `prompt_style: full`,
+`tool_set: full` and `reasoning_effort: null`. Evaluation commands ignore tested settings, so their baselines
+stay comparable. `--runner` also ignores both features; give it an explicit model.
+
 ## One task or JSON events
 
 ```sh

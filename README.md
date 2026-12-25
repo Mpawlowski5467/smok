@@ -58,17 +58,17 @@ git clone https://github.com/Mpawlowski5467/smok.git
 cd smok
 uv sync --locked --dev --extra lsp
 
-# Replace YOUR_INSTALLED_MODEL with an exact name from your endpoint.
-uv run smok --doctor --model ollama/YOUR_INSTALLED_MODEL
-uv run smok --gui --model ollama/YOUR_INSTALLED_MODEL
+uv run smok --doctor --probe-model   # check setup and see which model Smok will use
+uv run smok --gui
 
 # Or use the terminal in a project you want to work on:
-uv run smok -C /absolute/path/to/project --model ollama/YOUR_INSTALLED_MODEL
+uv run smok -C /absolute/path/to/project
 ```
 
-For Ollama, use `ollama list` to find an installed model. Smok does not download
-models. `--doctor` performs local checks without generation; add `--probe-model`
-to check the endpoint's model catalog. Catalog discovery does not prove tool support.
+With Ollama running, Smok starts on a [model you have installed](docs/cli.md#default-model).
+Smok does not download models. To choose another model or provider, add
+`--model provider/model`. `--doctor` performs local checks without generation;
+`--probe-model` also asks the endpoint for its model list, which does not prove tool support.
 
 Start in **Plan** with “Inspect this project and explain its entry points.” Switch
 to **Build** for a small change and review each proposed diff and check command.
@@ -197,7 +197,7 @@ Version 0.12.2 adds explicit sampling controls, a remaining-call hint, fresh-rea
 guidance after compaction, and one bounded retry after a truncated task response.
 It skips compaction that cannot shrink history and keeps recent check evidence first
 in review. Permissions, stale-read checks, final review, and budget enforcement remain
-in place. The larger working context is an opt-in profile, not a changed global default.
+in place. Smok starts Gemma with the larger working context; other models keep the general default.
 
 Read the [model results and methodology](docs/model-results.md),
 [Phase 12 contract audit](docs/phase12-contract-audit.md), and

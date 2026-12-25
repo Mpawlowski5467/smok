@@ -50,6 +50,10 @@ The repository includes an opt-in [lean coding example](../examples/models/lean-
 A smaller profile can exclude capabilities needed by a task; choose full when those
 capabilities matter. The installed local model name is specific to this machine.
 
+The CLI and app also start two local models from [tested settings](cli.md#default-model).
+Evaluation commands do not, so `baseline` still means the general defaults or the profile
+you supply.
+
 ## Twenty independent tasks
 
 Phase 11 adds a [four-project qualification suite](model-qualification.md) and an

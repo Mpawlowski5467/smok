@@ -61,6 +61,7 @@ class Configuration:
             config_path=self.config_path,
             base_url=base_url,
             overrides={"models": self.data.get("profiles", {})},
+            tuned=True,
         )
         # A launch-time HTTP endpoint belongs to the HTTP transport. Account
         # models always use their CLI, even when switching from a local endpoint.
@@ -70,6 +71,7 @@ class Configuration:
                 config_path=self.config_path,
                 base_url=self.base_url,
                 overrides={"models": self.data.get("profiles", {})},
+                tuned=True,
             )
         discovered = self.discovered_capabilities.get(selected.name, {})
         if (

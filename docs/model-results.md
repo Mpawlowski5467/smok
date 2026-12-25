@@ -43,6 +43,29 @@ per-case outcomes, original gates, usage, and frozen identities.
 This is a small local sample and does not establish a model ranking or change a
 default. Future runs of these inspected tasks are known regressions.
 
+## Starting settings for Gemma: December 26, 2026
+
+Smok now starts `ollama/gemma4:26b` with the profile below instead of its general
+defaults. Three setups ran the seven Phase 12 and 13 tasks once each:
+
+| Setup | Complete passes | Output tokens |
+| --- | ---: | ---: |
+| General defaults | 2/7 | 61,855 |
+| Tested profile with every tool available | 5/7 | 12,158 |
+| **Tested profile** ([file](../examples/models/phase13-local-validation.yaml)) | **7/7** | 13,662 |
+
+All five failures with the general defaults stopped at the 4,096-token reply limit.
+Both setups without thinking avoided that. The tested profile won five tasks against the
+defaults and two against the all-tools setup, and lost none (exact sign tests p = 0.06
+and p = 0.5).
+
+This is a choice of starting settings, not a qualification. There was one repeat per task,
+all seven tasks are known regressions, and neither difference is significant. The tasks are
+small and name the files to change, so they do not measure what losing the search tools
+costs in a larger project. Elapsed times are not comparable, because other work ran on the
+machine during part of the run. See the [receipt](evidence/gemma-default-settings.json) and
+[how to change these settings](cli.md#default-model).
+
 ## Original controlled comparisons
 
 | Suite / version | Design and controls | Outcome | Evidence |

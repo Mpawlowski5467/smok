@@ -163,6 +163,7 @@ def attach_connections(app: FastAPI, service):
             {
                 "config_path": service.config.config_path,
                 "overrides": {"models": service.config.data.get("profiles", {})},
+                "tuned": True,
             }
             if model != "_discovery"
             else {}

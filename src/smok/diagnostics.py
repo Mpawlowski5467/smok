@@ -198,7 +198,20 @@ def local_checks(root, *, model=None, config_path=None, base_url=None):
         keys = configuration.saved_keys()
         configuration.validate_keys(keys)
         key = keys.get(config.api_key_env, os.getenv(config.api_key_env))
-        checks.append(item("model", "Model profile", "ok", config.name))
+        if configuration.has_explicit_default():
+            checks.append(item("model", "Model profile", "ok", config.name))
+        else:
+            checks.append(
+                item(
+                    "model",
+                    "Model profile",
+                    "ok",
+                    "No model is selected. Smok picks an installed Ollama model when it starts.",
+                    "Check the model connection (--probe-model) to see which one, "
+                    "or choose a model.",
+                )
+            )
+            return checks, None, None
         missing = config.key_required and not key
         checks.append(
             item(
@@ -442,20 +455,35 @@ async def diagnose(
     config_path=None,
     base_url=None,
     probe=False,
+    choose=False,
     transport=None,
     runtime=False,
 ):
     root = await asyncio.to_thread(Path(root).resolve)
-    checks, config, key = await asyncio.to_thread(
-        local_checks,
-        root,
-        model=model,
-        config_path=config_path,
-        base_url=base_url,
-    )
+    options = {"config_path": config_path, "base_url": base_url}
+    checks, config, key = await asyncio.to_thread(local_checks, root, model=model, **options)
+    unselected = None
+    undecided = config is None and any(c["id"] == "model" and c["status"] == "ok" for c in checks)
+    if choose and undecided:
+        from smok.gui.model_catalog import choose_installed_model
+
+        selection = await choose_installed_model(
+            Configuration(root, load_keys=False, **options), transport=transport
+        )
+        if selection and selection["selector"]:
+            checks, config, key = await asyncio.to_thread(
+                local_checks, root, model=selection["selector"], **options
+            )
+            for check in checks:
+                if check["id"] == "model":
+                    check["detail"] += f" ({selection['reason']})"
+        elif selection:
+            unselected = selection["reason"]
     connection = (
         (await probe_model(config, key, transport=transport))
         if probe and config
+        else item("connection", "Model connection", "error", unselected)
+        if unselected
         else item(
             "connection",
             "Model connection",

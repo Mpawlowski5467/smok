@@ -19,6 +19,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from smok.models.context_limits import ollama_context_limits
+from smok.models.profiles import bundled_profiles, has_tuned_settings
 from smok.models.providers import DiscoveryError, discover_models, provider_catalog
 from smok.state import state_path, write_json
 
@@ -171,6 +172,102 @@ async def discover_ollama(config, key, *, transport=None):
         return {"models": models, "truncated": len(seen) > len(models)}
 
 
+def load_readiness(path):
+    try:
+        if path.stat().st_size > 256_000:
+            return {}
+        value = json.loads(path.read_text())
+        if not isinstance(value, dict) or value.get("version") != 1:
+            return {}
+        return {
+            key: row
+            for key, row in value.get("models", {}).items()
+            if isinstance(key, str)
+            and isinstance(row, dict)
+            and row.get("status")
+            in {"responded", "tools_tested", "failed", "unavailable", "unsupported"}
+        }
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def rank_defaults(rows):
+    """Order the installed models a new project may start with, best first.
+
+    The app and the CLI share this, so both start a project with the same model.
+    """
+    bundled = bundled_profiles()["default_model"]
+    return sorted(
+        (
+            row
+            for row in rows
+            if row["source"] == "local"
+            and row.get("available")
+            and row.get("selectable", True)
+            and row.get("kind") == "chat"
+            and row.get("tools") is True
+            and row.get("runtime", {}).get("status") not in {"unavailable", "unsupported"}
+        ),
+        key=lambda row: (
+            row.get("runtime", {}).get("status") != "tools_tested",
+            not has_tuned_settings(row["selector"]),
+            row["selector"] != bundled,
+            row["selector"].casefold(),
+        ),
+    )
+
+
+async def choose_installed_model(config, *, base_url=None, transport=None):
+    """Point an unconfigured project at an installed Ollama model.
+
+    Returns None when the user already chose a default. Reads model metadata only:
+    nothing is downloaded, generated, or saved, and hosted models are never chosen.
+    """
+    if config.has_explicit_default():
+        return None
+    effective = config.resolve("ollama/_discovery", base_url=base_url)
+    key = config.saved_keys().get(effective.api_key_env, os.getenv(effective.api_key_env))
+    choose = "choose a model with --model provider/model or SMOK_MODEL."
+    try:
+        discovered = await discover_ollama(effective, key, transport=transport)
+    except DiscoveryError as exc:
+        return {
+            "selector": None,
+            "reason": f"No model is selected. {exc} Start Ollama, or {choose}",
+        }
+    hidden = set(config.data.get("hidden_models", []))
+    readiness = load_readiness(state_path(config.root, "model-readiness.json"))
+    rows = []
+    for item in discovered["models"]:
+        selector = f"ollama/{item['id']}"
+        if selector in hidden or len(selector) > 200:
+            continue
+        rows.append(
+            {
+                **item,
+                "selector": selector,
+                "source": "api" if item["cloud"] else "local",
+                "available": True,
+                "runtime": readiness.get(
+                    ModelCatalog._runtime_key(config.resolve(selector, base_url=base_url)), {}
+                ),
+            }
+        )
+    ranked = rank_defaults(rows)
+    if not ranked:
+        return {
+            "selector": None,
+            "reason": "No model is selected, and Ollama has no installed model that supports "
+            f"tools. Install one with `ollama pull`, or {choose}",
+        }
+    config.auto_model = ranked[0]["selector"]
+    return {
+        "selector": config.auto_model,
+        "reason": "installed in Ollama"
+        + (", with Smok's tested settings" if has_tuned_settings(config.auto_model) else ""),
+    }
+
+
 class ModelCatalog:
     def __init__(self, service):
         self.service = service
@@ -179,26 +276,8 @@ class ModelCatalog:
         self.cache_key = None
         self.expires = 0
         self.readiness_path = state_path(service.config.root, "model-readiness.json")
-        self.readiness = self._load_readiness()
+        self.readiness = load_readiness(self.readiness_path)
         self.turns = {}
-
-    def _load_readiness(self):
-        try:
-            if self.readiness_path.stat().st_size > 256_000:
-                return {}
-            value = json.loads(self.readiness_path.read_text())
-            if not isinstance(value, dict) or value.get("version") != 1:
-                return {}
-            return {
-                key: row
-                for key, row in value.get("models", {}).items()
-                if isinstance(key, str)
-                and isinstance(row, dict)
-                and row.get("status")
-                in {"responded", "tools_tested", "failed", "unavailable", "unsupported"}
-            }
-        except (OSError, ValueError, AttributeError):
-            return {}
 
     @staticmethod
     def _runtime_key(config):
@@ -325,29 +404,15 @@ class ModelCatalog:
                 "available": row.get("available", False) and row.get("selectable", True),
                 "reason": "Using your selected default model.",
             }
-        candidates = [
-            row
-            for row in rows
-            if row["source"] == "local"
-            and row.get("available")
-            and row.get("selectable", True)
-            and row.get("kind") == "chat"
-            and row.get("tools") is True
-            and row.get("runtime", {}).get("status") not in {"unavailable", "unsupported"}
-        ]
-        candidates.sort(
-            key=lambda row: (
-                row.get("runtime", {}).get("status") != "tools_tested",
-                row["selector"].casefold(),
-            )
-        )
+        candidates = rank_defaults(rows)
         return {
             "selector": candidates[0]["selector"] if candidates else None,
             "automatic": True,
             "available": bool(candidates),
             "reason": (
                 "Selected an installed local model with advertised tool support. "
-                "Previously exercised tools take priority, then model names alphabetically."
+                "Previously exercised tools take priority, then models with settings "
+                "tested by Smok, then model names alphabetically."
                 if candidates
                 else "Choose a model from the picker or connect an account to start chatting. "
                 "No installed local model with confirmed tool support was found."

@@ -152,14 +152,23 @@ def bundled_profiles():
     return copy.deepcopy(_bundled())
 
 
+def has_tuned_settings(selector):
+    return selector in _bundled()["tuned"]
+
+
 def resolve_model(
     selector: str | None = None,
     *,
     config_path: Path | None = None,
     base_url: str | None = None,
     overrides: dict | None = None,
+    tuned: bool = False,
 ) -> ModelConfig:
+    """Resolve a model's settings. `tuned` starts from Smok's measured settings for that
+    exact model, below the user's own. It is opt-in so evaluation baselines stay plain."""
     data = bundled_profiles()
+    if tuned:
+        data["models"] = {**data["tuned"], **data["models"]}
     for custom in ([yaml.safe_load(config_path.read_text()) or {}] if config_path else []) + (
         [overrides] if overrides is not None else []
     ):
