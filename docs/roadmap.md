@@ -4,6 +4,28 @@ Based on the [supplied Smok harness game plan](harness-gameplan.pdf) (October 18
 usable before expanding the scope. This file distinguishes implemented code from
 release exit checks and future features.
 
+## Engineering priorities for 15 December 2026
+
+The shared coding loop now supports [required checks](cli.md#required-checks) in
+Build prompts. The CLI, chat and Workbench distinguish a model finishing an answer
+from the selected commands passing on the observed files. An unmet check keeps
+the task in review. The next work should establish how reliably this helps people
+finish real tasks.
+
+| Priority | Work | Evidence needed to close it |
+| --- | --- | --- |
+| 1 | Qualify the checked workflow on fresh multi-file repairs, features and refactors. Include interruption during approval, restart and Continue. | Freeze tasks, profiles and limits before inference. Compare the same models with and without required checks. Publish independent correctness, edit scope, current checks, completion, latency and usage separately. Preserve every failure. |
+| 2 | Extend first-use diagnostics from a file read to a checked edit and undo in a disposable project. | The probe requests only a fixture change and one exact check. Demonstrate success, denial, missing tool support and timeout with the original project untouched. Keep inference explicitly opt-in. |
+| 3 | Support larger repositories efficiently. | Measure file scan latency and peak memory near the 5,000-file and 256 MiB limits. Offer explicit file scope with visible exclusions and prove that an edit inside that scope invalidates every affected check. |
+| 4 | Qualify additional providers and the packaged application. | Exercise streaming, permissions, cancellation, recovery and accounting on each advertised route. Repeat native lifecycle and checked-edit tests on each supported platform. Resolve artwork rights, signing and installer gates before distribution. |
+
+The [November experiment](engineering-model-results.md) passed the known byte-range
+case 3/3 with Gemma. Both models scored 5/6 on the three fresh tasks after an audit
+corrected a grader error. The original combined gate failed. Those results predate
+required checks in normal chats and do not qualify this revision.
+
+## Earlier plans and results
+
 The 29 November [Workbench implementation](workbench.md) covers the seventeen
 approved product ideas with explicit limits and project-local evidence. It is an
 unreleased implementation increment, not a claim that every broader historical
@@ -29,8 +51,8 @@ profiles, role routing, workers/councils, MCP, skills, recipes, browser tools, a
 optional Docker/SSH execution already exist. Extend these foundations rather than
 reimplementing them as new features.
 
-The latest recorded checks report 614 passing Python tests plus frontend, browser,
-package, and local native checks; see [validation](validation.md). These are recorded
+The October baseline recorded 614 passing Python tests plus frontend, browser,
+package, and local native checks. See [validation](validation.md). These are recorded
 results, not checks rerun for this roadmap edit. Fresh-task model reliability remains
 a gap: the audited Phase 12 comparison passed Qwen 4/8 and Gemma 1/8 attempts. The
 later 64K Gemma parser result is 3/3 on a known regression, not general qualification.
@@ -48,16 +70,16 @@ Hosted-provider quality and broader runtime/platform validation remain open.
 
 ## Phase 13: dependable coding and model setup — proposed 0.13
 
-- [ ] Finish repeated byte-range validation on the final runtime; preserve failed runs.
+- [x] Record repeated byte-range validation on the [frozen November runtime](engineering-model-results.md#known-byte-windows-regression).
 - [ ] Qualify on fresh multi-file fixes, small features, refactors, and interrupted/resumed
       tasks, with frozen inputs and independent graders; keep tuned regressions separate.
 - [ ] Report correctness, verification on final bytes, completion, latency, and cost
       separately. Publish the sample size and limitations for every profile recommendation.
-- [ ] Extend setup diagnostics with an explicit, bounded generation/tool-use smoke test
+- [x] Extend setup diagnostics with an explicit, bounded generation/tool-use smoke test
       in a disposable workspace; distinguish connection success from coding capability.
 - [ ] Offer measured profiles with context/hardware requirements and easy explicit
       selection. Do not silently promote a profile or infer quality from model discovery.
-- [ ] Add a provider capability matrix covering streaming, tools, reasoning controls,
+- [x] Add a [provider capability matrix](provider-capabilities.md) covering streaming, tools, reasoning controls,
       images, usage reporting, cancellation, and context limits.
 
 Exit: a reproducible fresh-task report with predeclared acceptance thresholds,
@@ -149,11 +171,11 @@ environments. Publish the broader supported-project matrix separately.
 
 ### Daily coding experience
 
-- [ ] Add a dedicated changes/verification view joining diffs, touched files, actual
+- [x] Add a [changes and verification view](gui.md) joining diffs, touched files, actual
       check results, outstanding checks, completion status, and checkpoint restore.
 - [ ] Save per-project test/lint/start commands, preferred profiles, context pins, and
       workflows using the existing settings and recipe infrastructure.
-- [ ] Make task completion a clear receipt: what changed, what was exercised, what
+- [x] Show a task receipt with what changed, what was exercised, what
       remains unverified, and how to reproduce the result.
 
 ## Phase 15: controlled teamwork and repeatable work — proposed 0.15

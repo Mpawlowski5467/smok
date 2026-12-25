@@ -15,6 +15,7 @@ from uuid import uuid4
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field
 
+from smok.evidence import file_signature, valid_signature
 from smok.gui.verification import empty_report, save_report
 from smok.state import state_path, write_json
 from smok.types import Event, Message, Text
@@ -170,6 +171,22 @@ class Runtime:
     async def snapshot(self):
         self.service.workbench.recover()
         snapshot = self.service.workbench.snapshot()
+        # All primary foreground checks use the same source/environment observation.
+        # Hash once per snapshot, even for a long history of checked prompts.
+        checked = [
+            task
+            for task in snapshot["tasks"]
+            if task["status"] == "verified" and task.get("required_checks")
+        ]
+        if checked:
+            current = await asyncio.to_thread(file_signature, self.service.root)
+            if self.service.background_running(self.service.root):
+                current = None
+            for task in checked:
+                saved = (task.get("receipt") or {}).get("verification") or {}
+                if not valid_signature(current) or saved.get("fingerprint") != current["signature"]:
+                    task["status"] = "needs_review"
+                    task["verification_stale"] = True
         runs = sorted(self.runs.values(), key=lambda row: row["started_at"], reverse=True)[:20]
         snapshot["runs"] = [self.view(row["id"]) for row in runs]
         for run in snapshot["runs"]:
@@ -494,17 +511,25 @@ def attach_workbench(app: FastAPI, service, origin):
             session = service.owned(body.session_id)
             if body.engine == "smok":
                 prompt = body.prompt
+                checks = []
                 if body.task_id:
                     prompt += "\n\n" + service.workbench.continuation(body.task_id)
                     if len(prompt) > 100_000:
                         raise ValueError("Shorten the prompt to leave room for saved task context.")
+                    checks = service.workbench.task_checks(body.task_id)
+                    if checks and session.agent.tools.read_only:
+                        raise ValueError("Required checks need Build mode.")
                 if body.model:
                     config = service.config.resolve(body.model)
                     session.agent.model = service.factory(config)
                     session.team.primary = session.team.active_config = config
                 session.start(
                     "prompt",
-                    {"prompt": prompt, **({"task_id": body.task_id} if body.task_id else {})},
+                    {
+                        "prompt": prompt,
+                        **({"task_id": body.task_id} if body.task_id else {}),
+                        **({"required_checks": checks} if checks else {}),
+                    },
                 )
                 return {
                     "session_id": session.id,

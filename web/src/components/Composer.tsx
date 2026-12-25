@@ -1,9 +1,20 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, Clock, ImagePlus, ListPlus, Mic, Sparkles, Square, X } from 'lucide-react';
+import {
+  ArrowUp,
+  Clock,
+  ImagePlus,
+  ListChecks,
+  ListPlus,
+  Mic,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
 import { Button } from './ui/button';
 import { api } from '@/lib/api';
 import { insertMention, mentionAt, type Mention } from '@/lib/mentions';
 import type { QueuedMessage } from '@/lib/project-navigation';
+import { requiredChecks } from '@/lib/required-checks';
 import type { Attachment } from '@/hooks/useSessionWorkspace';
 import './composer.css';
 
@@ -43,6 +54,9 @@ function useFileMentions(mention: Mention | undefined) {
 export function Composer({
   textareaRef,
   prompt,
+  checks,
+  build,
+  onChecks,
   attachments,
   queued,
   owned,
@@ -66,6 +80,9 @@ export function Composer({
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   prompt: string;
+  checks?: string;
+  build: boolean;
+  onChecks: (text: string | undefined) => void;
   attachments: Attachment[];
   /** The follow-up waiting for the running turn, if one was queued. */
   queued?: QueuedMessage;
@@ -91,6 +108,7 @@ export function Composer({
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const listId = useId();
+  const checksId = useId();
   const [caret, setCaret] = useState(0);
   // Suggestions belong to the field while it is being typed in, not to a draft that
   // was restored or switched in behind it.
@@ -118,12 +136,16 @@ export function Composer({
     setChosen(0);
     onPrompt(next.text);
   };
-  const canQueue = owned && !selecting && !queued && !!prompt.trim();
-  const queueHint = awaitingApproval
-    ? 'Waiting for your decision above'
-    : busy
-      ? 'Sends when this turn finishes'
-      : 'Not sent — send it now or cancel';
+  const { error: checkError } = requiredChecks(checks, build);
+  const queuedChecks = requiredChecks(queued?.checks, build);
+  const canQueue = owned && !selecting && !queued && !!prompt.trim() && !checkError;
+  const queueHint =
+    queuedChecks.error ||
+    (awaitingApproval
+      ? 'Waiting for your decision above'
+      : busy
+        ? 'Sends when this turn finishes'
+        : 'Not sent — send it now or cancel');
   return (
     <>
       {queued && (
@@ -139,6 +161,12 @@ export function Composer({
                 +{queued.attachments.length} image{queued.attachments.length > 1 ? 's' : ''}
               </small>
             )}
+            {queuedChecks.commands.length > 0 && (
+              <small title={queuedChecks.commands.join('\n')}>
+                {queuedChecks.commands.length} required{' '}
+                {queuedChecks.commands.length === 1 ? 'check' : 'checks'}
+              </small>
+            )}
           </span>
           <small className="queued-hint" role="status">
             {queueHint}
@@ -147,7 +175,7 @@ export function Composer({
             <Button
               variant="outline"
               size="sm"
-              disabled={!editable || sending}
+              disabled={!editable || sending || !!queuedChecks.error}
               onClick={onSendQueued}
             >
               Send now
@@ -156,6 +184,7 @@ export function Composer({
           <button
             type="button"
             aria-label="Cancel queued message"
+            disabled={sending || selecting}
             title="Cancel queued message"
             onClick={onCancelQueued}
           >
@@ -284,6 +313,47 @@ export function Composer({
             }
           }}
         />
+        {checks !== undefined && (
+          <div className="composer-checks">
+            <div className="row-between">
+              <label htmlFor={checksId}>Required checks for this message</label>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="Clear required checks"
+                disabled={!owned || selecting}
+                onClick={() => {
+                  onChecks(undefined);
+                  textareaRef.current?.focus();
+                }}
+              >
+                <X size={12} /> Clear
+              </Button>
+            </div>
+            <textarea
+              id={checksId}
+              autoFocus
+              placeholder={'pytest -q\nruff check .'}
+              value={checks}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              disabled={!owned || selecting}
+              aria-invalid={!!checkError}
+              aria-describedby={checksId + '-hint'}
+              onChange={(e) => onChecks(e.target.value)}
+            />
+            <p id={checksId + '-hint'}>
+              Enter up to 8 shell commands, one per line. The model must request each check and pass
+              it on the final files. Normal permissions apply. Keep secrets out.
+            </p>
+            {checkError && (
+              <p className="text-danger" role="alert">
+                {checkError}
+              </p>
+            )}
+          </div>
+        )}
         <div className="composer-controls">
           <input
             hidden
@@ -322,6 +392,18 @@ export function Composer({
               <Sparkles size={14} />
               Tools
             </Button>
+            {checks === undefined && build && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!owned || selecting}
+                aria-label="Add required checks"
+                title="Require checks to pass before this turn can complete"
+                onClick={() => onChecks('')}
+              >
+                <ListChecks size={15} /> Checks
+              </Button>
+            )}
           </div>
           <div className="send-controls">
             <span>
@@ -364,7 +446,7 @@ export function Composer({
               <Button
                 size="icon"
                 aria-label="Send message"
-                disabled={!prompt.trim() || !editable || sending}
+                disabled={!prompt.trim() || !editable || sending || !!checkError}
                 onClick={onSubmit}
               >
                 <ArrowUp size={18} />

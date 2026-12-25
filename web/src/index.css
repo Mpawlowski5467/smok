@@ -2700,6 +2700,34 @@ strong {
   display: block;
   margin-top: 6px;
 }
+.check-summary {
+  flex: 1;
+  min-width: 0;
+}
+.check-results {
+  font-size: 12px;
+}
+.check-results ul {
+  padding: 0;
+  margin: 6px 0;
+}
+.check-results li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  overflow-wrap: anywhere;
+}
+.check-results code {
+  white-space: pre-wrap;
+}
+.check-results span {
+  color: #ecb588;
+}
+.check-results .check-passed {
+  color: #a4d3ad;
+}
 .verification-panel code,
 .verification-check summary {
   overflow-wrap: anywhere;

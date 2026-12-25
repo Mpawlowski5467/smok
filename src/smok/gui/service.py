@@ -36,6 +36,7 @@ from smok.loop import Agent, checkpoint_operation
 from smok.lsp import LanguageServers
 from smok.models import create_adapter
 from smok.permissions import PermissionPolicy
+from smok.required_checks import validate_checks
 from smok.settings import ProjectSettings
 from smok.state import state_path, write_json
 from smok.team.coordinator import Team
@@ -72,6 +73,7 @@ class Session:
             registry = ToolRegistry(Workspace(root), settings=settings)
             registry.workbench = service.workbench
             registry.workbench_task = lambda: self.workbench_task_id
+            registry.background_running = lambda: service.background_running(root)
             self.agent = Agent(
                 service.factory(config),
                 registry,
@@ -303,8 +305,10 @@ class Session:
         prompt = data.get("prompt")
         if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 100_000:
             raise ValueError("Enter a prompt of at most 100,000 characters.")
-        if set(data) - {"prompt", "images"}:
+        if set(data) - {"prompt", "images", "required_checks"}:
             raise ValueError("Unknown prompt field.")
+        if validate_checks(data.get("required_checks", [])) and self.agent.tools.read_only:
+            raise ValueError("Required checks need Build mode.")
         raw_images = data.get("images", [])
         if not isinstance(raw_images, list) or len(raw_images) > 4:
             raise ValueError("Attach at most four validated images per turn.")
@@ -339,7 +343,11 @@ class Session:
         context = self.service.workbench.prompt_context()
         if action == "prompt":
             images = self.validate_prompt(data)
-            await self.consume(agent.run(data["prompt"], images=images))
+            await self.consume(
+                agent.run(
+                    data["prompt"], images=images, required_checks=data.get("required_checks")
+                )
+            )
         elif action == "reload":
             self.emit(Event("extension_report", json.loads(await tools.extensions.reload())))
         elif action == "compact":
@@ -529,12 +537,7 @@ class Session:
                 completion = self.verification["completion"]
                 if completion == "running":
                     completion = "action_finished"
-                background_running = any(
-                    not job["task"].done()
-                    for session in self.service.sessions.values()
-                    if session.root == self.root
-                    for job in session.agent.tools.jobs.jobs.values()
-                )
+                background_running = self.service.background_running(self.root)
                 try:
                     receipt_task = asyncio.create_task(
                         asyncio.to_thread(
@@ -542,6 +545,7 @@ class Session:
                             self.agent.tools.shell_evidence[check_start:],
                             completion,
                             background_running=background_running,
+                            settings=self.agent.tools.execution_settings(),
                         )
                     )
                     try:
@@ -634,13 +638,15 @@ class Service:
         if not self.root.is_dir():
             raise ValueError("Workspace must be a directory.")
         self.factory = factory
-        self.workbench = Workbench(self.root)
+        self.sessions = {}
+        self.workbench = Workbench(
+            self.root, background_running=lambda: self.background_running(self.root)
+        )
         self.workbench.recover()
         from smok.connections import ExternalConnections
 
         self.connections = ExternalConnections(self.root)
         self.config = Configuration(self.root, **config)
-        self.sessions = {}
         self.operation_lock = asyncio.Lock()
         self.updating = False
         self.closed = False
@@ -860,6 +866,14 @@ class Service:
             finally:
                 self.updating = False
 
+    def background_running(self, root):
+        return any(
+            not job["task"].done()
+            for session in self.sessions.values()
+            if session.root == root
+            for job in session.agent.tools.jobs.jobs.values()
+        )
+
     def verification(self, identifier):
         return self._verification_plan(identifier)()
 
@@ -870,12 +884,7 @@ class Service:
     def _verification_plan(self, identifier):
         if identifier in self.sessions:
             session = self.sessions[identifier]
-            running = any(
-                not job["task"].done()
-                for item in self.sessions.values()
-                if item.root == session.root
-                for job in item.agent.tools.jobs.jobs.values()
-            )
+            running = self.background_running(session.root)
             root, report, busy = session.root, session.verification, session.busy
 
             def owned():
@@ -891,13 +900,17 @@ class Service:
 
             return owned
         root = self.root_for(identifier)
+        running = self.background_running(root)
 
         def watched():
             # Validate ownership/existence before loading the persisted action receipt.
             self.unowned_view(root, identifier)
             return {
                 **refresh_attribution(
-                    root, load_report(root, identifier), settings=self.project_settings(root)
+                    root,
+                    load_report(root, identifier),
+                    settings=self.project_settings(root),
+                    background_running=running,
                 ),
                 "busy": False,
             }

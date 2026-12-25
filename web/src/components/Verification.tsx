@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type AcceptanceNotes, type VerificationReport } from '../lib/api';
 import { Diff } from './Transcript';
+import { RequiredChecks } from './RequiredChecks';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 
@@ -214,6 +215,7 @@ export function Verification({
                 <strong>{report.checkpoint ?? 'None'}</strong>
               </div>
             </div>
+            {!!report.required_checks?.length && <RequiredChecks checks={report.required_checks} />}
             <p className="event-banner" role="status">
               {report.current_file_checks
                 ? `${report.current_file_checks} successful command(s) still match the observed files. Review their assertions and coverage.`

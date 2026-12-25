@@ -66,6 +66,30 @@ const stable = {
 };
 
 describe('Workbench', () => {
+  it('distinguishes the last result from the checks required to continue a task', async () => {
+    snapshot.tasks.push({
+      id: 'checked',
+      title: 'Update parser',
+      status: 'needs_review',
+      dependencies: [],
+      steps: [],
+      required_checks: ['pytest -q'],
+      verification_stale: true,
+      receipt: { required_checks: [{ command: 'pytest -q', status: 'passed' }] },
+    });
+    try {
+      await show(<Workbench {...stable} activityKey="7:idle:" failed={false} />);
+      const task = document.getElementById('wb-task-checked')?.textContent;
+      expect(task).toContain('Last attempt');
+      expect(task).toContain('pytest -q');
+      expect(task).toContain('1 of 1 passed');
+      expect(task).toContain('Evidence is stale');
+      expect(task).toContain('Continue in Build to require these checks again');
+    } finally {
+      snapshot.tasks.pop();
+    }
+  });
+
   it('does not re-render when the workspace re-renders with the same props', async () => {
     await show(<Workbench {...stable} activityKey="5:text_delta:0" failed={false} />);
     expect(document.body.textContent).toContain('Working');

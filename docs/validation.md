@@ -4,6 +4,36 @@ Tested locally on Apple Silicon macOS with Python 3.12. Each section gives its d
 and runtime. Historical sections describe their recorded versions, not the current
 runtime. For a concise comparison, see [model results](model-results.md).
 
+## Required Build checks in the 0.12.2 development tree
+
+15 December 2026 on Apple Silicon macOS with Python 3.12.14 and Node 26.11.1.
+These checks use scripted models, local commands and disposable workspaces.
+
+- **1,733 distinct Python tests passed** across the final run and a targeted
+  rerun with the optional language server and Chromium integrations enabled.
+  An earlier full run passed 1,729 tests. Four new cases covered unreadable
+  directories and changes while waiting for a shadow model. In three parallel
+  processes, 1,732 tests passed and one MCP test timed out during fixture startup.
+  Separating startup from the one-second call deadline fixed the test. All 16
+  MCP tests passed alongside two more concurrent copies of the timeout test.
+  Production timeouts were unchanged.
+- All 134 frontend unit tests and 136 browser scenarios passed. The ten affected
+  browser scenarios passed again with the final Workbench changes. The browser
+  fixture requested real shell approval, withheld completion for a missing command,
+  then showed a passing receipt for a separate request.
+- Ruff, TypeScript and the production build passed. A separate build matched
+  the bundled static files byte for byte. ESLint reported 15 warnings and no
+  errors. Vite warned about the size of the main JavaScript bundle.
+- The packaging check compared the wheel and source archive against a temporary
+  source copy that excluded unrelated local audit files. It verified all 37
+  graders. A CLI smoke test loaded the wheel, changed a fixture, checked the
+  result with a shell command and restored the original bytes with `--undo`.
+
+The [required checks](cli.md#required-checks) establish whether selected commands
+passed on the observed files. This run did not measure live model accuracy, test a
+packaged native application or publish a release. The [roadmap](roadmap.md)
+describes the fresh tasks needed for model qualification.
+
 ## Automatic context limits: unreleased 0.12.2 source
 
 30 November 2026, Apple Silicon macOS. The final complete suite passed **1,477 Python
@@ -17,7 +47,7 @@ Native UI inspection resumed the actual failed Opus chat and confirmed its autom
 128,000-token output maximum. The separate local model showed 262,144 capacity and
 32,768 requested/working tokens. No user task was rerun in the UI. Live small probes
 covered Codex, Opus, Gemma and Qwen using only local models and connected subscriptions;
-Qwen's tool-use failures are retained. [Detailed report and all evidence](context-limits-2026-11-29/README.md).
+Qwen's tool-use failures are retained. [Detailed report and linked evidence](context-limits-2026-11-29/README.md).
 
 ## Single-window project switcher: unreleased 0.12.2 source
 

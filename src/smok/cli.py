@@ -28,6 +28,7 @@ from smok.models.base import ModelError
 from smok.models.context_limits import token_limit
 from smok.models.profiles import REASONING_EFFORTS, resolve_model
 from smok.permissions import PermissionPolicy, command_matches, deny
+from smok.required_checks import validate_checks
 from smok.settings import PERMISSION_MODES, ProjectSettings
 from smok.team.config import TeamConfig
 from smok.team.coordinator import Team
@@ -41,11 +42,14 @@ from smok.usage import BudgetExceeded, RunBudget
 EMBER = "#E8562A"
 BONE = "#D8BFA3"
 SMOKE = "#F3ECE6"
+CHECK_PROMPT_ERROR = "--require-check needs an ordinary CLI prompt in Build mode."
 HELP = """/model provider/model       Switch model and keep history
 /mode plan|build            Switch mode (Tab also toggles)
 /permissions MODE           Save ask, auto-edit, or full-auto for this project
 /allow git status          Save a shell argv pattern (one * matches one argument)
 /rules [clear]             Show or clear saved approvals
+/checks [list|clear]       Show or clear required checks for the next Build prompt
+/checks add COMMAND        Require this exact shell command without granting approval
 /undo                      Restore the latest changed checkpoint, if files still match
 /checkpoints               List checkpoint history
 /sessions                  List saved sessions (restart with --resume ID or --continue)
@@ -122,6 +126,14 @@ class Terminal:
         if self.streaming:
             self.console.print()
             self.streaming = False
+
+    def show_pending_checks(self, checks):
+        if not checks:
+            self.console.print("No checks required for the next prompt.", style=BONE)
+            return
+        self.console.print("Required for the next Build prompt only", style=BONE)
+        for command in checks:
+            self.console.print(Text("  " + terminal_text(command)))
 
     def render(self, event: Event):
         data = event.data
@@ -201,6 +213,19 @@ class Terminal:
             case "self_check_started":
                 self.end_text()
                 self.console.print("Reviewing changes and verification results…", style=BONE)
+            case "required_checks":
+                self.end_text()
+                self.console.print("Required checks", style=BONE)
+                for check in data["checks"]:
+                    status = check["status"].replace("_", " ")
+                    self.console.print(
+                        Text(
+                            f"  [{status}] {terminal_text(check['command'])}",
+                            style="green" if status == "passed" else "red",
+                        )
+                    )
+                if data["retrying"]:
+                    self.console.print("Asking the model to address unmet checks…", style=BONE)
             case "compaction_started":
                 self.end_text()
                 self.console.print("Summarizing older context…", style=BONE)
@@ -294,6 +319,8 @@ class Terminal:
                     self.console.print(
                         "Iteration limit reached. Continue with another prompt.", style=BONE
                     )
+                elif data["reason"] == "checks_unmet":
+                    self.console.print("Turn incomplete. Some checks are unmet.", style="red")
 
     async def approve(self, prepared: PreparedTool):
         if not sys.stdin.isatty():
@@ -395,6 +422,14 @@ def parser():
     )
     cli.add_argument("--prompt", "-p", help="Run one task and exit")
     cli.add_argument(
+        "--require-check",
+        action="append",
+        default=[],
+        metavar="COMMAND",
+        help="Require a passing shell command for the next Build prompt only. "
+        "Repeat for multiple checks. Grants no approval.",
+    )
+    cli.add_argument(
         "--extensions", action="store_true", help="List extensions without a model call"
     )
     cli.add_argument("--command", help="Run a Markdown prompt command by name")
@@ -487,6 +522,10 @@ def mode_bindings(agent, emit):
 
 
 async def run_cli(args):
+    if args.require_check and (
+        args.runner or args.gui or args.cleanup or args.cleanup_apply or args.mode == "plan"
+    ):
+        raise ValueError(CHECK_PROMPT_ERROR)
     if args.probe_model and not args.doctor:
         raise ValueError("--probe-model requires --doctor.")
     if args.smoke_model and not args.doctor:
@@ -533,6 +572,9 @@ async def run_cli(args):
             bool(args.remote_batch),
         ]
     )
+    if args.require_check and actions:
+        raise ValueError(CHECK_PROMPT_ERROR)
+    required_checks = validate_checks(args.require_check)
     if actions > 1 or actions and args.prompt is not None:
         raise ValueError("Choose one prompt or one one-shot action.")
     if bool(args.remote_runner) != bool(args.remote_task):
@@ -635,6 +677,8 @@ async def run_cli(args):
     tools = None
     try:
         saved = journal.loaded if journal and journal.loaded else {}
+        if required_checks and (args.mode or saved.get("mode")) == "plan":
+            raise ValueError("This session is in Plan mode. Use --mode build with --require-check.")
         selector = args.model or saved.get("model")
         from smok.gui.config import Configuration
 
@@ -875,19 +919,22 @@ async def run_cli(args):
                     run_extension(agent, kind, selected, parameters(args.param), args.arguments)
                 )
         if args.prompt is not None:
-            return await consume(agent.run(args.prompt))
+            return await consume(agent.run(args.prompt, required_checks=list(required_checks)))
         title = Text("❯_  smok", style=f"bold {EMBER}")
         title.append("\nA small dragon for your code.", style=SMOKE)
         title.append(f"\n\n{config.name}\n{workspace.root}", style=BONE)
         title.append(f"\nSession {journal.id if journal else '(not saved)'}", style=BONE)
         title.append("\n\nTab plan/build · /context · /compact · /handoff · /help", style="dim")
         terminal.console.print(Panel(title, border_style=EMBER, padding=(1, 2)))
+        if required_checks:
+            terminal.show_pending_checks(required_checks)
         commands = [
             "/model",
             "/mode",
             "/permissions",
             "/allow",
             "/rules",
+            "/checks",
             "/undo",
             "/checkpoints",
             "/sessions",
@@ -927,10 +974,11 @@ async def run_cli(args):
         def toolbar():
             ctx = agent.last_context or {}
             used = ctx.get("input_tokens", 0)
+            pending = f" · /checks ({len(required_checks)})" if required_checks else ""
             return (
                 f" {tools.mode.upper()} · {agent.model.name}"
                 f"{' (escalated)' if team.escalated else ''} · {policy.mode} · "
-                f"{tools.sandbox.backend}\n"
+                f"{tools.sandbox.backend}{pending}\n"
                 f" context ~{used:,}/{agent.config.context_window:,} · "
                 f"{agent.usage.input_tokens:,} in / {agent.usage.output_tokens:,} out · /usage"
             )
@@ -959,9 +1007,11 @@ async def run_cli(args):
                         terminal.console.print(HELP, markup=False)
                     case "/clear":
                         agent.clear()
+                        required_checks = ()
                         emit(Event("conversation_cleared"))
                         terminal.console.print(
-                            "Conversation cleared; usage totals retained.", style="dim"
+                            "Conversation and pending checks cleared. Usage totals retained.",
+                            style="dim",
                         )
                     case "/model":
                         if not value:
@@ -1013,6 +1063,17 @@ async def run_cli(args):
                         elif value:
                             raise ValueError("Use /rules or /rules clear.")
                         terminal.console.print(Text(json.dumps(settings.rules, indent=2)))
+                    case "/checks":
+                        action, _, check = value.partition(" ")
+                        if value == "clear":
+                            required_checks = ()
+                        elif action == "add" and check:
+                            if tools.read_only:
+                                raise ValueError("Switch to /mode build before adding checks.")
+                            required_checks = validate_checks([*required_checks, check.strip()])
+                        elif value not in {"", "list"}:
+                            raise ValueError("Use /checks, /checks add COMMAND, or /checks clear.")
+                        terminal.show_pending_checks(required_checks)
                     case "/undo":
                         emit(await agent.undo())
                     case "/checkpoints":
@@ -1148,7 +1209,13 @@ async def run_cli(args):
                         elif line.startswith("/"):
                             terminal.console.print("Unknown command. Use /help.", style=BONE)
                         else:
-                            await consume(agent.run(line))
+                            if required_checks and tools.read_only:
+                                raise ValueError(
+                                    "Pending checks require Build mode. Use /mode build or "
+                                    "/checks clear before sending a prompt."
+                                )
+                            checks, required_checks = list(required_checks), ()
+                            await consume(agent.run(line, required_checks=checks))
             except (ValueError, ToolError, ModelError, BudgetExceeded, OSError) as exc:
                 terminal.console.print(Text(terminal_text(str(exc)), style="red"))
     finally:
@@ -1163,6 +1230,8 @@ async def run_cli(args):
 def main():
     args = parser().parse_args()
     try:
+        if args.require_check and (args.gui or args.cleanup or args.cleanup_apply):
+            raise ValueError(CHECK_PROMPT_ERROR)
         if args.gui:
             defaults = vars(parser().parse_args([]))
             allowed = {"gui", "workspace", "model", "config", "base_url", "port", "no_browser"}

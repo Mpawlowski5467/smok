@@ -99,15 +99,15 @@ async def test_remembered_mcp_grant_cannot_cover_changed_config_or_arguments(tmp
 
 
 async def test_timeout_disconnects_and_does_not_retry(tmp_path):
-    tools = registry(
-        tmp_path, {"command": sys.executable, "args": [str(SERVER)], "timeout_seconds": 1}
-    )
+    tools = registry(tmp_path)
     try:
         await tools.execute(prepare(tools, "mcp_connect", server="fixture"), approved=True)
         echo = json.loads(
             await tools.execute(prepare(tools, tool_name(tools, "echo"), text="pid"), approved=True)
         )
         pid = echo["structured_content"]["pid"]
+        # Test the call deadline independently of Python and SDK startup under load.
+        tools.extensions.mcp.connections["fixture"].timeout = 1
         with pytest.raises(ToolError, match="may have completed"):
             await tools.execute(prepare(tools, tool_name(tools, "wait"), seconds=20), approved=True)
         assert not tools.extensions.mcp.specs("build")

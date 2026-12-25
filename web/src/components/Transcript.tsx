@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { CodeBlock, CopyButton } from './CodeBlock';
+import { RequiredChecks } from './RequiredChecks';
 import { toolDetail } from '@/lib/activity';
 import { number, type Data, type SmokEvent } from '@/lib/api';
 import { partialAcceptance, reviewableHunks } from '@/lib/diff';
@@ -206,6 +207,7 @@ const streamEvents = new Set([
   'tool_result',
   'permission_requested',
   'model_retry',
+  'required_checks',
   'error',
   'budget_exhausted',
   'turn_time_limit',
@@ -298,7 +300,7 @@ type RowProps = {
   onChooseModel?: () => void;
   /** Checkpoint to branch from to rewrite this user message, when one exists. */
   branchFrom?: number;
-  onEditBranch?: (checkpoint: number, prompt: string) => void;
+  onEditBranch?: (checkpoint: number, prompt: string, checks?: string[]) => void;
   actionsDisabled?: boolean;
 };
 
@@ -331,13 +333,21 @@ const Row = memo(function Row({
         <div className="message-body">
           <div className="message-label">You</div>
           <div className="user-text">{e.data.prompt}</div>
+          {Array.isArray(e.data.required_checks) && e.data.required_checks.length > 0 && (
+            <details className="small muted">
+              <summary>Required checks ({e.data.required_checks.length})</summary>
+              <pre>{e.data.required_checks.join('\n')}</pre>
+            </details>
+          )}
           {onEditBranch && branchFrom !== undefined && (
             <button
               type="button"
               className="copy-button message-copy"
               disabled={actionsDisabled}
               title="Branch from the checkpoint before this message and edit it there"
-              onClick={() => onEditBranch(branchFrom, String(e.data.prompt ?? ''))}
+              onClick={() =>
+                onEditBranch(branchFrom, String(e.data.prompt ?? ''), e.data.required_checks)
+              }
             >
               <Pencil size={12} aria-hidden="true" />
               <span>Edit and branch</span>
@@ -456,6 +466,16 @@ const Row = memo(function Row({
         {e.data.message}
       </div>
     );
+  if (e.type === 'required_checks' && Array.isArray(e.data.checks))
+    return (
+      <div role="status" className={'event-banner' + entrance}>
+        {e.data.passed ? <Check size={16} /> : <CircleAlert size={16} />}
+        <div className="check-summary">
+          <RequiredChecks checks={e.data.checks} />
+          {e.data.retrying && <span>Asking the model to address the outstanding checks.</span>}
+        </div>
+      </div>
+    );
   if (['error', 'budget_exhausted', 'turn_time_limit'].includes(e.type))
     return (
       <div role="alert" className={'event-banner error-banner' + entrance}>
@@ -563,7 +583,7 @@ export const Transcript = memo(function Transcript({
   /** Move to the model picker, where the surrounding screen has one. */
   onChooseModel?: () => void;
   /** Branch at a checkpoint and continue there with the given prompt as a draft. */
-  onEditBranch?: (checkpoint: number, prompt: string) => void;
+  onEditBranch?: RowProps['onEditBranch'];
   /** Checkpoints a branch can start from. */
   branchable?: ReadonlySet<number>;
   actionsDisabled?: boolean;

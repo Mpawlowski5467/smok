@@ -6,6 +6,22 @@ after drafting a final response. The changes keep review and approval boundaries
 while avoiding that extra final-response cycle. Version 0.12.1 refines the sequence
 for multi-file work, as described below.
 
+## Required checks for a Build prompt
+
+The [CLI](cli.md#required-checks) and [composer](gui.md#chat-approvals-and-sessions)
+can require specific checks before the harness accepts an answer. The list travels
+with each task request, including after compaction and primary model escalation.
+Workers, hooks, background jobs and results from earlier prompts cannot satisfy it.
+The list leaves the active request when the turn ends.
+
+Smok holds back a candidate final answer while it checks the latest exact foreground
+attempt of each command. The source and environment fingerprints must agree before
+the command, after it and at the final response. A missing, failed or stale result
+can trigger one request for correction. The same turn deadline, model-call budget
+and permissions apply. An unresolved final answer ends with `checks_unmet`.
+An intervening error, timeout or exhausted budget retains its own stop reason.
+Ordinary prompts without required checks keep the usual review behavior.
+
 ## Review before finishing
 
 After related edits reach a shell check, Smok supplies the actual current diff and

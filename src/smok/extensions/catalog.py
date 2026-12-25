@@ -20,6 +20,7 @@ RESERVED = {
     "permissions",
     "allow",
     "rules",
+    "checks",
     "undo",
     "checkpoints",
     "sessions",

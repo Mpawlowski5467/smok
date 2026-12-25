@@ -359,7 +359,7 @@ def create_app(
             prompt = body.data.get("prompt")
             if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 100_000:
                 raise ValueError("Enter a prompt of at most 100,000 characters.")
-            if set(body.data) - {"prompt", "images"}:
+            if set(body.data) - {"prompt", "images", "required_checks"}:
                 raise ValueError("Unknown prompt field.")
         elif len(json.dumps(body.data)) > 64_000:
             raise ValueError("Action input exceeds 64 KB.")

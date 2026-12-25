@@ -51,6 +51,8 @@ startup. Enter `y` to allow once, `a` to remember approval, or Enter/`n` to deny
 | `/permissions full-auto` | Approve all available actions in the current mode |
 | `/allow git status` | Save a shell argument pattern for the current backend, image, and network settings |
 | `/rules`, `/rules clear` | Inspect or clear saved approvals |
+| `/checks add COMMAND` | Require an exact shell command for the next ordinary Build prompt |
+| `/checks`, `/checks list`, `/checks clear` | Show or clear pending checks without changing approvals |
 | `/undo` | Restore the latest changed turn if its files still match |
 | `/checkpoints` | List checkpoint history |
 | `/model provider/model` | Switch model while keeping conversation history |
@@ -69,13 +71,76 @@ startup. Enter `y` to allow once, `a` to remember approval, or Enter/`n` to deny
 | `/COMMAND key=value` | Run an installed Markdown command, including `PLUGIN/COMMAND` |
 | `/mcp [SERVER]` | List servers or request a connection |
 | `/review [BASE]` | Review uncommitted changes or committed changes against a branch |
-| `/clear` | Clear conversation, pins, todos, and file reads; retain usage totals |
+| `/clear` | Clear conversation, pins, todos, pending checks, and file reads. Retain usage totals. |
 | `/help`, `/exit` | Show help or leave Smok |
 
 Plan mode removes `write_file`, `edit_file`, and `run_shell` from the model's tools
 and rejects calls to them in the core, even under full-auto. Hooks are suspended;
 MCP tools require an explicit local `read_only` list. Server startup still follows
 permissions. Tab toggles mode at the prompt; Ctrl-Space completes slash commands.
+
+## Required checks
+
+Use required checks when you know which commands must pass before Smok can mark a
+Build prompt complete. For example, in an interactive session, enter these lines
+one at a time and review the proposed edits and commands.
+
+```text
+/checks add python -m pytest -q tests/test_parser.py
+/checks add python -m ruff check src/parser.py
+Fix the parser's handling of empty inputs and verify the change.
+```
+
+In a script, repeat `--require-check` for each command. This example assumes the
+project already has saved approvals for the requested actions. A one-shot prompt
+denies new approval requests.
+
+```sh
+uv run smok -C /path/to/project -p "Fix the parser's handling of empty inputs." \
+  --require-check 'python -m pytest -q tests/test_parser.py' \
+  --require-check 'python -m ruff check src/parser.py'
+```
+
+Smok tells the model which checks to request. **Adding a check neither runs it nor
+grants permission.** Use up to eight distinct single-line commands, each with 1–500
+printable characters, no surrounding whitespace, and at most 2,000 characters in
+total. Keep secrets out of commands. The model sees them and session logs can
+contain them.
+
+The list applies once, including when a turn fails. In interactive mode, the flag
+prepares the next ordinary prompt. Slash commands leave the list pending unless
+you change it with `/checks` or clear the conversation. Switch to Build or use
+`/checks clear` before sending a Plan prompt. Resume starts without pending checks.
+The flag is separate from the `--check` option for council and replay.
+The built-in `/checks` reserves the name `checks`. If an existing Markdown command
+uses that name, rename it in its front matter or move it into a namespaced plugin.
+
+Each command must run separately through the primary agent's foreground
+`run_shell` tool. Only the latest attempt with the exact command text counts.
+Smok compares the observed source files and environment before and after the
+command and again at completion. The scan covers up to 5,000 files, 64 MiB per file
+and 256 MiB total. It excludes Git-ignored untracked files, symlinks, common secret
+and dependency paths, installed packages and remote state. A passing check cannot
+establish test coverage or detect changes reverted between observations.
+
+The terminal shows each result. JSONL `required_checks` events include `checks`,
+`passed` and `retrying`. Each check has a `command` and one of these statuses.
+
+| Status | Meaning |
+| --- | --- |
+| `passed` | The command succeeded and the observations match. |
+| `missing` | No matching foreground attempt was recorded. |
+| `failed` | The tool call failed, including a nonzero exit or timeout. |
+| `denied` | The command lacked approval. |
+| `stale` | The observed files or environment changed. |
+| `unavailable` | Smok could not establish a stable comparison. |
+| `background_running` | A background job may still be changing files. |
+
+If only missing, failed or stale checks remain, Smok can ask the model to address
+them once within the existing budget. A final response with unmet requirements
+ends the turn with `reason: "checks_unmet"` and exit code 2 for `-p`. The usual
+timeout, cancellation and budget limits still apply. `--no-self-check` only disables
+the model's diff review. Required checks remain in force.
 
 ## Extensions and review
 
@@ -252,9 +317,10 @@ Limits degrade instead of failing the turn:
 - A file larger than 16 MiB, or a special file such as a socket, is not copied. A
   change to it is still detected and listed as not restorable; undo restores every
   other path and leaves that file exactly as it is.
-- A workspace over the file-count or total-size limit runs the turn without a
-  checkpoint. Smok reports that undo and automatic change review are unavailable for
-  that turn; edits still apply. Ignoring large generated folders restores checkpoints.
+- If the workspace exceeds the file-count or total-size limit before or during a
+  turn, Smok reports that undo and full workspace review are unavailable. Edits
+  still apply. With self-review enabled, the model can still review diffs recorded
+  by the file tools. Ignore large generated folders to restore checkpoints.
 - A file that Smok's own `write_file` or `edit_file` changes is recorded even when Git
   ignores it (for example `.env`), so undo restores it. Ignored files changed by shell
   commands, excluded metadata, and effects outside the workspace are still not restored.
@@ -439,8 +505,10 @@ uv run smok --json --permissions auto-edit -p "Fix the typo in README.md."
 
 `-p` emits JSONL by default. `--json` and `--no-input` deny **new approval requests**; saved rules and selected
 permission modes still apply. `--yes` aliases `--permissions full-auto` for this run.
-Exit statuses: `0` model/action completed, `1` setup or standalone action error, `2`
-turn provider/context error, time/iteration/run budget cap, or failed recipe step; `130` interrupted.
+Exit code `0` indicates model or action completion. Setup and standalone action errors
+return `1`. Provider and context errors during a turn, time or budget limits,
+[unmet required checks](#required-checks) and failed recipe steps return `2`.
+Exit code `130` indicates interruption.
 Completion still requires checking the model's work.
 `--no-self-check` disables the automatic review pass.
 

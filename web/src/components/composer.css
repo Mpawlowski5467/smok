@@ -56,6 +56,34 @@
 .composer {
   position: relative;
 }
+.composer-checks {
+  margin: 0 12px;
+  padding: 3px 0 8px;
+  border-block: 1px solid #514039;
+  font-size: 11px;
+  color: #dec2a9;
+}
+.composer .composer-checks textarea {
+  display: block;
+  padding: 6px 9px;
+  min-height: 48px;
+  height: 52px;
+  resize: vertical;
+  border: 1px solid #66503f;
+  border-radius: 6px;
+  background: #1e1a18;
+  font: 12px/1.5 monospace;
+}
+.composer .composer-checks textarea:focus {
+  border-color: #df9c6a;
+}
+.composer-checks p {
+  margin: 5px 0 0;
+  line-height: 1.4;
+}
+.composer .composer-tools {
+  flex-wrap: wrap;
+}
 .mention-popup {
   position: absolute;
   left: 10px;

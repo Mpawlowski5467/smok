@@ -48,8 +48,15 @@ class Snapshot(dict):
         return value
 
 
-def git_environment():
+def git_environment(root: Path | None = None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    if root is not None:
+        # A GUI branch is an exported workspace under the project's usually
+        # ignored .smok directory. Never let discovery select the parent index.
+        for parent in root.parents:
+            if parent.name == "branches" and parent.parent.name == ".smok":
+                env["GIT_CEILING_DIRECTORIES"] = str(parent)
+                break
     env.update(
         {
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -190,7 +197,7 @@ class Checkpoints:
                 input=data,
                 capture_output=True,
                 cwd=self.root,
-                env=git_environment(),
+                env=git_environment(self.root),
                 timeout=30,
                 check=False,
             )
@@ -536,25 +543,33 @@ class Checkpoints:
     def changed(before, after):
         return sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
 
+    def _abandon_pending(self):
+        # Without a reliable end boundary, keep the backup but never attribute
+        # subsequent user changes to this turn or offer an automatic undo.
+        if self.pending:
+            self.history.append({**self.pending, "abandoned": True, "changes": []})
+            self.pending = None
+
+    def _turn_snapshot(self):
+        """A turn can outgrow the limits at any boundary. Keep the lock until finish."""
+        try:
+            return self._snapshot()
+        except CheckpointLimit as exc:
+            self._abandon_pending()
+            self.unavailable = (
+                f"{exc} Undo and full workspace review are unavailable for this turn. "
+                "Edits still apply. Ignore large generated folders to restore checkpoints."
+            )
+            self._save()
+            return None
+
     def begin(self):
         self._acquire()
         try:
             self.unavailable = None
-            if self.pending:
-                # A hard-crashed turn has no reliable end boundary. Preserve its backup, never
-                # silently attribute subsequent user changes to that interrupted turn.
-                self.history.append({**self.pending, "abandoned": True, "changes": []})
-                self.pending = None
-            try:
-                before = self._snapshot()
-            except CheckpointLimit as exc:
-                # The turn proceeds without undo rather than failing outright. The lock is
-                # kept so a second turn still cannot run in this workspace at the same time.
-                self.unavailable = (
-                    f"{exc} Undo and automatic change review are unavailable for this turn; "
-                    "edits still apply. Ignore large generated folders to restore checkpoints."
-                )
-                self._save()
+            self._abandon_pending()  # A previous process exited before finishing.
+            before = self._turn_snapshot()
+            if before is None:
                 return None
             self.pending = {"id": len(self.history) + 1, "before": before}
             self._save()
@@ -580,14 +595,8 @@ class Checkpoints:
         try:
             if not self.pending:
                 return None
-            try:
-                after = self._snapshot()
-            except CheckpointLimit as exc:
-                # The workspace outgrew the limits mid-turn; there is no end boundary.
-                self.history.append({**self.pending, "abandoned": True, "changes": []})
-                self.pending = None
-                self.unavailable = str(exc)
-                self._save()
+            after = self._turn_snapshot()
+            if after is None:
                 return None
             before = self.pending["before"]["entries"]
             changes = self.changed(before, after["entries"])
@@ -610,9 +619,11 @@ class Checkpoints:
         return self._read_object(oid)
 
     def review(self):
-        if not self.pending:
+        if self.lock is None or not self.pending:
             return "", "", []
-        current = self._snapshot()
+        current = self._turn_snapshot()
+        if current is None:
+            return "", "", []
         before, after = self.pending["before"]["entries"], current["entries"]
         changes = self.changed(before, after)
         signature = (

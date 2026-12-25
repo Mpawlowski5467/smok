@@ -103,7 +103,10 @@ export function turnActivity(
     phase =
       finish?.data.reason === 'complete'
         ? 'complete'
-        : error || ['error', 'failed', 'time_limit', 'budget_limit'].includes(finish?.data.reason)
+        : error ||
+            ['error', 'failed', 'time_limit', 'budget_limit', 'checks_unmet'].includes(
+              finish?.data.reason,
+            )
           ? 'error'
           : 'stopped';
     label =

@@ -7,7 +7,9 @@ const userTurn = (event: SmokEvent) =>
 /** The prompt the person most recently sent, as recorded by the main agent. */
 export function lastUserPrompt(
   events: SmokEvent[],
-): { prompt: string; images: { media_type: string; data: string }[] } | undefined {
+):
+  | { prompt: string; checks?: string[]; images: { media_type: string; data: string }[] }
+  | undefined {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
     if (!userTurn(event)) continue;
@@ -15,6 +17,7 @@ export function lastUserPrompt(
     const images = Array.isArray(event.data.images) ? event.data.images : [];
     return {
       prompt: event.data.prompt,
+      checks: event.data.required_checks,
       images: images
         .filter(
           (image: Data) => typeof image?.media_type === 'string' && typeof image?.data === 'string',

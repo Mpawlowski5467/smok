@@ -5,11 +5,14 @@ import os
 import subprocess
 import time
 
+import pytest
 from test_loop import DONE, STOP, agent, call
 
 from smok import checkpoints as module
 from smok.checkpoints import Checkpoints
+from smok.permissions import allow
 from smok.state import state_path
+from smok.tools.files import ToolError
 
 
 def repository(root, files):
@@ -109,9 +112,6 @@ async def test_turn_completes_when_the_workspace_is_too_large_to_snapshot(tmp_pa
     repository(tmp_path, {f"f{index}.txt": "x\n" for index in range(6)})
     monkeypatch.setattr(module, "MAX_FILES", 4)
 
-    async def allow(_prepared):
-        return True
-
     model_agent = agent(
         tmp_path,
         [
@@ -124,11 +124,60 @@ async def test_turn_completes_when_the_workspace_is_too_large_to_snapshot(tmp_pa
     )
     events = [e async for e in model_agent.run("Change it")]
     kinds = [e.type for e in events]
-    assert "checkpoint_unavailable" in kinds and "error" not in kinds
+    assert kinds.count("checkpoint_unavailable") == 1 and "error" not in kinds
     assert "checkpoint_created" not in kinds and "checkpoint_finished" not in kinds
     assert events[-1].data["reason"] == "complete"
     assert (tmp_path / "f0.txt").read_text() == "changed\n"
     assert model_agent.checkpoints.lock is None
+
+
+def test_review_abandons_oversized_checkpoint_once_and_keeps_turn_lock(tmp_path, monkeypatch):
+    checkpoints = repository(tmp_path, {"old.txt": "original"})
+    monkeypatch.setattr(module, "MAX_FILES", 1)
+    assert checkpoints.begin() == 1
+    try:
+        (tmp_path / "new.txt").write_text("new")
+        assert checkpoints.review() == ("", "", [])
+        assert checkpoints.pending is None and "Undo" in checkpoints.unavailable
+        assert checkpoints.review() == ("", "", [])
+        other = Checkpoints(tmp_path)
+        assert other.list() == [{"id": 1, "changes": [], "undone": False, "abandoned": True}]
+        assert other.pending is None and "after" not in other.history[0]
+        assert "old.txt" in other.history[0]["before"]["entries"]
+        with pytest.raises(ToolError, match="Another Smok turn"):
+            other.begin()
+    finally:
+        assert checkpoints.finish() is None
+    with pytest.raises(ToolError, match="No completed changes"):
+        other.undo()
+    # A later turn starts from the actual files and can checkpoint again.
+    monkeypatch.setattr(module, "MAX_FILES", 2)
+    assert checkpoints.begin() == 2 and checkpoints.unavailable is None
+    assert checkpoints.finish()["changes"] == []
+
+
+@pytest.mark.parametrize("limit", ["MAX_FILES", "MAX_TOTAL"])
+@pytest.mark.parametrize("self_check", [True, False])
+async def test_mid_turn_limit_reports_lost_undo_once(tmp_path, monkeypatch, limit, self_check):
+    checkpoints = repository(tmp_path, {"old.txt": "x"})
+    monkeypatch.setattr(module, limit, 1)
+    model_agent = agent(
+        tmp_path,
+        [[call("write_file", {"path": "new.txt", "content": "new"}), STOP], DONE, DONE],
+        approver=allow,
+        self_check=self_check,
+        checkpoints=checkpoints,
+    )
+    events = [event async for event in model_agent.run("Create a new file")]
+    kinds = [event.type for event in events]
+    assert "checkpoint_created" in kinds and "checkpoint_finished" not in kinds
+    assert kinds.count("checkpoint_unavailable") == 1
+    assert "Undo" in events[kinds.index("checkpoint_unavailable")].data["message"]
+    assert kinds.count("self_check_started") == int(self_check)
+    assert "error" not in kinds and events[-1].data["reason"] == "complete"
+    assert (tmp_path / "new.txt").read_text() == "new"
+    assert checkpoints.lock is None
+    assert checkpoints.list() == [{"id": 1, "changes": [], "undone": False, "abandoned": True}]
 
 
 async def test_edits_to_ignored_files_are_undone(tmp_path):
@@ -136,9 +185,6 @@ async def test_edits_to_ignored_files_are_undone(tmp_path):
         tmp_path,
         {".gitignore": ".env\nlocal/\n", ".env": "TOKEN=original\n", "app.py": "print('hi')\n"},
     )
-
-    async def allow(_prepared):
-        return True
 
     model_agent = agent(
         tmp_path,

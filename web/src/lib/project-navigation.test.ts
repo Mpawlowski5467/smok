@@ -94,6 +94,16 @@ describe('restoreWorkspaceNavigation', () => {
     });
   });
 
+  it('retains a check-only draft separately from checks on a queued message', () => {
+    const value = {
+      selected: 's1',
+      drafts: { s1: { ...draft(''), checks: 'npm test\nnpm run build' } },
+      queued: { s1: { prompt: 'Fix it', attachments: [], checks: 'npm run lint' } },
+    };
+    persistWorkspaceNavigation(value);
+    expect(restoreWorkspaceNavigation()).toEqual(value);
+  });
+
   it('restores well-formed queued follow-ups and drops the rest', () => {
     store({
       version: 1,

@@ -34,7 +34,13 @@ export type SessionView = Data & {
   pending: Data[];
   revision?: number;
 };
+export type RequiredCheck = {
+  command: string;
+  status:
+    'passed' | 'missing' | 'failed' | 'denied' | 'stale' | 'unavailable' | 'background_running';
+};
 export type VerificationReport = {
+  required_checks?: RequiredCheck[];
   task_id?: string | null;
   checkpoint: number | null;
   checkpoints?: number[];
@@ -71,6 +77,8 @@ export type AcceptanceNotes = {
 };
 export type WorkbenchTask = {
   id: string;
+  required_checks?: string[];
+  verification_stale?: boolean;
   title: string;
   status: string;
   dependencies: string[];
@@ -78,7 +86,7 @@ export type WorkbenchTask = {
   activity?: Data[];
   suggestions?: { kind: string; message: string }[];
   session_id?: string;
-  receipt?: Data;
+  receipt?: Data & { required_checks?: RequiredCheck[] };
 };
 export type WorkbenchRun = {
   id: string;

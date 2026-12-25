@@ -27,7 +27,10 @@ def command_evidence(before, after):
     if not valid_signature(before) or not valid_signature(after):
         return {"reason": "Files could not be compared before and after this command."}
     if before["signature"] != after["signature"]:
-        return {"reason": "Files or observed environment changed during the command."}
+        return {
+            "stable": False,
+            "reason": "Files or observed environment changed during the command.",
+        }
     return {**after, "stable": True}
 
 

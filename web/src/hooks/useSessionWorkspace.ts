@@ -13,6 +13,7 @@ import {
   persistWorkspaceNavigation,
   registerWorkspaceNavigation,
   restoreWorkspaceNavigation,
+  type ProjectDraft as Draft,
   type QueuedMessage,
 } from '../lib/project-navigation';
 
@@ -21,7 +22,6 @@ export type Attachment = { name: string; media_type: string; data: string };
 /** The longer window loaded for a session: how many events were asked for, and whether older ones remain. */
 export type LoadedHistory = { limit: number; more: boolean };
 const historySteps = [1200, 3600, 6000];
-type Draft = { prompt: string; attachments: Attachment[]; revision: number };
 const emptyDraft: Draft = { prompt: '', attachments: [], revision: 0 };
 
 /** All async work is bound to a selection, including reselecting the same session. */

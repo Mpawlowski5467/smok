@@ -83,6 +83,7 @@ import type { ModelChoice } from './components/ModelPicker';
 import type { PaletteCommand } from './components/CommandPalette';
 import { api, money, number, type Data, type SessionView } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
+import { recordedChecks, requiredChecks } from './lib/required-checks';
 import { lastUserPrompt } from './lib/turns';
 import { activityKey, pollWhileVisible } from './lib/polling';
 import {
@@ -202,7 +203,8 @@ function WorkspaceApp() {
     open: openSession,
     branch: branchSession,
   } = workspace;
-  const { prompt, attachments } = draft;
+  const { prompt, attachments, checks } = draft;
+  const build = view?.state?.mode === 'build';
   const latestAttachments = useRef(attachments);
   useLayoutEffect(() => {
     latestAttachments.current = attachments;
@@ -473,8 +475,11 @@ function WorkspaceApp() {
     scope: SessionScope,
     text: string,
     images: { media_type: string; data: string }[],
+    checkText: string | undefined,
     accepted?: () => void,
   ) => {
+    const { commands, error } = requiredChecks(checkText, build);
+    if (error) return reportFor(scope, error);
     setCompletion(undefined);
     setSendingSessions((ids) => new Set(ids).add(scope.id));
     try {
@@ -483,6 +488,7 @@ function WorkspaceApp() {
         data: {
           prompt: text,
           images: images.map(({ media_type, data }) => ({ media_type, data })),
+          ...(commands.length ? { required_checks: commands } : {}),
         },
       });
       accepted?.();
@@ -509,7 +515,7 @@ function WorkspaceApp() {
     const submittedRevision = draft.revision;
     inFlight.current[scope.id] = submittedRevision;
     try {
-      await postPrompt(scope, prompt, attachments, () =>
+      await postPrompt(scope, prompt, attachments, checks, () =>
         clearSubmittedDraft(scope.id, submittedRevision),
       );
     } finally {
@@ -521,20 +527,29 @@ function WorkspaceApp() {
   const queueFollowUp = () => {
     if (!prompt.trim() || queued || !view?.owned || selecting || !selected) return;
     if (inFlight.current[selected] === draft.revision) return;
-    setQueued(selected, { prompt, attachments });
-    setDraft({ prompt: '', attachments: [] });
+    setQueued(selected, { prompt, attachments, checks });
+    setDraft({ prompt: '', attachments: [], checks: undefined });
   };
-  const submit = () => (view?.busy || sending ? queueFollowUp() : void send());
+  const submit = () => {
+    if (requiredChecks(checks, build).error) return;
+    if (view?.busy || sending) queueFollowUp();
+    else void send();
+  };
+  const postQueued = (scope: SessionScope) => {
+    if (queued)
+      void postPrompt(scope, queued.prompt, queued.attachments, queued.checks, () =>
+        setQueued(scope.id),
+      );
+  };
   const sendQueued = () => {
     const scope = capture();
-    if (queued && canPrompt(scope))
-      void postPrompt(scope, queued.prompt, queued.attachments, () => setQueued(scope.id));
+    if (canPrompt(scope)) postQueued(scope);
   };
   const cancelQueued = () => {
     if (!queued || !selected) return;
     setQueued(selected);
     // Nothing typed is lost: the text returns to an empty composer.
-    if (!prompt.trim() && !attachments.length) setDraft(queued);
+    if (!prompt.trim() && !attachments.length && !checks?.trim()) setDraft(queued);
     textarea.current?.focus();
   };
   useLayoutEffect(() => {
@@ -551,14 +566,20 @@ function WorkspaceApp() {
         !selecting &&
         !changingModelRef.current
       )
-        void postPrompt(scope, queued.prompt, queued.attachments, () => setQueued(scope.id));
+        postQueued(scope);
     };
   });
   // Retry resends the latest prompt through the same request as the composer.
   const retryLastPrompt = () => {
     const scope = capture();
     const last = lastUserPrompt(events);
-    if (last && canPrompt(scope)) void postPrompt(scope, last.prompt, last.images);
+    if (last && canPrompt(scope)) {
+      try {
+        void postPrompt(scope, last.prompt, last.images, recordedChecks(last.checks));
+      } catch (error) {
+        reportFor(scope, error);
+      }
+    }
   };
   const latestRetry = useRef(retryLastPrompt);
   useLayoutEffect(() => {
@@ -568,12 +589,19 @@ function WorkspaceApp() {
   const retry = useCallback(() => latestRetry.current(), []);
   // "Edit and branch": continue from the checkpoint before a message, with that
   // message waiting in the new branch's composer.
-  const branchAndEdit = async (checkpoint: number, text: string) => {
+  const branchAndEdit = async (checkpoint: number, text: string, commands?: string[]) => {
     if (!view?.owned || view.busy || selecting || sending) return;
+    let branchChecks;
+    try {
+      branchChecks = recordedChecks(commands);
+    } catch (error) {
+      report(error);
+      return;
+    }
     prepareNavigation();
     const created = await branchSession(checkpoint);
     if (created) {
-      setDraft({ prompt: text, attachments: [] }, created.id);
+      setDraft({ prompt: text, attachments: [], checks: branchChecks }, created.id);
       textarea.current?.focus();
     }
     void refreshSessions();
@@ -583,7 +611,8 @@ function WorkspaceApp() {
     latestBranch.current = branchAndEdit;
   });
   const editAndBranch = useCallback(
-    (checkpoint: number, text: string) => void latestBranch.current(checkpoint, text),
+    (checkpoint: number, text: string, commands?: string[]) =>
+      void latestBranch.current(checkpoint, text, commands),
     [],
   );
   const checkpoints: Data[] | undefined = view?.checkpoints;
@@ -1340,6 +1369,9 @@ function WorkspaceApp() {
           <Composer
             textareaRef={textarea}
             prompt={prompt}
+            build={build}
+            checks={checks}
+            onChecks={(checks) => setDraft({ checks })}
             attachments={attachments}
             queued={queued}
             owned={!!view?.owned}

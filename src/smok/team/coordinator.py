@@ -490,7 +490,25 @@ class Team:
                 value["task"] = value["task"][: len(value["task"]) // 2]
         return text
 
-    async def run(self, prompt, *, images=None):
+    def shadow_report(self, result, answer):
+        primary = (
+            "\n".join(b.text for b in answer.content if isinstance(b, Text))[-6000:]
+            if answer is not None
+            else ""
+        )
+        data = self.report(
+            "shadow",
+            {
+                "local": result,
+                "primary_model": self.agent.model.name,
+                "primary_summary": primary,
+                "score": comparison(primary, result["summary"]),
+                "eligible": result["reason"] == "complete" and answer is not None,
+            },
+        )
+        return Event("shadow_finished", data)
+
+    async def run(self, prompt, *, images=None, checks=None):
         if self.driving:
             raise ToolError("A team turn is already running.")
         self.driving = True
@@ -601,19 +619,11 @@ class Team:
                 )
             if shadow:
                 result = await shadow
-                data = self.report(
-                    "shadow",
-                    {
-                        "local": result,
-                        "primary_model": self.agent.model.name,
-                        "primary_summary": final_text(self.agent),
-                        "score": comparison(final_text(self.agent), result["summary"]),
-                        "eligible": result["reason"] == "complete"
-                        and final is not None
-                        and final.data["reason"] == "complete",
-                    },
-                )
-                yield Event("shadow_finished", data)
+                if checks:
+                    checks.shadow = result
+                else:
+                    complete = final and final.data["reason"] == "complete"
+                    yield self.shadow_report(result, self.agent.messages[-1] if complete else None)
             if final:
                 yield final
         except BudgetExceeded as exc:

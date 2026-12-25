@@ -10,6 +10,7 @@ from pathlib import Path
 from smok.checkpoints import Checkpoints
 from smok.evidence import file_signature, valid_signature
 from smok.journal import ID_PATTERN
+from smok.required_checks import validate_checks
 from smok.state import state_path, write_json
 
 MAX_DIFF = 100_000
@@ -169,6 +170,25 @@ def _load_report(root, identifier):
             )
         ):
             raise ValueError("Saved verification command is invalid.")
+    if "required_checks" in report:
+        rows = report["required_checks"]
+        if not isinstance(rows, list) or not all(
+            isinstance(row, dict)
+            and isinstance(row.get("status"), str)
+            and row["status"]
+            in {
+                "missing",
+                "passed",
+                "failed",
+                "stale",
+                "unavailable",
+                "background_running",
+                "denied",
+            }
+            for row in rows
+        ):
+            raise ValueError("Saved required checks are invalid.")
+        validate_checks([row.get("command") for row in rows])
     for worker in report.get("workers", []):
         if (
             not isinstance(worker, dict)
@@ -195,13 +215,7 @@ def refresh_attribution(root, report, *, background_running=False, settings=None
         for row in report["checks"]
     ]
     attributed = [row for row in checks if "file_evidence" in row]
-    if not attributed:
-        return {
-            **{key: value for key, value in report.items() if key != "current_file_checks"},
-            "checks": checks,
-            "final_bytes_verified": False,
-        }
-    current = file_signature(root, settings)
+    current = file_signature(root, settings) if attributed else None
     blocked = background_running or report.get("background_running", False)
     for row in attributed:
         saved = row["file_evidence"]
@@ -224,12 +238,41 @@ def refresh_attribution(root, report, *, background_running=False, settings=None
             else "No current file attribution: files changed, comparison was unavailable, "
             "or a background command may still be changing them."
         )
-    return {
-        **report,
+    result = {
+        **{key: value for key, value in report.items() if key != "current_file_checks"},
         "checks": checks,
         "final_bytes_verified": False,
-        "current_file_checks": sum(row.get("matches_current_files") is True for row in checks),
     }
+    if attributed:
+        result["current_file_checks"] = sum(
+            row.get("matches_current_files") is True for row in checks
+        )
+    if report.get("required_checks"):
+        # A saved success is historical. Recheck the latest exact foreground
+        # attempt, never a worker's result, a similar command or an earlier pass.
+        latest = {
+            row["command"]: row
+            for row in checks
+            if row.get("workspace") == str(root) and row.get("source") == "shell"
+        }
+        required = []
+        for item in report["required_checks"]:
+            command, status = item["command"], item["status"]
+            if status == "passed":
+                row = latest.get(command, {})
+                if blocked:
+                    status = "background_running"
+                elif (
+                    not row.get("ok")
+                    or not valid_signature(row.get("file_evidence"))
+                    or not valid_signature(current)
+                ):
+                    status = "unavailable"
+                elif not row.get("matches_current_files"):
+                    status = "stale"
+            required.append({"command": command, "status": status})
+        result["required_checks"] = required
+    return result
 
 
 def _diff(checkpoints, before, after, paths, limit):
@@ -274,12 +317,19 @@ class VerificationRecorder:
         self.before = {row["id"]: row for row in checkpoints.list()}
         self.calls, self.checks, self.workers = {}, [], {}
         self.worker_checks = {}
+        self.required_checks = []
 
     def observe(self, event):
         """Record bounded event data only; snapshot/diff I/O happens after the action."""
         data = event.data
         workspace = data.get("workspace", str(self.root))
-        if event.type == "worker_started":
+        if event.type == "turn_started" and data.get("required_checks"):
+            self.required_checks = [
+                {"command": command, "status": "unavailable"} for command in data["required_checks"]
+            ]
+        elif event.type == "required_checks" and not data.get("retrying"):
+            self.required_checks = data["checks"]
+        elif event.type == "worker_started":
             self.workers[data["id"]] = {
                 "id": data["id"],
                 "workspace": workspace,
@@ -363,7 +413,7 @@ class VerificationRecorder:
             ),
         }
 
-    def finish(self, evidence, completion, *, background_running=False):
+    def finish(self, evidence, completion, *, background_running=False, settings=None):
         checkpoints = Checkpoints(self.root)
         checkpoints.list()
         selected = []
@@ -395,19 +445,31 @@ class VerificationRecorder:
         )
         detail = (
             "Changes come from completed checkpoint boundaries for this action, including "
-            "shell writes and accepted worker patches. Ignored files and Smok metadata are "
-            "outside checkpoint coverage. Isolated worker changes are separate. Commands are "
-            "attributed to their execution workspace. File comparisons cover regular source "
-            "files within scan limits; ignored files, symlinks, secrets, installed dependencies "
-            "and remote state are excluded. Matching bytes do not establish test coverage or "
-            "correctness. Later edits are not included in this saved diff."
+            "shell writes and accepted worker patches. Isolated worker changes are separate. "
+            "Commands are attributed to their execution workspace. File comparisons cover "
+            "regular source files within scan limits. They exclude untracked ignored files, "
+            "symlinks, common secret files, installed dependencies and remote state. Matching "
+            "bytes do not establish test coverage or correctness. Later edits are not included "
+            "in this saved diff."
         )
         if background_running:
             detail += " Background jobs are still running and may change files after this receipt."
         if not selected:
             detail += " This action produced no completed workspace checkpoint."
         if len(checks) > 50:
-            detail += " Only the latest 50 command records are shown."
+            detail += " Up to 50 commands are shown, including the latest required checks."
+            required = {item["command"] for item in self.required_checks}
+            keep = {
+                row["command"]: i
+                for i, row in enumerate(checks)
+                if row["source"] == "shell" and row["command"] in required
+            }
+            retained = set(keep.values())
+            for i in reversed(range(len(checks))):
+                if len(retained) == 50:
+                    break
+                retained.add(i)
+            checks = [checks[i] for i in sorted(retained)]
         return refresh_attribution(
             self.root,
             {
@@ -418,10 +480,12 @@ class VerificationRecorder:
                 "checkpoints": ids,
                 "changed_files": sorted(changed),
                 "diff": "".join(diffs),
-                "checks": checks[-50:],
+                "checks": checks,
+                **({"required_checks": self.required_checks} if self.required_checks else {}),
                 "workers": list(self.workers.values()),
                 "detail": detail,
                 **({"background_running": True} if background_running else {}),
             },
             background_running=background_running,
+            settings=settings,
         )

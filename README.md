@@ -33,7 +33,7 @@ the approval workflow; it is separate from the live model evaluations.*
 | Capability | What Smok provides |
 | --- | --- |
 | **Code inspection and editing** | Numbered file reads, ripgrep search, Python/JS/TS repository maps, exact replacements or whole-file writes, and LSP diagnostics, definitions, and references. |
-| **Reviewable execution** | Plan/build modes, per-action approvals, scoped `AGENTS.md`, stale-read checks, unified diffs, recorded command results, and a self-review before completion. |
+| **Reviewable execution** | Plan/build modes, per-action approvals, scoped `AGENTS.md`, stale-read checks, unified diffs, self-review, and optional required checks against the final files. |
 | **Recovery** | Shadow Git checkpoints, conflict-aware undo, persisted sessions, resume, and retention of partial work when a turn stops. |
 | **Context and budgets** | File pins, context inspection, structured compaction, editable handoffs, token/cost accounting, and request, turn, and time limits. |
 | **Model controls** | Local and hosted API adapters, connected Codex/Claude subscriptions in the same chat, configurable endpoints, prompt/tool/edit presets, optional reasoning and sampling controls, and explicit profile export. |
@@ -77,6 +77,7 @@ The default permission mode asks before writes, shell commands, and server start
 | Terminal command | Purpose |
 | --- | --- |
 | `/mode plan`, `/mode build` | Inspect or implement; Plan removes mutating built-in tools. |
+| `/checks add COMMAND` | Require an exact command to pass for the next Build prompt. |
 | `/model provider/model` | Change the model while keeping history. |
 | `/context`, `/context pin path/to/file` | Inspect context or keep a file's current contents available. |
 | `/compact`, `/handoff` | Reduce active history or prepare a fresh session. |
@@ -88,6 +89,23 @@ Resume with `uv run smok -C /path/to/project --continue`. For one task, use
 `-p "your task"`; it emits JSONL by default. New approval requests are denied in
 noninteractive mode unless the chosen policy or a saved rule already permits them.
 See the [CLI reference](docs/cli.md) for permissions, exit codes, budgets, and sessions.
+
+### Require a passing check
+
+In Build mode, choose **Checks** in the composer or enter the following in the
+interactive CLI, one line at a time. Substitute a real check for your project.
+
+```text
+/checks add python -m pytest -q tests/test_parser.py
+Fix the parser's handling of empty inputs.
+```
+
+For automation, add `--require-check 'python -m pytest -q tests/test_parser.py'`
+to a `-p` invocation. Repeat the flag for additional commands. Checks use normal
+permissions. Smok withholds a successful completion until every required command
+passes and the observed source files and environment still match. Unmet checks
+return exit code 2. Review [what the comparison covers](docs/cli.md#required-checks)
+before relying on it in CI.
 
 ### Connect a model
 
@@ -189,8 +207,7 @@ archives stay in ignored `evals/results/`; they are not included in this reposit
 
 ## Checks and development
 
-The current Python regression suite passes **712 tests**. CI runs deterministic
-Python checks, the frontend build, browser scenarios, and wheel/source verification;
+CI runs deterministic Python checks, the frontend build, browser scenarios, and wheel/source verification;
 it does not spend a live model API budget. See [validation](docs/validation.md) for
 dated results, exact scope, and remaining checks.
 
@@ -234,8 +251,9 @@ Start at the [documentation index](docs/README.md). It links setup, troubleshoot
 CLI/configuration, GUI, extensions, teamwork, architecture, all evaluation protocols,
 and the [roadmap](docs/roadmap.md).
 
-The immediate next work is fresh-task qualification after tuning, repeated byte-range
-validation on the current runtime, and broader platform/provider validation.
+Next priorities are fresh tasks that exercise interruption and recovery, checks for
+large projects that exceed the current scan limits, and broader provider and platform
+validation. See the [roadmap](docs/roadmap.md) and the [November model results](docs/engineering-model-results.md).
 `smok-harness` is the Python distribution name and `smok` is the command; this source
 publication does not publish a package or a signed desktop release.
 

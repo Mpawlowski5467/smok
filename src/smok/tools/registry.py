@@ -1,5 +1,6 @@
 import asyncio
 import json
+from copy import copy
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
@@ -255,6 +256,15 @@ class ToolRegistry:
         self.model_config = lambda: None
         self.workbench = None
         self.workbench_task = lambda: None
+        self.background_running = lambda: any(
+            not job["task"].done() for job in self.jobs.jobs.values()
+        )
+
+    def execution_settings(self):
+        """Include a run-specific shell override without saving it to the project."""
+        settings = copy(self.settings)
+        settings.sandbox = self.sandbox
+        return settings
 
     def set_mode(self, mode):
         if mode not in {"plan", "build"}:
@@ -593,7 +603,8 @@ class ToolRegistry:
             case "glob":
                 return await self.search.glob(**args)
             case "run_shell":
-                before = await asyncio.to_thread(file_signature, self.workspace.root, self.settings)
+                settings = self.execution_settings()
+                before = await asyncio.to_thread(file_signature, self.workspace.root, settings)
                 try:
                     result = await run_shell(
                         root=self.workspace.root,
@@ -607,7 +618,7 @@ class ToolRegistry:
                         {"command": args["command"], "ok": False, "output": str(exc)[-2000:]}
                     )
                     raise
-                after = await asyncio.to_thread(file_signature, self.workspace.root, self.settings)
+                after = await asyncio.to_thread(file_signature, self.workspace.root, settings)
                 self.shell_evidence.append(
                     {
                         "command": args["command"],

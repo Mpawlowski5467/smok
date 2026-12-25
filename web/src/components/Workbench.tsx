@@ -24,6 +24,7 @@ import { pollWhileVisible } from '../lib/polling';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 import { Diff } from './Transcript';
+import { RequiredChecks, RequiredCommands } from './RequiredChecks';
 
 type Tab = 'plan' | 'lab' | 'review' | 'handoff';
 type Mutate = (operation: string, data: Data) => Promise<boolean>;
@@ -764,6 +765,23 @@ function Plan({
                     </li>
                   ))}
                 </ol>
+              )}
+              {!!task.required_checks?.length && (
+                <div className="wb-hint">
+                  {task.receipt?.required_checks?.length ? (
+                    <>
+                      <span>Last attempt{task.verification_stale && ' · Evidence is stale'}</span>
+                      <RequiredChecks checks={task.receipt.required_checks} />
+                    </>
+                  ) : (
+                    <RequiredCommands commands={task.required_checks} />
+                  )}
+                  {!successful(task.status) && !['running', 'cancelled'].includes(task.status) && (
+                    <span>
+                      Continue in Build to require these checks again. Normal permissions apply.
+                    </span>
+                  )}
+                </div>
               )}
               {!!task.activity?.length && (
                 <details>
@@ -2039,6 +2057,7 @@ function Review({
                 ? 'The recorded checks verify the final file bytes.'
                 : 'The final file bytes have not been verified by these checks.')}
           </p>
+          {!!report.required_checks?.length && <RequiredChecks checks={report.required_checks} />}
           {fileDiff ? (
             <Diff diff={fileDiff} />
           ) : (
@@ -2363,6 +2382,14 @@ function Handoff({
                   ? 'This continues the current chat, including its existing context and saved scope guidance.'
                   : 'This sends the reviewed prompt to the selected local CLI, which has workspace access under the selected permissions. Its configured model provider may receive the payload. Native setup and login are checked when execution starts.'}
             </p>
+            {!!selectedTask?.required_checks?.length && (
+              <div className="wb-hint">
+                <RequiredCommands commands={selectedTask.required_checks} />
+                {engine === 'smok'
+                  ? 'Smok includes these commands in the model request alongside your text. Normal permissions apply.'
+                  : 'Only a Smok Build turn can satisfy the required checks for this task.'}
+              </div>
+            )}
             {text.length > payloadLimit && (
               <p className="text-danger small">
                 This destination accepts up to {payloadLimit.toLocaleString()} characters. Trim the

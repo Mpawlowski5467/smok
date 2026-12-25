@@ -34,6 +34,7 @@ from smok.reliability import (
     validate_timeout,
     within_deadline,
 )
+from smok.required_checks import RequiredChecks, validate_checks
 from smok.state import state_path, write_json
 from smok.todos import validate_todos
 from smok.tools.files import ToolError, bounded
@@ -134,6 +135,7 @@ class Agent:
         self.stall_threshold = 0
         self.map_warning_sent = False
         self.turn_timeout = validate_timeout(turn_timeout)
+        self._required_checks: RequiredChecks | None = None
 
     @property
     def config(self):
@@ -271,9 +273,14 @@ class Agent:
 
     def runtime_hint(self):
         remaining = max(0, self.max_iterations - self.turn_requests)
-        return deadline_guidance() + (
-            f"\nMODEL CALL BUDGET: {remaining} calls remain, including this reply and "
-            "compaction. Reserve final checks/review.\n"
+        checks = self._required_checks.hint() if self._required_checks else ""
+        return (
+            checks
+            + deadline_guidance()
+            + (
+                f"\nMODEL CALL BUDGET: {remaining} calls remain, including this reply and "
+                "compaction. Reserve final checks/review.\n"
+            )
         )
 
     def context_report(self, config=None):
@@ -709,20 +716,30 @@ class Agent:
             folded = True
 
     async def run(
-        self, prompt: str, *, images=None, internal=False, _team_entry=False
+        self, prompt: str, *, images=None, required_checks=None, internal=False, _team_entry=False
     ) -> AsyncIterator[Event]:
         # The outer routed turn already owns the deadline, including all rungs and
         # shadow workers. Avoid nested timers cancelling cleanup a second time.
         timeout = None if _team_entry else validate_timeout(self.turn_timeout)
         started = asyncio.get_running_loop().time()
         deadline = started + timeout if timeout is not None else None
+        # Only the outer request owns the checks. The primary agent keeps them
+        # across escalation, while independent workers get their own Agent.
+        commands = validate_checks(required_checks) if required_checks is not None else ()
+        checks = None
+        if self._required_checks and not _team_entry:
+            raise RuntimeError("This agent already has a running turn.")
+        if commands:
+            if self.tools.read_only:
+                raise ValueError("Required checks need Build mode.")
+            if self.running or self.tools.team and self.tools.team.driving:
+                raise RuntimeError("This agent already has a running turn.")
+            self._required_checks = checks = RequiredChecks(commands)
         try:
-            async with aclosing(
-                within_deadline(
-                    self._run(prompt, images=images, internal=internal, _team_entry=_team_entry),
-                    deadline,
-                )
-            ) as events:
+            stream = self._run(prompt, images=images, internal=internal, _team_entry=_team_entry)
+            if checks:
+                stream = self._checked_turn(stream, checks)
+            async with aclosing(within_deadline(stream, deadline)) as events:
                 async for event in events:
                     if event.type == "turn_started":
                         event = Event("turn_started", {"started_at": time.time(), **event.data})
@@ -748,6 +765,8 @@ class Agent:
             self.messages.append(Message("user", [Text(message)]))
             self.save()
             yield Event("turn_time_limit", {"message": message, "limit_seconds": timeout})
+            if checks and not checks.reported:
+                yield checks.interrupted()
             yield Event(
                 "turn_finished",
                 {
@@ -757,6 +776,65 @@ class Agent:
                     "seconds": round(asyncio.get_running_loop().time() - started, 2),
                 },
             )
+        finally:
+            if checks:
+                self._required_checks = None
+
+    async def _checked_turn(self, stream, checks):
+        """Keep final text private until checkpoints and any shadow work have settled."""
+        async with aclosing(stream):
+            async for event in stream:
+                if event.type != "turn_finished":
+                    yield event
+                    continue
+                reason = event.data["reason"]
+                if reason == "complete":
+                    # Review can finish well before a checkpoint or shadow worker.
+                    # Never carry a provisional pass across that delay.
+                    result = await checks.assess(self.tools, can_retry=False)
+                    if not result.data["passed"]:
+                        reason = "checks_unmet"
+                elif reason == "checks_unmet":
+                    result = checks.report()
+                else:
+                    result = checks.interrupted()
+                shadow_event = None
+                if checks.shadow is not None:
+                    # The comparison report is also visible in CLI and event logs.
+                    # Only include a response that has passed the final comparison.
+                    try:
+                        shadow_event = self.tools.team.shadow_report(
+                            checks.shadow, checks.answer if reason == "complete" else None
+                        )
+                    except (ToolError, ValueError, OSError) as exc:
+                        yield Event("error", {"message": str(exc)})
+                        reason = "error"
+                        result = checks.interrupted()
+                if reason == "complete":
+                    self.messages.append(checks.answer)
+                elif reason == "checks_unmet":
+                    self.messages.append(
+                        Message(
+                            "user",
+                            [
+                                Text(
+                                    "Smok stopped this turn with unmet checks. "
+                                    "Previous check requirements do not apply to a new request."
+                                )
+                            ],
+                        )
+                    )
+                self.save()
+                checks.reported = True
+                yield result
+                if shadow_event is not None:
+                    yield shadow_event
+                if reason == "complete":
+                    for block in checks.answer.content:
+                        if isinstance(block, Text):
+                            yield Event("text_delta", {"text": block.text})
+                yield Event("turn_finished", {**event.data, "reason": reason})
+                return
 
     async def _run(
         self, prompt: str, *, images=None, internal=False, _team_entry=False
@@ -764,7 +842,9 @@ class Agent:
         images = images or []
         validate_images(self.messages, images)
         if self.tools.team and not internal and not _team_entry:
-            async with aclosing(self.tools.team.run(prompt, images=images)) as events:
+            async with aclosing(
+                self.tools.team.run(prompt, images=images, checks=self._required_checks)
+            ) as events:
                 async for event in events:
                     yield event
             return
@@ -806,6 +886,11 @@ class Agent:
                 {
                     "model": self.model.name,
                     "prompt": prompt,
+                    **(
+                        {"required_checks": list(self._required_checks.commands)}
+                        if self._required_checks
+                        else {}
+                    ),
                     "images": messages_to_data([Message("user", images)])[0]["content"]
                     if images
                     else [],
@@ -853,6 +938,8 @@ class Agent:
                         yield event
             if self.checkpoints:
                 record = await checkpoint_operation(self.checkpoints.finish)
+                if created is not None and self.checkpoints.unavailable:
+                    yield Event("checkpoint_unavailable", {"message": self.checkpoints.unavailable})
                 if record:
                     yield Event(
                         "checkpoint_finished",
@@ -929,6 +1016,7 @@ class Agent:
         return list(zip(prepared, outcomes, strict=True))
 
     async def _loop(self):
+        checks = self._required_checks
         starting_revision = self.tools.revision
         starting_diff = len(self.tools.diffs)
         starting_evidence = len(self.tools.shell_evidence)
@@ -948,7 +1036,9 @@ class Agent:
             if self.self_check and self.tools.mode == "build":
                 if self.checkpoints and self.checkpoints.pending:
                     signature, diff, paths = await checkpoint_operation(self.checkpoints.review)
-                elif self.tools.revision != starting_revision:
+                if (
+                    not self.checkpoints or not self.checkpoints.pending
+                ) and self.tools.revision != starting_revision:
                     signature = str(self.tools.revision)
                     diff = bounded("\n".join(self.tools.diffs[starting_diff:]), 12000)
             if not signature or reviewed == signature:
@@ -1025,7 +1115,7 @@ class Agent:
             calls = []
             reason = ""
             pending_text = []
-            defer_text = (
+            defer_text = checks is not None or (
                 self.self_check
                 and self.tools.mode == "build"
                 and observed[0] != self.tools.revision
@@ -1080,7 +1170,7 @@ class Agent:
                 )
             if len({c.id for c in calls}) != len(calls):
                 raise ModelError("Model returned duplicate tool IDs; no tools were executed.")
-            if not any(isinstance(b, (Text, ToolCall)) for b in blocks):
+            if not calls and not any(isinstance(b, Text) and b.text.strip() for b in blocks):
                 # Only retry a clean, empty completion, once per turn. No assistant
                 # message or tool action exists to replay; the next request still
                 # consumes the normal call/token budget and original turn deadline.
@@ -1106,6 +1196,24 @@ class Agent:
                 if review:
                     yield review
                     continue
+                if checks:
+                    assessment = await checks.assess(
+                        self.tools, can_retry=can_check and self.turn_requests < self.max_iterations
+                    )
+                    if assessment.data["retrying"]:
+                        yield assessment
+                        continue
+                    passed = assessment.data["passed"]
+                    if passed:
+                        checks.answer = response
+                    yield Event(
+                        "turn_finished",
+                        {
+                            "reason": "complete" if passed else "checks_unmet",
+                            "iterations": self.turn_requests,
+                        },
+                    )
+                    return
                 if defer_text:
                     self.messages.append(response)
                 self.save()
@@ -1115,6 +1223,8 @@ class Agent:
                     "turn_finished", {"reason": "complete", "iterations": self.turn_requests}
                 )
                 return
+            if checks:
+                checks.reminder = ""
             self.messages.append(response)
             for event in pending_text:
                 yield event
@@ -1130,6 +1240,8 @@ class Agent:
             self.save()
             batch = await self._read_batch(calls)
             for index, call in enumerate(calls):
+                evidence_start = len(self.tools.shell_evidence)
+                permission_denied = False
                 yield Event(
                     "tool_call", {"id": call.id, "name": call.name, "arguments": call.arguments}
                 )
@@ -1183,6 +1295,7 @@ class Agent:
                                     source = f"user, {partial[0]} of {partial[1]} changes"
                         if not approved:
                             denied.add(key)
+                            permission_denied = True
                         yield Event(
                             "permission_resolved",
                             {"id": call.id, "approved": approved, "source": source},
@@ -1204,6 +1317,13 @@ class Agent:
                 except (ToolError, OSError, UnicodeError, ValueError) as exc:
                     result = ToolResult(call.id, str(exc), True)
                 results[index] = result
+                if checks and call.name == "run_shell":
+                    checks.observe(
+                        call,
+                        result,
+                        self.tools.shell_evidence[evidence_start:],
+                        denied=permission_denied,
+                    )
                 self.save()
                 if call.name == "write_todos" and not result.is_error:
                     yield Event("todos_updated", {"items": self.tools.todos})

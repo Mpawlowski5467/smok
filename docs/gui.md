@@ -71,6 +71,11 @@ external distribution. Apple Silicon macOS is the verified native target.
 
 - Choose **Plan** for investigation or **Build** for changes. Core enforcement stays
   in place even when a client sends a guessed or stale action.
+- In **Build**, select **Checks** in the composer to require up to eight shell
+  commands for this message. Enter one command per line, such as `npm test`.
+  **Clear** removes the list. The model sees these commands and must request
+  them through normal approvals. Keep secrets out of the list. Queued messages,
+  Retry and Edit and branch keep their own checks. A new prompt starts without them.
 - Choose a model in the toolbar. **Active model** includes connected OpenAI/Anthropic
   accounts, installed local models, configured API catalogs, and saved profiles.
   Use **Refresh models** after installing models or changing a connection.
@@ -230,9 +235,16 @@ patch was applied to your project. The latest completed receipt is saved with th
 workspace and remains available after restarting or resuming a session. Older
 sessions may have no saved receipt.
 
-A successful command does not establish test coverage or prove that later file bytes
-were checked. Final-byte verification remains unavailable. Ignored files, external
-effects, and changes made after the checkpoint completes are outside its coverage.
+For a prompt with **Checks**, the transcript shows each result at the time of the
+turn. Open **Changes and verification** to compare the latest receipt against the
+files now. Smok uses the latest exact foreground attempt for each command. A
+missing, failed or stale check can prompt one more attempt within the same budget.
+A denial, unavailable comparison or running background job blocks a passing result.
+Unresolved checks leave the task open for review. See the
+[status definitions and scan limits](cli.md#required-checks).
+
+Matching observations cannot establish test coverage or account for external
+effects, ignored dependencies or changes reverted between observations.
 **Your acceptance checklist** and **Remaining work** are user assessments saved per
 session under `.smok/gui/acceptance`, independent of the browser port. Concurrent
 edits are checked before saving. If notes from an older version are visible in the

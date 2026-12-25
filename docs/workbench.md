@@ -55,8 +55,17 @@ Verified promise checks cover their captured source and observed environment,
 not general correctness. Their evidence becomes stale when those inputs change.
 
 Task dependencies unlock only after a completed task or a verified check with
-current evidence. Failed commands keep an ordinary chat task in review even when
-the model says it is done. Users can explicitly mark reviewed work complete; the
+current evidence. When you select **Checks** for a Build prompt, Plan records those
+requirements with the task. **Continue** in Smok carries them into the next attempt
+with fresh evidence and the usual permissions. Start a new prompt to change the list.
+A successful retry of the same required command can resolve a previous failure.
+Unrelated failed actions and unfinished steps still require review.
+
+Verification requires matching observations from the main project. A branch,
+worker or external engine cannot satisfy the main project's checks. Later edits
+make the evidence stale and block dependent tasks until the check is repeated or
+the user reviews the work. [Required checks](cli.md#required-checks) cover only
+the commands and files observed. Users can explicitly mark reviewed work complete. The
 Verified status is reserved for recorded check evidence. Older experiment records
 that incorrectly treated a denial or measurement as completed are relabeled when
 loaded, while later manual status decisions are preserved.

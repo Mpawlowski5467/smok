@@ -1,10 +1,11 @@
 export type ProjectDraft = {
   prompt: string;
+  checks?: string;
   attachments: { name: string; media_type: string; data: string }[];
   revision: number;
 };
 /** One follow-up per session, waiting for the running turn to finish. */
-export type QueuedMessage = { prompt: string; attachments: ProjectDraft['attachments'] };
+export type QueuedMessage = Omit<ProjectDraft, 'revision'>;
 type WorkspaceNavigation = {
   selected: string;
   drafts: Record<string, ProjectDraft>;
@@ -46,6 +47,7 @@ export function restoreWorkspaceNavigation(): Required<WorkspaceNavigation> {
         id.length > 200 ||
         !draft ||
         typeof draft.prompt !== 'string' ||
+        (draft.checks !== undefined && typeof draft.checks !== 'string') ||
         !Number.isSafeInteger(draft.revision) ||
         draft.revision < 0 ||
         !validAttachments(draft.attachments)
@@ -64,11 +66,16 @@ export function restoreWorkspaceNavigation(): Required<WorkspaceNavigation> {
           !message ||
           typeof message.prompt !== 'string' ||
           !message.prompt.trim() ||
+          (message.checks !== undefined && typeof message.checks !== 'string') ||
           !validAttachments(message.attachments)
         )
           continue;
         Object.defineProperty(queued, id, {
-          value: { prompt: message.prompt, attachments: message.attachments },
+          value: {
+            prompt: message.prompt,
+            attachments: message.attachments,
+            ...(message.checks ? { checks: message.checks } : {}),
+          },
           enumerable: true,
           writable: true,
         });
@@ -91,7 +98,9 @@ export function registerWorkspaceNavigation(save: () => void) {
 export function persistWorkspaceNavigation(value: WorkspaceNavigation) {
   if (!value.selected) return;
   const drafts = Object.fromEntries(
-    Object.entries(value.drafts).filter(([, draft]) => draft.prompt || draft.attachments.length),
+    Object.entries(value.drafts).filter(
+      ([, draft]) => draft.prompt || draft.attachments.length || draft.checks,
+    ),
   );
   const queued = Object.fromEntries(
     Object.entries(value.queued || {}).filter(([, message]) => message.prompt.trim()),

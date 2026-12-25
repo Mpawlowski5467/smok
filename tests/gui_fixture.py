@@ -9,7 +9,7 @@ from test_gui import Model
 
 from smok.gui.server import create_app
 from smok.gui.service import Service
-from smok.types import Event, Text, ToolResult
+from smok.types import Event, RuntimeHint, Text, ToolResult
 
 NOTES = "".join(f"note {index}\n" for index in range(1, 41))
 TIDIED = (
@@ -20,10 +20,34 @@ TIDIED = (
 
 
 class BrowserModel(Model):
-    """Adds one scripted task that proposes a file change with three separate edits."""
+    """Adds deterministic check and partial-approval tasks."""
 
     async def stream(self, system, messages, tools):
         blocks = [block for message in messages for block in message.content]
+        # Match the most recent request, even on a retry in the same chat.
+        request = next(
+            (
+                i
+                for i, block in reversed(list(enumerate(blocks)))
+                if isinstance(block, Text) and not isinstance(block, RuntimeHint)
+            ),
+            None,
+        )
+        if request is not None and "required checks fixture" in blocks[request].text:
+            if not any(isinstance(b, ToolResult) for b in blocks[request + 1 :]):
+                yield Event(
+                    "tool_call",
+                    {
+                        "id": "fixture-check",
+                        "name": "run_shell",
+                        "arguments": json.dumps({"command": "printf checked"}),
+                    },
+                )
+                yield Event("stop", {"reason": "tool_calls"})
+            else:
+                yield Event("text_delta", {"text": "Fixture check finished."})
+                yield Event("stop", {"reason": "stop"})
+            return
         if not any(isinstance(b, Text) and "three-part tidy" in b.text for b in blocks):
             async for event in super().stream(system, messages, tools):
                 yield event

@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from smok.evidence import valid_signature
+from smok.required_checks import validate_checks
 from smok.state import state_path, write_json
 from smok.workbench.outcomes import SUCCESSFUL, UNSUCCESSFUL, outcome
 from smok.workbench.packets import allowed_path, packet
@@ -79,8 +81,9 @@ def _append(state, collection, data):
 
 
 class Workbench:
-    def __init__(self, root):
+    def __init__(self, root, *, background_running=None):
         self.root = Path(root).resolve(strict=True)
+        self.background_running = background_running
         if not self.root.is_dir():
             raise ValueError("Workspace must be a directory.")
         self.owner_id = uuid4().hex
@@ -230,9 +233,15 @@ class Workbench:
     def _verification_current(self, task):
         from smok.workbench.lab import evidence_current
 
+        if task.get("required_checks") and self.background_running and self.background_running():
+            return False
         return evidence_current(
             self.root, {"evidence": (task.get("receipt") or {}).get("verification", {})}
         )["current"]
+
+    def task_checks(self, task_id):
+        task = _item(self.snapshot(), "tasks", task_id)
+        return list(validate_checks(task.get("required_checks", [])))
 
     def _ready(self, state, task):
         pending = [
@@ -461,6 +470,10 @@ class Workbench:
         def change(state):
             if data.get("task_id"):
                 task = _item(state, "tasks", data["task_id"])
+                if action == "prompt" and task.get("required_checks", []) != data.get(
+                    "required_checks", []
+                ):
+                    raise ValueError("The task's required checks changed. Refresh and retry.")
                 if task["status"] in {"completed", "running"} or (
                     task["status"] == "verified" and self._verification_current(task)
                 ):
@@ -478,6 +491,11 @@ class Workbench:
                         "activity": [],
                         "suggestions": [],
                         "attempts": [],
+                        **(
+                            {"required_checks": list(validate_checks(data["required_checks"]))}
+                            if action == "prompt" and data.get("required_checks")
+                            else {}
+                        ),
                     },
                 )
             self._ready(state, task)
@@ -551,6 +569,7 @@ class Workbench:
                             "status": "running",
                             "command": command,
                             "signature": signature,
+                            **({"worker": True} if data.get("worker") else {}),
                         }
                     ]
                 )[-200:]
@@ -650,6 +669,35 @@ class Workbench:
         self._change(change)
         return new_suggestions
 
+    def _required_verification(self, required, receipt):
+        """Bind every required command to the same current project snapshot."""
+        expected = [{"command": name, "status": "passed"} for name in required]
+        if receipt.get("completion") != "complete" or receipt.get("required_checks") != expected:
+            return None
+        latest = {
+            row["command"]: row
+            for row in receipt.get("checks", [])
+            if isinstance(row, dict)
+            and row.get("workspace") == str(self.root)
+            and row.get("source") == "shell"
+        }
+        signatures = set()
+        for name in required:
+            row = latest.get(name, {})
+            evidence = row.get("file_evidence")
+            if (
+                row.get("matches_current_files") is not True
+                or row.get("ok") is not True
+                or not valid_signature(evidence)
+                or evidence.get("stable") is not True
+            ):
+                return None
+            signatures.add(evidence["signature"])
+        # Foreground signatures use an empty command. Exact commands were bound above.
+        if len(signatures) == 1:
+            return {"fingerprint": signatures.pop(), "command": ""}
+        return None
+
     def finish(self, task_id, receipt):
         if not isinstance(receipt, dict):
             raise ValueError("A verification receipt is required.")
@@ -665,6 +713,15 @@ class Workbench:
                 **{name: name for name in UNSUCCESSFUL | {"measured", "verified", "preview"}},
             }.get(completion, "needs_review")
             verification = receipt.get("verification")
+            required = task.get("required_checks", [])
+            satisfied = set()
+            if required and status in SUCCESSFUL:
+                verification = self._required_verification(required, receipt)
+                if verification:
+                    satisfied = set(required)
+                    status = "verified"
+                else:
+                    status = "needs_review"
             if status == "verified" and (
                 not isinstance(verification, dict)
                 or not isinstance(verification.get("fingerprint"), str)
@@ -673,6 +730,12 @@ class Workbench:
                 status = "needs_review"
             if status in SUCCESSFUL and any(
                 item["status"] in {"running", "needs_review"} | UNSUCCESSFUL
+                and not (
+                    item["name"] == "run_shell"
+                    and not item.get("worker")
+                    and item.get("command") in satisfied
+                    and item["status"] != "running"
+                )
                 for item in task["activity"]
             ):
                 status = "needs_review"
@@ -680,16 +743,24 @@ class Workbench:
                 item["status"] not in SUCCESSFUL for item in task["steps"]
             ):
                 status = "needs_review"
+            recorded = [c for c in receipt.get("checks", [])[:100] if isinstance(c, dict)]
             checks = [
                 {
                     "command": str(check.get("command", ""))[:4000],
                     "ok": check.get("ok") is True,
                     "attribution": str(check.get("attribution", "recorded command"))[:500],
                 }
-                for check in receipt.get("checks", [])[:100]
-                if isinstance(check, dict)
+                for check in recorded
             ]
-            if status in SUCCESSFUL and any(not check["ok"] for check in checks):
+            if status in SUCCESSFUL and any(
+                row.get("ok") is not True
+                and not (
+                    row.get("command") in satisfied
+                    and row.get("source") == "shell"
+                    and row.get("workspace") == str(self.root)
+                )
+                for row in recorded
+            ):
                 status = "needs_review"
             task.update(
                 status=status,
@@ -699,6 +770,7 @@ class Workbench:
                     "outcome": receipt.get("outcome", status),
                     "verification": verification if status == "verified" else None,
                     "checks": checks,
+                    **({"required_checks": receipt.get("required_checks", [])} if required else {}),
                     "changed_files": [
                         str(p)[:1000] for p in receipt.get("changed_files", [])[:200]
                     ],

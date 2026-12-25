@@ -29,8 +29,12 @@ from smok.tools.registry import ToolRegistry
 from smok.types import ToolCall
 
 MAX_FILES = 5000
-MAX_BYTES = 64 * 1024 * 1024
-MAX_FILE = 8 * 1024 * 1024
+# Hash-only observations can cover larger projects without loading each file
+# into memory. Disposable copies keep the original, smaller disk limits.
+MAX_BYTES = 256 * 1024 * 1024
+MAX_FILE = 64 * 1024 * 1024
+MAX_COPY_BYTES = 64 * 1024 * 1024
+MAX_COPY_FILE = 8 * 1024 * 1024
 MAX_PATCH = 500_000
 LIMITATION = (
     "Disposable copies exclude Git/Smok metadata, ignored files, dependency directories, "
@@ -86,7 +90,7 @@ def _git(root, args, data=None, *, check=True):
         result = subprocess.run(
             ["git", "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false", *args],
             cwd=root,
-            env=git_environment(),
+            env=git_environment(root),
             input=data,
             capture_output=True,
             timeout=30,
@@ -101,27 +105,86 @@ def _git(root, args, data=None, *, check=True):
 
 
 def _files(root):
-    result = _git(root, ["ls-files", "-co", "--exclude-standard", "-z", "--", "."], check=False)
-    if result.returncode == 0:
-        names = sorted({os.fsdecode(name) for name in result.stdout.split(b"\0") if name})
-    else:
-        names = []
-        for directory, folders, files in os.walk(root, followlinks=False):
-            folders[:] = [
-                name
-                for name in folders
-                if not _excluded((Path(directory) / name).relative_to(root).as_posix())
-                and not (Path(directory) / name).is_symlink()
-            ]
-            names.extend((Path(directory) / name).relative_to(root).as_posix() for name in files)
+    def scan_error(exc):
+        raise ValueError("Cannot list workspace files. Check directory access.") from exc
+
+    args = ["ls-files", "-co", "--exclude-standard", "-z", "--", "."]
+    names = set()
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        if (directory / ".git").is_symlink():
+            raise ValueError("Cannot scan a repository with symlinked Git metadata.")
+        if directory != root:
+            owner = _git(directory, ["rev-parse", "--show-toplevel"], check=False)
+            if owner.returncode or Path(os.fsdecode(owner.stdout).rstrip("\n")) != directory:
+                raise ValueError("Initialize or repair the nested repository before checking.")
+        result = _git(directory, args, check=False)
+        if result.returncode:
+            if directory != root or os.path.lexists(root / ".git"):
+                raise ValueError("Cannot list repository files. Check Git and workspace access.")
+            if "GIT_CEILING_DIRECTORIES" in git_environment(root):
+                # The exported branch has no index. Use an empty, temporary one
+                # to honor its own .gitignore without creating a repository there.
+                with tempfile.TemporaryDirectory(prefix="smok-scan-") as index:
+                    _git(root, ["init", "--quiet", "--bare", index])
+                    result = _git(root, [f"--git-dir={index}", f"--work-tree={root}", *args])
+            else:
+                for parent, folders, files in os.walk(root, followlinks=False, onerror=scan_error):
+                    path = Path(parent)
+                    if path != root and ".git" in folders + files:
+                        folders.clear()
+                        pending.append(path)
+                        continue
+                    folders[:] = [
+                        name
+                        for name in folders
+                        if not _excluded((path / name).relative_to(root).as_posix())
+                        and not (path / name).is_symlink()
+                    ]
+                    names.update((path / name).relative_to(root).as_posix() for name in files)
+                    if len(names) + len(pending) > MAX_FILES:
+                        raise ValueError("Experiment exceeds 5,000 files; narrow the workspace.")
+                continue
+        # Git can omit an unreadable directory but still exit successfully.
+        if result.stderr:
+            raise ValueError("Git reported a problem listing files. Check workspace access.")
+        # Git lists an embedded repo or submodule as one directory. Use its
+        # own index and ignore rules, never a recursive copy of the directory.
+        for raw in result.stdout.split(b"\0"):
+            if not raw:
+                continue
+            name = (directory / os.fsdecode(raw)).relative_to(root).as_posix()
+            if name in names:
+                continue
+            names.add(name)
             if len(names) > MAX_FILES:
                 raise ValueError("Experiment exceeds 5,000 files; narrow the workspace.")
-    if len(names) > MAX_FILES:
-        raise ValueError("Experiment exceeds 5,000 files; narrow the workspace.")
-    return names
+            path = root / name
+            if _excluded(name) or path.is_symlink() or not path.is_dir():
+                continue
+            try:
+                path = _path(root, name)
+            except ValueError:
+                continue
+            if os.path.lexists(path / ".git"):
+                pending.append(path)
+            elif any(path.iterdir()):
+                # A tracked regular file can also have become a directory.
+                # Its new children are already listed by the outer repository.
+                stage = _git(
+                    directory,
+                    ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", os.fsdecode(raw)],
+                )
+                if any(
+                    row.startswith(b"160000 ") and row.partition(b"\t")[2] == raw
+                    for row in stage.stdout.split(b"\0")
+                ):
+                    raise ValueError("Initialize or repair the submodule before checking.")
+    return sorted(names)
 
 
-def _read_regular(root, name):
+def _read_regular(root, name, *, copy, total):
     """Read through directory FDs so a changed symlink cannot redirect the copy."""
     parts = PurePosixPath(_relative(name)).parts
     directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -137,13 +200,32 @@ def _read_regular(root, name):
             before = os.fstat(stream.fileno())
             if not stat.S_ISREG(before.st_mode):
                 raise ValueError("Experiment copies accept regular files only.")
-            raw = stream.read(MAX_FILE + 1)
+            if copy:
+                if before.st_size > MAX_COPY_FILE or total + before.st_size > MAX_COPY_BYTES:
+                    raise ValueError("Experiment copy exceeds 8 MiB per file or 64 MiB total.")
+            elif before.st_size > MAX_FILE or total + before.st_size > MAX_BYTES:
+                raise ValueError("Source scan exceeds 64 MiB per file or 256 MiB total.")
+            remaining = before.st_size
+            digest = hashlib.sha256()
+            raw = bytearray() if copy else None
+            while remaining:
+                block = stream.read(min(remaining, 1024 * 1024))
+                if not block:
+                    break
+                digest.update(block)
+                if copy:
+                    raw.extend(block)
+                remaining -= len(block)
             after = os.fstat(stream.fileno())
-            if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-                raise ValueError(
-                    "Source changed during the experiment copy; retry after it settles."
-                )
-        return raw, before.st_mode & 0o777
+            if (
+                remaining
+                or stream.read(1)
+                or before.st_size != after.st_size
+                or before.st_mtime_ns != after.st_mtime_ns
+                or before.st_ctime_ns != after.st_ctime_ns
+            ):
+                raise ValueError("Source changed during the scan. Retry after it settles.")
+        return digest.hexdigest(), before.st_mode & 0o777, before.st_size, raw
     finally:
         os.close(directory)
 
@@ -175,15 +257,15 @@ def _capture(root, destination=None, paths=None):
             skipped.append(name)
             continue
         try:
-            raw, mode = _read_regular(root, name)
+            digest, mode, size, raw = _read_regular(
+                root, name, copy=destination is not None, total=total
+            )
         except OSError as exc:
             raise ValueError(
                 "Source changed or became unreadable during the experiment copy."
             ) from exc
-        total += len(raw)
-        if len(raw) > MAX_FILE or total > MAX_BYTES:
-            raise ValueError("Experiment copy exceeds 8 MiB per file or 64 MiB total.")
-        manifest[name] = {"sha256": hashlib.sha256(raw).hexdigest(), "mode": mode}
+        total += size
+        manifest[name] = {"sha256": digest, "mode": mode}
         if destination is not None:
             target = _path(destination, name)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -464,7 +546,7 @@ class Lab:
                     continue
                 raw = checkpoints._blob(entry)
                 total += len(raw)
-                if len(raw) > MAX_FILE or total > MAX_BYTES:
+                if len(raw) > MAX_COPY_FILE or total > MAX_COPY_BYTES:
                     raise ValueError("Checkpoint exceeds experiment byte limit.")
                 path = _path(target, name)
                 path.parent.mkdir(parents=True, exist_ok=True)
