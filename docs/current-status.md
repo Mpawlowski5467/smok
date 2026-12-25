@@ -19,9 +19,14 @@ runs them concurrently, and re-reading an unchanged file range returns a short
 was also measured on a local Ollama server: for the request that follows a todo update,
 prompt evaluation fell from 6.17 s to 0.15 s on `qwen2.5-coder:3b` and from 8.09 s to
 0.25 s on `gemma4:26b` (medians of three unique repeats, about 8–9 thousand prompt
-tokens, one machine). The Anthropic cache-hit rate, the saving from pruning, and the
-effect of concurrent reads have not been measured live. See
-[architecture](architecture.md#context-persistence-and-budgets).
+tokens, one machine). A local comparison on `ollama/qwen3.6:27b-mlx` found no
+significant change in task completion: 49 of 83 cases with these changes against 53 of
+83 with them switched off (95% interval on the difference −20 to +10 points), on tasks
+that exercised only the outline placement and concurrent reads. The Anthropic cache-hit
+rate, the saving from pruning, the effect of the "unchanged" note, and the time saved
+by concurrent reads have not been measured live. See
+[architecture](architecture.md#context-persistence-and-budgets) and the
+[comparison evidence](evidence/loop-changes-ab-qwen3.6-27b-mlx.json).
 
 **Checkpoints.** Limits no longer fail the turn. A file over 16 MiB or a special file
 is skipped, reported as not restorable, and left untouched by undo. A workspace over

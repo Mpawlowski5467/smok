@@ -1,0 +1,45 @@
+{
+  "timestamp_utc": "2026-11-29T23:00:18.794076+00:00",
+  "inference_attempts": 1,
+  "passed": true,
+  "tools_executed": 0,
+  "adapter_modified_or_subclassed": false,
+  "scope": "Tiny marker request; validates command acceptance, not full-window capacity.",
+  "privacy": "No prompt, response text, account fields, credentials or native stderr saved.",
+  "cli_version": "codex-cli 0.162.0",
+  "model": "gpt-6.1-sol",
+  "catalog_source": "bundled-native",
+  "subscription_authenticated": true,
+  "account_identity_bound": true,
+  "reported_model_max_tokens": 872000,
+  "reported_default_context_tokens": 272000,
+  "effective_context_percent": 95,
+  "working_tokens": 828400,
+  "requested_context_tokens": 872000,
+  "smok_output_reserve_tokens": 1024,
+  "provider_output_cap_enforced": false,
+  "reasoning_effort": "provider default",
+  "request_deadline_seconds": 60,
+  "production_command_preview_context_overrides": [
+    872000
+  ],
+  "usage": {
+    "input_tokens": 6890,
+    "output_tokens": 22,
+    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 0
+  },
+  "stop_reason": "stop",
+  "request_elapsed_seconds": 5.669,
+  "event_counts": {
+    "text_delta": 1,
+    "usage": 1,
+    "stop": 1
+  },
+  "response_characters": 15,
+  "response_sha256": "046c2c126499f51e407500438bca81f03e17fd2f8a57f7aef606b802baa590c0",
+  "marker_matched": true,
+  "temporary_project_unchanged": true,
+  "cli_accepted_context_override": true,
+  "observed_output_within_1024": true
+}

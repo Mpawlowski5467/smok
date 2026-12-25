@@ -385,9 +385,34 @@ Values are medians with the observed range; the raw runs are in
 [evidence](evidence/prefix-cache-gemma4-26b.json) and
 [evidence](evidence/prefix-cache-qwen2.5-coder-3b.json). This is one machine, one
 synthetic conversation of about 8–9 thousand tokens, and two models; it measures the
-server's reported prompt evaluation, not answer quality or a whole task. The Anthropic
-cache-hit rate, the saving from pruning, and the effect of concurrent reads have not
-been measured with a live model.
+server's reported prompt evaluation, not answer quality or a whole task.
+
+Task completion was compared the same day on `ollama/qwen3.6:27b-mlx` with the profile
+in `examples/models/phase13-local-validation.yaml`: the current source against a copy
+with these four behaviors switched off, on the 13 tasks of the `phase10`, `phase12`,
+and `phase13` suites.
+
+| Run | Current source | Copy with the behaviors off |
+| --- | ---: | ---: |
+| All 13 tasks, three rounds | 27 of 39 | 33 of 39 |
+| Replication, the three `phase13` tasks, eight rounds | 11 of 24 | 12 of 24 |
+| `streaming-digests` alone | 11 of 20 | 8 of 20 |
+| Total | 49 of 83 | 53 of 83 |
+
+The total difference is −4.8 points (95% interval −20 to +10; Fisher exact p = 0.63).
+The first run's gap came from two tasks and did not repeat in fresh samples of them.
+This rules out a large drop in completion, not a modest one. It tested only the outline
+placement and concurrent reads: no case produced an "unchanged" note, one produced a
+pruning step, and none changed the todos or the outline, so no caching gain was
+expected. One behavior did change: with the outline after the conversation, the model
+read the listed files more often, including an empty `__init__.py` in 72 of 83 cases
+against 28 of 83. Wall time varied too much between identical blocks to compare. The
+later two runs were chosen after seeing the first, and this is one model on one
+machine. Per-case results and the patch that defines the copy are in
+[evidence](evidence/loop-changes-ab-qwen3.6-27b-mlx.json).
+
+The Anthropic cache-hit rate, the saving from pruning, the effect of the "unchanged"
+note, and the time saved by concurrent reads have not been measured with a live model.
 
 Compaction uses a separate tool-free model request and validates a bounded structured
 summary before committing it. Failed, truncated, nonreducing, or tool-bearing summaries
