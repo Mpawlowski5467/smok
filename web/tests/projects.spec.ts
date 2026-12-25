@@ -228,7 +228,10 @@ test('registry and saved-project warnings stay visible without preventing projec
   fixture.index.warning = undefined;
   fixture.operationWarning = 'Project opened, but its recent entry could not be saved.';
   await page.getByRole('button', { name: 'Open Ember notes', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText(fixture.operationWarning);
+  // The saved-project warning is shown before the project list refresh clears the
+  // registry warning, so both alerts can be on screen for a moment.
+  await expect(page.getByRole('alert').filter({ hasText: fixture.operationWarning })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(1);
   await expect(page.getByRole('status').filter({ hasText: 'Ember notes is open.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create a project', exact: true })).toBeEnabled();
 });
