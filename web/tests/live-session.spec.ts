@@ -31,3 +31,29 @@ test('a slow session refresh cannot mark a scripted turn idle', async ({ page })
   await page.waitForTimeout(1200);
   await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
 });
+
+test('a reply read before a turn started cannot mark it idle when it lands late', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  await page.route(`**/api/sessions/${session.id}/actions`, (route) =>
+    route.fulfill({ json: { ok: true } }),
+  );
+  const composer = page.getByRole('textbox', { name: 'Message Smok' });
+  const stop = page.getByRole('button', { name: 'Stop turn', exact: true });
+  const reply = session.holdReplies();
+  await composer.fill('First attempt.');
+  await composer.press('Enter');
+  await reply.read;
+  session.start('First attempt.');
+  await expect(stop).toBeVisible();
+  const landed = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/sessions/${session.id}`),
+  );
+  reply.release();
+  await (await landed).finished();
+  await page.waitForTimeout(250);
+  await expect(stop).toBeVisible();
+  await composer.fill('Then run the tests.');
+  await expect(page.getByRole('button', { name: 'Queue message', exact: true })).toBeEnabled();
+});

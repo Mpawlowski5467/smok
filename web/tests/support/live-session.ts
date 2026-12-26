@@ -8,12 +8,19 @@ export type FixtureEvent = { type: string; data: Record<string, any> };
  */
 export async function liveSession(page: Page) {
   const channels = new Map<string, { socket: WebSocketRoute; snapshot: Record<string, any> }>();
+  // The server numbers every view of a chat and the page drops one older than it has.
+  // Scripted updates are numbered between the server's whole numbers: newer than every
+  // reply read so far, older than the next.
+  let revision = 0;
+  const seen = (view: Record<string, any>) => (revision = Math.max(revision, view.revision || 0));
+  const next = () => (revision += 0.0001);
   await page.routeWebSocket('**/api/sessions/*/events', async (socket) => {
     const id = new URL(socket.url()).pathname.split('/').at(-2)!;
     const response = await page.request.get(`/api/sessions/${id}`);
     expect(response.ok()).toBe(true);
     const snapshot = { ...(await response.json()), busy: false, pending: [], events: [] };
     channels.set(id, { socket, snapshot });
+    seen(snapshot);
     socket.send(JSON.stringify({ type: 'snapshot', data: snapshot }));
   });
   await page.goto('/#token=browser-test');
@@ -26,20 +33,43 @@ export async function liveSession(page: Page) {
   );
   const id = (await page.locator('.session-row.selected').getAttribute('data-session-id'))!;
   await expect.poll(() => channels.has(id)).toBe(true);
-  const emit = (type: string, data: Record<string, any> = {}) =>
+  const emit = (type: string, data: Record<string, any> = {}) => {
+    if (type === 'metadata') data = { revision: next(), ...data };
+    if (type === 'snapshot') seen(data);
     channels.get(id)!.socket.send(JSON.stringify({ type, data }));
+  };
   // The test, not the fixture server, owns this chat's turn state. The page also
-  // re-reads the chat over HTTP after sending a prompt; a slow reply must not report
+  // re-reads the chat over HTTP after sending a prompt; a slow request must not report
   // the scripted turn as idle after the test has already started it.
   let busy = false;
-  await page.route(`**/api/sessions/${id}`, async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
+  let held: { read: () => void; released: Promise<void> } | undefined;
+  await page.route(new RegExp(`/api/sessions/${id}(/context)?$`), async (route) => {
+    if (route.request().method() === 'DELETE') return route.fallback();
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), busy } });
+    if (!response.ok()) return route.fulfill({ response });
+    const view = await response.json();
+    seen(view);
+    const json = { ...view, busy };
+    held?.read();
+    await held?.released;
+    await route.fulfill({ response, json });
   });
   return {
     id,
     emit,
+    /** Keep replies that have been read from reaching the page until `release()`. */
+    holdReplies() {
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const read = new Promise<void>((resolve) => (held = { read: resolve, released }));
+      return {
+        read,
+        release() {
+          held = undefined;
+          release();
+        },
+      };
+    },
     /** Begin a turn as the server would announce it. */
     start(prompt = 'Inspect the fixture.') {
       const startedAt = Date.now() / 1000;
@@ -51,12 +81,14 @@ export async function liveSession(page: Page) {
     },
     snapshot(events: FixtureEvent[], running = false) {
       busy = running;
-      emit('snapshot', { ...channels.get(id)!.snapshot, events, busy: running });
+      const snapshot = { ...channels.get(id)!.snapshot, revision: next() };
+      emit('snapshot', { ...snapshot, events, busy: running });
     },
     finish(reason = 'complete') {
       busy = false;
       emit('turn_finished', { reason, finished_at: Date.now() / 1000, seconds: 7 });
       emit('idle');
+      emit('metadata', { id, busy: false });
     },
   };
 }
