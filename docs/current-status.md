@@ -58,10 +58,17 @@ That round also corrects the comparison above. The current source passed 20 of 4
 prompts in it, after 37 of 40 in the morning, and a third arm whose added code never ran
 passed 32 of 40 in the same slots. Sessions differ by that much on their own, so 38
 against 24 overstates what four sessions can show: over all eight of its sessions the
-current source has 58 of 80 tickets passing at the end. The third arm was a guard that
-refuses a whole-file write that cuts a long file. No session in it attempted such a
-write, so it was not tested there and is not adopted on that round. See the [read-change
+current source has 58 of 80 tickets passing at the end. See the [read-change
 evidence](evidence/long-session-read-change-gemma4-26b.json).
+
+The third arm was a guard that refuses, once, a whole-file write that cuts a long file.
+No session in it attempted such a write, so the guard was tested by replaying the six
+such writes recorded that day, three times each with it and without it. With the guard
+the write was refused once and never repeated. The file kept its length in 17 of 18
+continuations against 0 of 18, and the prompt passed in 10 of 18 against 5 of 18. At one
+of the six writes it did worse, because the model then re-read the file into a run of
+"unchanged" notes. The guard is kept. How often it fires in ordinary use is not
+measured. See the [write-guard evidence](evidence/long-session-write-guard-gemma4-26b.json).
 
 ## Settings page — 26 December 2026
 

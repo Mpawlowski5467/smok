@@ -516,8 +516,29 @@ second round does establish is the read behavior, which is counted per read and 
 session. One gap remains: a read that asks for lines past the end of the file still
 returns an empty range under a heading such as "showing 900-285". Five such reads
 occurred without the change, and one began a run of repeats that used every request of
-a prompt. The write guard was not exercised by this round and is not adopted on it. See
+a prompt. The write guard was not exercised by this round. See
 [evidence](evidence/long-session-read-change-gemma4-26b.json).
+
+The guard was then tested where it applies. The sessions recorded that day hold six
+whole-file writes that cut a module to under half its lines, for example 296 lines to
+42. Each was replayed: the conversation and the files were restored as they stood just
+before the model's reply, the recorded reply was played back, and the model continued
+the prompt, three times with the guard and three times without. With the guard the
+write was refused once in all 18 continuations. It was never sent again, and no second
+cutting write followed. The next step was an edit in 12, of which 9 did not match the
+file's text. The file ended the prompt at least as long as before in 17 of 18
+continuations. Without the guard it ended shorter in all 18, by 1 to 254 lines, because
+the model usually wrote the file out again from what it remembered. The prompt's hidden
+check passed in 10 of 18 continuations against 5 of 18 (Fisher exact p = 0.18, and
+continuations of one write are not independent). The guard did worse at one of the six
+writes, 1 of 3 against 3 of 3: after the refusal the model read the file, received the
+"unchanged" note seven to nine times in a row, and ran out of requests. These are
+moments chosen because the write happened there, from
+four sessions, and only the rest of one prompt was continued. How often the guard fires
+in ordinary use is not measured; in four full sessions it did not fire at all. The guard
+is adopted: `write_file` refuses, once, a call that would cut a file of 40 lines or more
+to under half, and applies the same call if it is sent again. See
+[evidence](evidence/long-session-write-guard-gemma4-26b.json).
 
 The Anthropic cache-hit rate and the time saved by concurrent reads have not been
 measured with a live model.
