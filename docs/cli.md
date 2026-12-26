@@ -525,7 +525,8 @@ Ollama tags. The CLI and app start from them whenever that model is used, includ
 
 **Gemma starts with six tools:** `read_file`, `list_dir`, `read_output`, `write_file`,
 `edit_file` and `run_shell`. Built-in search, extensions, MCP servers and team tools are
-off, even if you configured them. The CLI says so when it starts. To restore them, set
+off, even if you configured them. The CLI says so when it starts, and the app says so
+above the message box. To restore them, choose **Use all tools** in that notice, set
 **Tool set** to `full` in **Settings → Models**, or use a `--config` file:
 
 ```yaml
@@ -539,8 +540,9 @@ In the same comparison, Gemma passed 5/7 with every tool available.
 Other models keep the general defaults. The evidence is a
 [small set of local runs](model-results.md), not a general recommendation. To opt out
 completely, set the fields yourself, for example `context_mode: auto`, `prompt_style: full`,
-`tool_set: full` and `reasoning_effort: null`. Evaluation commands ignore tested settings, so their baselines
-stay comparable. `--runner` also ignores both features; give it an explicit model.
+`tool_set: full` and `reasoning_effort: null`. Evaluation commands ignore tested settings,
+so their baselines stay comparable. `--runner` also ignores both features; give it an
+explicit model.
 
 ## One task or JSON events
 

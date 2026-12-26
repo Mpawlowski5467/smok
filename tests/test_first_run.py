@@ -6,12 +6,16 @@ from pathlib import Path
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+from test_gui import ORIGIN, login
 from test_loop import DONE, ScriptedModel
 
 from smok.cli import parser, run_cli
 from smok.diagnostics import diagnose
 from smok.gui.config import Configuration
 from smok.gui.model_catalog import ModelCatalog, choose_installed_model, rank_defaults
+from smok.gui.server import create_app
+from smok.gui.service import Service
 from smok.models.profiles import resolve_model
 from smok.tuning import TOOL_SET_LIMITS, TOOL_SETS
 
@@ -220,6 +224,29 @@ def test_gemma_ships_the_exact_profile_that_was_tested(tmp_path):
 
 def test_every_reduced_tool_set_is_explained():
     assert TOOL_SET_LIMITS.keys() == TOOL_SETS.keys() - {"full"}
+    notice = Path(__file__).parents[1] / "web/src/components/ToolLimits.tsx"
+    assert all(f"  {name}: '" in notice.read_text() for name in TOOL_SET_LIMITS)
+
+
+def test_app_reports_reduced_tools_and_restores_them_in_an_open_chat(tmp_path):
+    def create(config):
+        model = ScriptedModel([DONE])
+        model.config, model.name = config, config.name
+        return model
+
+    service = Service(tmp_path, factory=create, model=GEMMA)
+    app = create_app(tmp_path, service=service, token="launch-secret", origin=ORIGIN)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        view = service.open(model=GEMMA).view()
+        assert view["state"]["context_settings"]["tool_set"] == "minimal"
+        # The app's "Use all tools" button saves this one field.
+        settings = client.get("/api/settings").json()
+        body = {"revision": settings["revision"], "profiles": {GEMMA: {"tool_set": "full"}}}
+        assert client.put("/api/settings", json=body).status_code == 200
+        changed = client.get(f"/api/sessions/{view['id']}").json()["state"]["context_settings"]
+        assert changed["tool_set"] == "full"
+        assert changed["reasoning_effort"] == "none" and changed["context_window"] == 65536
 
 
 async def test_doctor_names_the_model_only_after_checking_the_server(tmp_path, monkeypatch):

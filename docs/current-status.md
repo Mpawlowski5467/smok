@@ -14,8 +14,9 @@ one with tested settings over the first name alphabetically.
 The CLI and app start `ollama/gemma4:26b` and `ollama/qwen3.6:27b-mlx` from settings
 measured in earlier evaluations. Gemma passed 7/7 known tasks this way, against 2/7 with
 the general defaults, in [one small comparison](model-results.md#starting-settings-for-gemma-december-26-2026).
-Its profile turns off built-in search, extensions and MCP servers; the CLI states this at
-startup. The app does not show a notice yet.
+Its profile turns off built-in search, extensions, MCP servers and team tools. The CLI
+states this at startup. The app shows it above the message box, with a **Use all tools**
+button that restores them for that model.
 
 ## Harness hardening — 30 November 2026
 

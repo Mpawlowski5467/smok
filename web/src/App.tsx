@@ -79,6 +79,7 @@ import { Transcript } from './components/Transcript';
 import { Composer } from './components/Composer';
 import { ActivityPanel } from './components/ActivityPanel';
 import { SessionList, type SessionChange } from './components/SessionList';
+import { ToolLimits } from './components/ToolLimits';
 import type { ModelChoice } from './components/ModelPicker';
 import type { PaletteCommand } from './components/CommandPalette';
 import { api, money, number, type Data, type SessionView } from './lib/api';
@@ -442,6 +443,23 @@ function WorkspaceApp() {
   // Stable callbacks for the memoized Workbench.
   const closeModal = useCallback(() => setModal(''), [setModal]);
   const openVerification = useCallback(() => setModal('verification'), [setModal]);
+  // Saves one field over the model's settings. The server applies it to open chats.
+  const allowAllTools = async () => {
+    const scope = capture();
+    const name = view?.state?.model;
+    if (!name) return;
+    try {
+      const { revision, profiles } = await api('/settings');
+      const settings = await api('/settings', 'PUT', {
+        revision,
+        profiles: { ...profiles, [name]: { ...profiles[name], tool_set: 'full' } },
+      });
+      setBootstrap((b) => ({ ...b, settings }));
+      if (current(scope)) await sessionRequest('');
+    } catch (e) {
+      if (current(scope)) report(e);
+    }
+  };
   const refreshWorkbenchSession = useCallback(async () => {
     await sessionRequest('');
     await refreshSessions();
@@ -1366,6 +1384,13 @@ function WorkspaceApp() {
               </button>
             </div>
           )}
+          {/* Always mounted, so a dismissal survives moving between chats. */}
+          <ToolLimits
+            model={view?.state?.model || ''}
+            toolSet={view?.owned ? view.state?.context_settings?.tool_set : undefined}
+            disabled={!editable}
+            onRestore={allowAllTools}
+          />
           <Composer
             textareaRef={textarea}
             prompt={prompt}

@@ -86,6 +86,11 @@ external distribution. Apple Silicon macOS is the verified native target.
   structured call completes; they do not stream individual tokens.
   Models, endpoints, vision capability, context/output limits, and configured prices
   are editable in **Settings → Models**.
+- When the current model's settings turn tools off, a notice above the message box names
+  them. **Use all tools** saves **Tool set** `full` for that model in this project and
+  applies it to open chats; its other settings stay the same. It waits while a turn is
+  running. Dismissing the notice hides it for that model until the app reopens. See
+  [the default model](cli.md#default-model) for why Gemma starts this way.
 - Version 0.7 adds prompt style, tool set, and edit format to the same form. See
   [evaluation and tuning](evaluation.md) for their behavior and measured comparisons.
 - Version 0.10.1 adds **Reasoning effort** for compatible models. **Provider default**
