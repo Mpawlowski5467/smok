@@ -20,13 +20,33 @@ const report = (checks: string[], changed: string[] = [], action = '') =>
 describe('groupTasks', () => {
   it('puts what waits for you first and keeps the order inside a group', () => {
     const rows = (
-      ['checked', 'working', 'question', 'new', 'failed', 'waiting'] as TaskState[]
+      [
+        'checked',
+        'interrupted',
+        'working',
+        'question',
+        'new',
+        'failed',
+        'waiting',
+        'undone',
+        'error',
+        'stopped',
+      ] as TaskState[]
     ).map((state) => ({ state }));
     expect(groupTasks(rows)).toEqual([
       { name: 'Needs you', tasks: [{ state: 'question' }, { state: 'waiting' }] },
       { name: 'Working', tasks: [{ state: 'working' }] },
+      {
+        name: 'Not finished',
+        tasks: [
+          { state: 'interrupted' },
+          { state: 'failed' },
+          { state: 'error' },
+          { state: 'stopped' },
+        ],
+      },
       { name: 'Not started', tasks: [{ state: 'new' }] },
-      { name: 'Done', tasks: [{ state: 'checked' }, { state: 'failed' }] },
+      { name: 'Done', tasks: [{ state: 'checked' }, { state: 'undone' }] },
     ]);
   });
 

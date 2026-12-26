@@ -4,7 +4,7 @@ const labels = {
   passed: 'Passed',
   missing: 'Not run',
   failed: 'Failed',
-  denied: 'Denied',
+  denied: 'Not allowed',
   stale: 'Files or environment changed',
   unavailable: 'Could not compare files',
   background_running: 'Background work in progress',

@@ -362,17 +362,17 @@ test('verification distinguishes successful commands from current file attributi
     });
   });
   const review = await openReview(page, 'Checks');
-  await expect(review.getByRole('status').filter({ hasText: 'successful command' })).toContainText(
-    'Read what they test before you rely on them.',
+  await expect(review.getByRole('status').filter({ hasText: '1 command succeeded' })).toContainText(
+    'Look at what it tests before you rely on it.',
   );
-  await expect(review).toContainText('does not establish test coverage');
+  await expect(review).toContainText('does not say how much it tests');
   await page.locator('.verification-check summary').click();
   await expect(page.locator('.verification-check')).toContainText('Succeeded');
   await expect(page.locator('.verification-check')).toContainText('does not establish correctness');
   current = false;
   await review.getByRole('button', { name: 'Compare with the files now', exact: true }).click();
   await expect(
-    review.getByRole('status').filter({ hasText: 'No recorded command matches' }),
+    review.getByRole('status').filter({ hasText: 'No command has succeeded on the files' }),
   ).toBeVisible();
   await expect(page.locator('.verification-check')).toContainText('Succeeded');
   await expect(page.locator('.verification-check')).toContainText(

@@ -38,7 +38,7 @@ from smok.journal import ID_PATTERN, Journal
 from smok.loop import Agent, checkpoint_operation
 from smok.lsp import LanguageServers
 from smok.models import create_adapter
-from smok.permissions import PermissionPolicy
+from smok.permissions import PermissionPolicy, TurnedDown
 from smok.required_checks import validate_checks
 from smok.settings import ProjectSettings
 from smok.state import state_path, write_json
@@ -229,10 +229,13 @@ class Session:
             self.pending.pop(key, None)
             self.emit(Event("approval_closed", {"request_id": key}))
 
-    def decide(self, key, decision, hunks=None):
+    def decide(self, key, decision, hunks=None, reason=None):
         entry = self.pending.get(key)
         if not entry or entry[0].done():
             raise ValueError("This approval is no longer pending.")
+        reason = (reason or "").strip()
+        if reason and decision != "deny":
+            raise ValueError("Only a refusal can say what to do instead.")
         if decision == "partial":
             total = entry[1].get("hunks", 0)
             if (
@@ -242,6 +245,9 @@ class Session:
             ):
                 raise ValueError("Choose one or more of the listed changes.")
             entry[0].set_result({"hunks": sorted(hunks)})
+            return
+        if reason:
+            entry[0].set_result(TurnedDown(reason))
             return
         entry[0].set_result({"allow": True, "always": "always", "deny": False}[decision])
 
@@ -474,7 +480,19 @@ class Session:
                     )
                 )
                 self.emit(
-                    Event("checkpoint_restored", {"id": record["id"], "paths": record["changes"]})
+                    Event(
+                        "checkpoint_restored",
+                        {
+                            "id": record["id"],
+                            "restored": record["restored_from"],
+                            "paths": record["changes"],
+                            **(
+                                {"unrestorable": record["unrestorable"]}
+                                if record.get("unrestorable")
+                                else {}
+                            ),
+                        },
+                    )
                 )
         else:
             raise ValueError("Unsupported action.")
@@ -584,8 +602,8 @@ class Session:
                 except Exception:
                     self.verification = empty_report(completion=completion)
                     self.verification["detail"] = (
-                        "Verification could not be completed or saved. Inspect the current "
-                        "files and disk access before relying on this action's checks."
+                        "The result could not be completed or saved. Look at the files, and make "
+                        "sure the disk can be written to, before you rely on it."
                     )
                     self._finish_event(Event("error", {"message": self.verification["detail"]}))
                     self.verification["completion"] = completion

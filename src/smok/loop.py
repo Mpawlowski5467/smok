@@ -26,7 +26,7 @@ from smok.journal import Journal
 from smok.models.base import ModelAdapter, ModelError
 from smok.models.context_limits import apply_context_limits, token_limit
 from smok.models.profiles import ModelConfig
-from smok.permissions import Approver, PermissionPolicy, deny
+from smok.permissions import Approver, PermissionPolicy, TurnedDown, deny
 from smok.reliability import (
     TurnDeadlineExceeded,
     deadline_guidance,
@@ -389,6 +389,7 @@ class Agent:
             "checkpoint_restored",
             {
                 "id": record["id"],
+                "undone": True,
                 "paths": record["changes"],
                 **({"unrestorable": record["unrestorable"]} if record.get("unrestorable") else {}),
             },
@@ -1241,7 +1242,7 @@ class Agent:
             batch = await self._read_batch(calls)
             for index, call in enumerate(calls):
                 evidence_start = len(self.tools.shell_evidence)
-                permission_denied = False
+                permission_denied, direction = False, ""
                 yield Event(
                     "tool_call", {"id": call.id, "name": call.name, "arguments": call.arguments}
                 )
@@ -1280,6 +1281,8 @@ class Agent:
                             decision = await self.approver(prepared)
                             approved = decision is True or decision == "always"
                             source = "user"
+                            if isinstance(decision, TurnedDown):
+                                direction = decision.reason
                             if decision == "always":
                                 self.policy.remember(prepared)
                             if isinstance(decision, dict) and prepared.write:
@@ -1298,7 +1301,12 @@ class Agent:
                             permission_denied = True
                         yield Event(
                             "permission_resolved",
-                            {"id": call.id, "approved": approved, "source": source},
+                            {
+                                "id": call.id,
+                                "approved": approved,
+                                "source": source,
+                                **({"reason": direction} if direction else {}),
+                            },
                         )
                     output = await self.tools.execute(prepared, approved=approved)
                     if partial:
@@ -1315,7 +1323,12 @@ class Agent:
                 except _Finished:
                     pass
                 except (ToolError, OSError, UnicodeError, ValueError) as exc:
-                    result = ToolResult(call.id, str(exc), True)
+                    text = str(exc)
+                    if direction:
+                        text += (
+                            "\nThe user turned this down and said what to do instead: " + direction
+                        )
+                    result = ToolResult(call.id, text, True)
                 results[index] = result
                 if checks and call.name == "run_shell":
                     checks.observe(

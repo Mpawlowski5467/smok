@@ -5,20 +5,18 @@ import { parseDiff, type DiffFile, type DiffSection } from '@/lib/diff';
 /** One edit with line numbers. The numbers and signs are not part of a copied selection. */
 export const DiffLines = memo(function DiffLines({ section }: { section: DiffSection }) {
   return (
-    <div className="edit-lines" role="group" aria-label="Proposed changes" tabIndex={0}>
-      <div>
-        {section.lines.map((line, index) => (
-          <div
-            key={index}
-            className={line.sign === '+' ? 'added' : line.sign === '-' ? 'removed' : undefined}
-          >
-            <span className="edit-number">{line.number}</span>
-            <span className="edit-sign">{line.sign}</span>
-            <span className="edit-text">{line.text || ' '}</span>
-            {line.unended && <span className="edit-unended">no line break at the end</span>}
-          </div>
-        ))}
-      </div>
+    <div className="edit-lines" role="group" aria-label="Proposed changes">
+      {section.lines.map((line, index) => (
+        <div
+          key={index}
+          className={line.sign === '+' ? 'added' : line.sign === '-' ? 'removed' : undefined}
+        >
+          <span className="edit-number">{line.number}</span>
+          <span className="edit-sign">{line.sign}</span>
+          <span className="edit-text">{line.text || ' '}</span>
+          {line.unended && <span className="edit-unended">no line break at the end</span>}
+        </div>
+      ))}
     </div>
   );
 });

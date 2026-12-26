@@ -31,13 +31,13 @@ test('the task moves through the groups as it works, asks and ends', async ({ pa
   session.emit('approval_closed', { request_id: 'approval-1' });
   await expect(within('Working')).toBeVisible();
   session.finish('cancelled');
-  await expect(within('Done')).toContainText('Stopped');
+  await expect(within('Not finished')).toContainText('Stopped');
   await expect(state(page)).toHaveText('Stopped');
 
   session.start('Tidy the parser.');
   session.emit('error', { message: 'Fixture provider disconnected.' });
   session.finish('error');
-  await expect(within('Done')).toContainText('Ended with an error');
+  await expect(within('Not finished')).toContainText('Ended with an error');
 
   session.start('Tidy the parser.');
   session.emit('text_delta', { text: 'It is tidy.' });

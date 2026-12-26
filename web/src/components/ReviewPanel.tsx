@@ -22,11 +22,12 @@ import type { Verification } from '@/hooks/useVerification';
 import type { SmokEvent, VerificationReport } from '@/lib/api';
 import { partialAcceptance } from '@/lib/diff';
 import { overallCheck, type CheckState } from '@/lib/required-checks';
+import { plural } from '@/lib/work';
 import './review.css';
 import './work/work.css';
 
 export type ReviewTab = 'changes' | 'checks' | 'context';
-export type Checkpoint = { id: number; undone?: boolean; abandoned?: boolean; changes?: unknown[] };
+export type Checkpoint = { id: number; undone?: boolean; abandoned?: boolean; changes?: string[] };
 
 const tabs: [ReviewTab, string][] = [
   ['changes', 'Changes'],
@@ -98,9 +99,70 @@ function writtenSoFar(events: SmokEvent[]) {
     }));
 }
 
-/** Whether there is a change left that an undo would take back. */
-export const undoable = (checkpoints: Checkpoint[]) =>
-  checkpoints.some((item) => !item.undone && !item.abandoned && !!item.changes?.length);
+/** The change that an undo would take back, if there is one left. */
+export const nextUndo = (checkpoints: Checkpoint[]) =>
+  [...checkpoints]
+    .reverse()
+    .find((item) => !item.undone && !item.abandoned && !!item.changes?.length);
+export const undoable = (checkpoints: Checkpoint[]) => !!nextUndo(checkpoints);
+
+/** Undoing always says first which files it would put back, and to what. */
+function UndoChange({
+  target,
+  older,
+  disabled,
+  undo,
+}: {
+  target: Checkpoint;
+  /** It is not the change that the panel shows. */
+  older: boolean;
+  disabled: boolean;
+  undo: () => Promise<void>;
+}) {
+  const [asking, setAsking] = useState<number>();
+  const paths = target.changes || [];
+  const label = older ? 'Undo an earlier change' : 'Undo latest changes';
+  if (asking !== target.id)
+    return (
+      <Button variant="outline" disabled={disabled} onClick={() => setAsking(target.id)}>
+        <Undo2 size={15} aria-hidden="true" />
+        {label}…
+      </Button>
+    );
+  return (
+    <div className="undo-ask" role="group" aria-label="Undo these changes?">
+      <p>
+        {older ? 'This is an earlier change in this project, maybe from another task. ' : ''}
+        {paths.length === 1
+          ? 'This file goes back to how it was before checkpoint '
+          : `These ${paths.length} files go back to how they were before checkpoint `}
+        {target.id}:
+      </p>
+      <ul className="undone-files">
+        {paths.slice(0, 20).map((path) => (
+          <li key={path}>
+            <code>{path}</code>
+          </li>
+        ))}
+        {paths.length > 20 && <li>and {paths.length - 20} more</li>}
+      </ul>
+      <div className="button-row">
+        <Button
+          disabled={disabled}
+          onClick={async () => {
+            setAsking(undefined);
+            await undo();
+          }}
+        >
+          {label}
+        </Button>
+        <Button variant="ghost" onClick={() => setAsking(undefined)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function Checkpoints({
   items,
@@ -144,7 +206,9 @@ function Checkpoints({
                   ? 'Undone'
                   : item.abandoned
                     ? 'Interrupted'
-                    : `${item.changes?.length || 0} files`}
+                    : item.changes?.length
+                      ? plural(item.changes.length, 'file')
+                      : 'No changes'}
               </span>
             </div>
             {confirm === item.id ? (
@@ -220,9 +284,9 @@ function Workers({ workers }: { workers: NonNullable<VerificationReport['workers
 function RecordedCommands({ checks }: { checks: VerificationReport['checks'] }) {
   return (
     <section>
-      <h3>Recorded commands ({checks.length})</h3>
+      <h3>Commands that were run ({checks.length})</h3>
       <p className="muted">
-        A command that succeeded shows only that. It does not establish test coverage.
+        A command that succeeded shows only that. It does not say how much it tests.
       </p>
       {checks.map((check, index) => (
         <details className="review-fold verification-check" key={index}>
@@ -292,7 +356,6 @@ export function ReviewPanel({
   context: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
-  const [confirmUndo, setConfirmUndo] = useState(false);
   const covering = () =>
     !!panel.current &&
     (getComputedStyle(panel.current).position === 'fixed' ||
@@ -318,7 +381,15 @@ export function ReviewPanel({
   // One that only reads works in the project itself, so it has no copy to look at.
   const copies = (report?.workers || []).filter((worker) => worker.workspace !== workspace);
   const undone = report?.action === 'undo';
-  const canUndo = undoable(checkpoints);
+  const undoTarget = nextUndo(checkpoints);
+  const undoChange = undoTarget && report && !pendingChange && (
+    <UndoChange
+      target={undoTarget}
+      older={report.checkpoint !== undoTarget.id && !report.checkpoints?.includes(undoTarget.id)}
+      disabled={!editable || loading || report.busy}
+      undo={undo}
+    />
+  );
   const problem = error && (
     <p role="alert" className="text-danger">
       {error}
@@ -355,13 +426,18 @@ export function ReviewPanel({
       ) : (
         <>
           {problem}
-          {report && !files.length && !report.diff && !pendingChange && (
-            <p className="review-empty">
-              <strong>No changes yet</strong>
-              Every file Smok edits appears here, with what was added and removed.
-            </p>
+          {report && !files.length && !pendingChange && (
+            <section>
+              <p className="review-empty">
+                <strong>
+                  {undoTarget ? 'Nothing changed since your last message' : 'No changes yet'}
+                </strong>
+                Every file Smok edits appears here, with what was added and removed.
+              </p>
+              {undoChange}
+            </section>
           )}
-          {report && (files.length > 0 || report.diff) && (
+          {report && files.length > 0 && (
             <section>
               <h3>
                 {undone
@@ -390,31 +466,7 @@ export function ReviewPanel({
               ) : (
                 <FileChanges diff={report.diff} paths={files} />
               )}
-              {!canUndo ? null : confirmUndo ? (
-                <div className="button-row" role="group" aria-label="Undo these changes?">
-                  <Button
-                    disabled={!editable || loading || report.busy}
-                    onClick={async () => {
-                      setConfirmUndo(false);
-                      await undo();
-                    }}
-                  >
-                    {undone ? 'Undo the change before it' : 'Undo latest changes'}
-                  </Button>
-                  <Button variant="ghost" onClick={() => setConfirmUndo(false)}>
-                    Cancel
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  variant="outline"
-                  disabled={!editable || loading || report.busy}
-                  onClick={() => setConfirmUndo(true)}
-                >
-                  <Undo2 size={15} aria-hidden="true" />
-                  {undone ? 'Undo the change before it…' : 'Undo latest changes…'}
-                </Button>
-              )}
+              {undoChange}
             </section>
           )}
           {copies.length > 0 && <Workers workers={copies} />}
@@ -465,8 +517,8 @@ export function ReviewPanel({
             <>
               <p role="status">
                 {report.current_file_checks
-                  ? `${report.current_file_checks} successful ${report.current_file_checks === 1 ? 'command' : 'commands'} still match the files. Read what they test before you rely on them.`
-                  : 'No recorded command matches the files as they are now.'}
+                  ? `${plural(report.current_file_checks, 'command')} succeeded on the files as they are now. Look at what ${report.current_file_checks === 1 ? 'it tests' : 'they test'} before you rely on ${report.current_file_checks === 1 ? 'it' : 'them'}.`
+                  : 'No command has succeeded on the files as they are now.'}
               </p>
               <RecordedCommands checks={report.checks} />
             </>

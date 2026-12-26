@@ -775,14 +775,14 @@ function WorkspaceApp() {
   }, []);
   // Stable, so typing in the composer does not re-render the transcript.
   const decide = useCallback(
-    async (id: string, decision: string, hunks?: number[]) => {
+    async (id: string, decision: string, extra?: { hunks?: number[]; reason?: string }) => {
       const scope = capture();
       if (!scope.id || selecting) return;
       try {
         await api(`/sessions/${scope.id}/approvals`, 'POST', {
           request_id: id,
           decision,
-          ...(hunks ? { hunks } : {}),
+          ...extra,
         });
         applyView(scope, (v) =>
           v ? { ...v, pending: v.pending.filter((p: Data) => p.request_id !== id) } : v,
@@ -1247,8 +1247,9 @@ function WorkspaceApp() {
     setReviewChoice(true);
     setCheckpointsAsked(true);
   };
-  const addCheck = () => {
-    setDraft({ checks: '' });
+  /** The command the model ran itself is offered as the check, ready to change or remove. */
+  const addCheck = (command = '') => {
+    setDraft({ checks: command });
     textarea.current?.focus();
   };
   const taskActions: MenuItem[] = [

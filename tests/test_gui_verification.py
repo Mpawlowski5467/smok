@@ -161,8 +161,8 @@ def test_checkpoint_receipt_covers_multiple_boundaries_binary_deletion_mode_and_
         "worker-applied.txt",
     ]
     assert "Binary file changed: binary.bin" in receipt["diff"]
-    assert "Type or mode changed: shell.txt" in receipt["diff"]
-    assert "Background jobs are still running" in receipt["detail"]
+    assert "File type or permissions changed: shell.txt" in receipt["diff"]
+    assert "Background commands are still running" in receipt["detail"]
     undo = VerificationRecorder(tmp_path, "undo")
     checkpoints.undo()
     receipt = undo.finish([], "action_finished")
@@ -197,7 +197,7 @@ async def test_worker_shell_changes_and_checks_remain_attributed_to_isolated_wor
             "output": "Exit code: 0\n",
             "workspace": worker["workspace"],
             "source": "worker",
-            "attribution": "Recorded in this workspace during the action.",
+            "attribution": "Ran in this folder while Smok worked on your message.",
         }
     ]
     await agent.tools.close()
@@ -213,7 +213,7 @@ async def test_corrupt_receipt_does_not_block_valid_session_resume(tmp_path):
     path.write_text("not-json")
     restarted, _ = setup(tmp_path)
     resumed = restarted.open(resume=identifier)
-    assert "unavailable or invalid" in resumed.verification["detail"]
+    assert "missing or invalid" in resumed.verification["detail"]
     assert not resumed.verification["final_bytes_verified"]
     await restarted.close()
     assert path.read_text() == "not-json"

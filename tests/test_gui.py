@@ -380,6 +380,12 @@ async def test_restore_refuses_background_jobs_in_another_workspace_session(tmp_
         assert path.read_text() == "one"
         await current.perform("undo", {})
         assert path.read_text() == "two"
+        # The conversation can tell an undo from going back, and to where.
+        restored, undone = (
+            event["data"] for event in current.events if event["type"] == "checkpoint_restored"
+        )
+        assert restored == {"id": 3, "restored": 1, "paths": ["test.txt"]}
+        assert undone == {"id": 3, "undone": True, "paths": ["test.txt"]}
     finally:
         await service.close()
 

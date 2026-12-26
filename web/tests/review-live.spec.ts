@@ -33,9 +33,13 @@ test('accepting two of three proposed changes writes only those two', async ({ p
   await expect(review.locator('.edit-lines .added')).toHaveCount(2);
   await expect(review).not.toContainText('note twenty');
   await review.getByRole('button', { name: 'Undo latest changes…', exact: true }).click();
+  await expect(review.locator('.undone-files')).toHaveText('notes.txt');
   await review.getByRole('button', { name: 'Undo latest changes', exact: true }).click();
   await expect(review.getByRole('heading', { name: 'Changes undone' })).toBeVisible();
   await expect(review.locator('.undone-files')).toHaveText('notes.txt');
+  await expect(page.locator('.event-banner').last()).toHaveText(
+    /^Undid checkpoint \d+\. One file is back to how it was\.$/,
+  );
 
   // An undone change can be brought back in place, and undone once more.
   await review.getByText('Go back to a checkpoint', { exact: false }).click();
@@ -58,4 +62,38 @@ test('accepting two of three proposed changes writes only those two', async ({ p
     .flatMap((message: any) => message.content)
     .filter((block: any) => block.type === 'tool_result');
   expect(results.at(-1).content).toContain('rejected the rest');
+});
+
+test('what to do instead reaches the model, and the step says it was not allowed', async ({
+  page,
+}) => {
+  await page.goto('/#token=browser-test');
+  await expect(page.locator('.session-row.selected')).toBeVisible();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Message Smok' })
+    .fill('Apply the three-part tidy to notes.txt.');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  const card = page.getByRole('region', { name: 'Permission requested' });
+  await card.getByRole('button', { name: 'Say what to do instead…', exact: true }).click();
+  await card.getByRole('textbox').fill('Leave note one as it is.');
+  await card.getByRole('button', { name: 'Turn it down and tell Smok', exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+
+  const tool = page.locator('.tool-call').filter({ hasText: 'write_file' }).last();
+  await page.locator('.step-group').filter({ has: tool }).locator('.step-summary').click();
+  await expect(tool).toContainText('Not allowed');
+  await expect(tool).not.toContainText('Failed');
+  await tool.locator('summary').click();
+  await expect(tool).toContainText('You said: Leave note one as it is.');
+
+  const id = await page.locator('.session-row.selected').getAttribute('data-session-id');
+  const view = await (await page.request.get(`/api/sessions/${id}`)).json();
+  const results = view.state.messages
+    .flatMap((message: any) => message.content)
+    .filter((block: any) => block.type === 'tool_result');
+  expect(results.at(-1).content).toMatch(/^Permission denied\.[^]*Leave note one as it is\.$/);
+  // The new checkpoint, which every message gets, holds no change.
+  expect(view.checkpoints.at(-1).changes || []).toEqual([]);
 });

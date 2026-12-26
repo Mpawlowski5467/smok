@@ -49,6 +49,12 @@ export function turnActivity(
       .filter((event) => event.type === 'tool_result')
       .map((event) => [event.data.id, event.data]),
   );
+  /** Refused by the person or a rule. The model gets an error, but nothing failed. */
+  const denied = new Set(
+    turn
+      .filter((event) => event.type === 'permission_resolved' && event.data.approved === false)
+      .map((event) => event.data.id),
+  );
   const calls = turn.filter((event) => event.type === 'tool_call');
   const activeCalls = busy && !finish ? calls.filter((event) => !results.has(event.data.id)) : [];
   const latest = reverse.find((event) =>
@@ -138,6 +144,7 @@ export function turnActivity(
     detail,
     calls,
     results,
+    denied,
     notes,
     visible: busy || !!start || !!finish || !!notes.length,
     moving: ['waiting', 'thinking', 'working', 'writing'].includes(phase),

@@ -47,7 +47,9 @@ test('mode buttons report their pressed state and the context meter its value', 
   const value = Number(await meter.getAttribute('aria-valuenow'));
   expect(value).toBeGreaterThan(0);
   expect(value).toBeLessThanOrEqual(100);
-  await expect(page.locator('.context-caption')).toContainText(`${value}% with output allowance`);
+  await expect(page.locator('.context-caption')).toContainText(
+    `${value}% used, with room kept for the answer`,
+  );
 });
 
 test('keyboard focus shows a ring on buttons and returns to the opener when a dialog closes', async ({

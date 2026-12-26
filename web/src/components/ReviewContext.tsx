@@ -45,7 +45,9 @@ export function ReviewContext({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.min(100, Math.max(0, Math.round(fraction * 100)))}
-          aria-valuetext={Math.round(fraction * 100) + ' percent with output allowance'}
+          aria-valuetext={
+            Math.round(fraction * 100) + ' percent used, with room kept for the answer'
+          }
         >
           {Object.entries(ctx.breakdown_estimated_tokens || {}).map(([key, value], i) => (
             <span
@@ -67,13 +69,13 @@ export function ReviewContext({
           ))}
         </div>
         <div className="context-caption">
-          {Math.round(fraction * 100)}% with output allowance
+          {Math.round(fraction * 100)}% used, with room kept for the answer
           {' · '}
           {ctx.context_limits?.mode === 'manual'
-            ? 'Manual budget'
+            ? 'limit set by you'
             : ctx.context_limits?.mode === 'auto'
-              ? 'Automatic budget'
-              : 'Configured budget'}
+              ? 'limit set by Smok'
+              : 'limit from your settings'}
         </div>
         <ContextLimits
           limits={ctx.context_limits}
@@ -140,7 +142,7 @@ export function ReviewContext({
         </form>
         <details className="context-groups">
           <summary>
-            History groups <span>{ctx.groups?.length || 0}</span>
+            Parts of the conversation <span>{ctx.groups?.length || 0}</span>
           </summary>
           {(ctx.groups || []).slice(-30).map((g: Data) => (
             <div key={g.id}>
@@ -160,7 +162,7 @@ export function ReviewContext({
       </section>
       <section>
         <div className="row-between">
-          <h2>Model routing</h2>
+          <h2>Model in use</h2>
         </div>
         <div className="routing-row">
           <span>{model.split('/').slice(1).join('/')}</span>
@@ -174,7 +176,7 @@ export function ReviewContext({
         ))}
         {!view?.team?.ladder?.length && (
           <p className="muted small">
-            Using the selected model. Role routes follow your team configuration.
+            The model you picked does the work. Your settings can name others for some parts of it.
           </p>
         )}
       </section>
@@ -185,8 +187,8 @@ export function ReviewContext({
         <div className="cost-total">{money(usage.known_cost_usd)}</div>
         <div className="small muted">
           {usage.unpriced_requests
-            ? `${usage.unpriced_requests} unpriced requests · total incomplete`
-            : 'Recorded API cost · configured prices'}
+            ? `${usage.unpriced_requests} requests have no known price, so the total is incomplete`
+            : 'Cost so far, at the prices in your settings'}
         </div>
         <div className="usage-grid">
           <div>
@@ -202,12 +204,14 @@ export function ReviewContext({
           {usage.requests || 0} requests · {usage.estimated_requests || 0} estimated
         </div>
         <details className="context-groups">
-          <summary>Next request estimate</summary>
+          <summary>What the next request may cost</summary>
           {(view?.estimates || []).map((m: Data) => (
             <div key={m.model}>
               <span>{m.model}</span>
               <strong>
-                {m.estimated_request_usd === null ? 'Unpriced' : money(m.estimated_request_usd)}
+                {m.estimated_request_usd === null
+                  ? 'No price known'
+                  : money(m.estimated_request_usd)}
               </strong>
             </div>
           ))}

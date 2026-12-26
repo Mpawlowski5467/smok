@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Scissors,
   SlidersHorizontal,
+  Undo2,
   Zap,
 } from 'lucide-react';
 import { Button } from './ui/button';
@@ -24,8 +25,8 @@ import { RequiredChecks } from './RequiredChecks';
 import { number, type Data, type SmokEvent } from '@/lib/api';
 import { asked, letter } from '@/lib/comparison';
 import { partialAcceptance } from '@/lib/diff';
-import { stepsSummary, stepWords, toolArguments } from '@/lib/steps';
-import { endingWords } from '@/lib/task-state';
+import { repeatedStep, stepsSummary, stepWords, toolArguments } from '@/lib/steps';
+import { endingWords, ranOut } from '@/lib/task-state';
 import { recoveryRow } from '@/lib/turns';
 import { plural } from '@/lib/work';
 import './transcript-motion.css';
@@ -209,6 +210,15 @@ function Unrestorable({ paths, label }: { paths: unknown; label: string }) {
   );
 }
 
+const putBack = (paths: unknown) => {
+  const count = Array.isArray(paths) ? paths.length : 0;
+  return count === 1
+    ? 'One file is back to how it was.'
+    : count
+      ? `${count} files are back to how they were.`
+      : '';
+};
+
 type RowProps = {
   event: SmokEvent;
   streaming: boolean;
@@ -216,6 +226,9 @@ type RowProps = {
   result?: SmokEvent;
   diff?: Data;
   permission?: Data;
+  /** For the row that ends a message: the step it was stuck on, if it was. */
+  stuckOn?: Data;
+  stuckTimes?: number;
   onRetry?: () => void;
   onChooseModel?: () => void;
   /** Checkpoint to branch from to rewrite this user message, when one exists. */
@@ -234,6 +247,8 @@ const Row = memo(function Row({
   result: resultEvent,
   diff,
   permission,
+  stuckOn,
+  stuckTimes = 0,
   onRetry,
   onChooseModel,
   branchFrom,
@@ -352,6 +367,7 @@ const Row = memo(function Row({
           {permission && (
             <div className="small muted tool-permission">
               {permission.approved ? 'Allowed' : 'Not allowed'} · {permission.source}
+              {permission.reason && <div>You said: {permission.reason}</div>}
             </div>
           )}
           {result && <pre className={result.is_error ? 'text-danger' : ''}>{result.content}</pre>}
@@ -398,13 +414,24 @@ const Row = memo(function Row({
       </div>
     );
   // A comparison without a passing version says so itself.
-  if (e.type === 'turn_finished' && !['complete', 'no_candidate'].includes(e.data.reason))
+  if (e.type === 'turn_finished' && !['complete', 'no_candidate'].includes(e.data.reason)) {
+    const stuck = stuckOn && stepWords(stuckOn, 'plan');
     return (
       <div className={'muted turn-end' + entrance}>
-        <span>{endingWords(e.data.reason)}</span>
+        <span>
+          {endingWords(e.data.reason)}
+          {stuck && (
+            <>
+              {' '}
+              It was stuck: it tried the same step {stuckTimes} times in a row (
+              {stuck.verb.toLowerCase()} <code>{stuck.detail}</code>).
+            </>
+          )}
+        </span>
         {recovery}
       </div>
     );
+  }
   if (e.type === 'action_result' && e.data.action === 'oracle') {
     const { model, summary, errors } = toolArguments(e.data.content);
     return (
@@ -454,9 +481,14 @@ const Row = memo(function Row({
   if (e.type === 'checkpoint_restored')
     return (
       <div className={'event-banner' + entrance}>
-        <GitBranch size={16} />
+        {e.data.undone ? <Undo2 size={16} /> : <GitBranch size={16} />}
         <div>
-          Went back to checkpoint {e.data.id}.
+          {e.data.undone
+            ? `Undid checkpoint ${e.data.id}. ${putBack(e.data.paths)}`
+            : e.data.restored
+              ? `Went back to checkpoint ${e.data.restored}. This is now checkpoint ${e.data.id}.`
+              : // Saved before undoing and going back were told apart.
+                `Files were put back to how they were earlier.`}
           <Unrestorable paths={e.data.unrestorable} label="Not restored" />
         </div>
       </div>
@@ -566,7 +598,13 @@ function Steps({
     [count('denied'), 'not allowed'],
     [count('stopped', 'unknown'), 'not finished'],
   ] as const;
-  const Mark = done.length || count('working', 'waiting') ? Check : CircleX;
+  const Mark =
+    done.length || count('working', 'waiting')
+      ? Check
+      : count('error', 'interrupted')
+        ? CircleX
+        : Minus;
+  const repeated = repeatedStep(calls);
   return (
     <div
       className="step-group"
@@ -592,6 +630,9 @@ function Steps({
                   · {number} {words}
                 </span>
               ) : null,
+            )}
+            {repeated && (
+              <span className="muted"> · the same step {repeated.times} times in a row</span>
             )}
           </span>
           <ChevronRight size={16} className="tool-chevron" aria-hidden="true" />
@@ -671,10 +712,11 @@ export const Transcript = memo(function Transcript({
   const toolState = (e: SmokEvent, i: number): ToolState => {
     const result = results.get(e.data.id)?.data;
     const end = toolEndings.get(i);
-    return result?.is_error
-      ? 'error'
-      : perms.get(e.data.id)?.approved === false
-        ? 'denied'
+    // A refusal reaches the model as an error, but nothing went wrong.
+    return perms.get(e.data.id)?.approved === false
+      ? 'denied'
+      : result?.is_error
+        ? 'error'
         : result
           ? 'done'
           : busy && !end
@@ -687,7 +729,12 @@ export const Transcript = memo(function Transcript({
                 ? 'interrupted'
                 : 'unknown';
   };
-  const row = (e: SmokEvent, i: number, state?: ToolState) => {
+  const row = (
+    e: SmokEvent,
+    i: number,
+    state?: ToolState,
+    stuck?: ReturnType<typeof repeatedStep>,
+  ) => {
     const recoverable = !!onRetry && !pending.length && i === recovery;
     const branchFrom = onEditBranch ? before.get(i) : undefined;
     const canBranch = branchFrom !== undefined && !!branchable?.has(branchFrom);
@@ -700,6 +747,8 @@ export const Transcript = memo(function Transcript({
         result={state && results.get(e.data.id)}
         diff={state && diffs.get(e.data.id)}
         permission={state && perms.get(e.data.id)}
+        stuckOn={stuck?.call}
+        stuckTimes={stuck?.times}
         onRetry={recoverable ? onRetry : undefined}
         onChooseModel={recoverable ? onChooseModel : undefined}
         branchFrom={canBranch ? branchFrom : undefined}
@@ -727,14 +776,22 @@ export const Transcript = memo(function Transcript({
   };
   // A message that failed has said so already; how it ended adds nothing to that.
   let failed = false;
+  let calls: Data[] = [];
   visible.forEach((event, index) => {
-    if (event.type === 'turn_started') failed = false;
+    if (event.type === 'turn_started') {
+      failed = false;
+      calls = [];
+    } else if (event.type === 'tool_call') calls.push(event.data);
     else if (['error', 'budget_exhausted', 'turn_time_limit'].includes(event.type)) failed = true;
     if (event.type === 'turn_finished' && failed && index !== recovery) return;
     if (event.type === 'tool_call') steps.push({ event, index, state: toolState(event, index) });
     else if (draws(event)) {
       closeSteps();
-      rows.push(row(event, index));
+      const stuck =
+        event.type === 'turn_finished' && ranOut(event.data.reason)
+          ? repeatedStep(calls)
+          : undefined;
+      rows.push(row(event, index, undefined, stuck));
     }
   });
   closeSteps();

@@ -299,8 +299,13 @@ test('checkpoint and context notices appear as compact rows', async ({ page }, t
   });
   // An ordinary checkpoint adds nothing to the transcript.
   session.emit('checkpoint_finished', { id: 5, paths: ['app.py'] });
-  session.emit('checkpoint_restored', { id: 4, paths: ['app.py'], unrestorable: ['data/big.bin'] });
-  session.emit('checkpoint_restored', { id: 3, paths: ['app.py'] });
+  session.emit('checkpoint_restored', {
+    id: 4,
+    undone: true,
+    paths: ['app.py'],
+    unrestorable: ['data/big.bin'],
+  });
+  session.emit('checkpoint_restored', { id: 5, restored: 3, paths: ['app.py'] });
   session.finish();
 
   const notices = page.locator('.event-notice');
@@ -315,15 +320,170 @@ test('checkpoint and context notices appear as compact rows', async ({ page }, t
   );
   await expect(notices.nth(3)).toContainText('Some files can’t be put back by an undo.');
   await expect(notices.nth(3).locator('code')).toHaveText(['data/big.bin', 'dev/socket']);
-  const restored = page.locator('.event-banner').filter({ hasText: 'Went back to checkpoint' });
+  const restored = page.locator('.event-banner');
   await expect(restored).toHaveCount(2);
-  await expect(restored.nth(0)).toContainText('checkpoint 4');
+  await expect(restored.nth(0)).toContainText('Undid checkpoint 4. One file is back');
   await expect(restored.nth(0)).toContainText('Not restored');
   await expect(restored.nth(0).locator('code')).toHaveText(['data/big.bin']);
+  await expect(restored.nth(1)).toContainText('Went back to checkpoint 3.');
   await expect(restored.nth(1)).not.toContainText('Not restored');
   await page.screenshot({
     path: testInfo.outputPath('event-notices-desktop.png'),
     fullPage: true,
     animations: 'disabled',
   });
+});
+
+test('a change can be turned down with what to do instead', async ({ page }, testInfo) => {
+  const session = await liveSession(page);
+  const decisions = await captureDecisions(page, session.id);
+  session.start('Tidy app.py.');
+  session.emit('approval_pending', proposal('approval-1'));
+  const words = card(page).getByRole('textbox', { name: 'What should Smok do instead?' });
+  await button(page, 'Say what to do instead…').click();
+  await expect(words).toBeFocused();
+  await expect(button(page, 'Turn it down and tell Smok')).toBeDisabled();
+  // Escape goes back to the choices. It neither answers nor stops the work.
+  await words.fill('Not this');
+  await words.press('Escape');
+  await expect(words).toHaveCount(0);
+  await expect(button(page, 'Accept all 3 edits')).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  expect(decisions).toEqual([]);
+
+  await button(page, 'Say what to do instead…').click();
+  await words.fill('  Keep DEBUG on, change only the last line. ');
+  await page.screenshot({ path: testInfo.outputPath('say-instead.png'), animations: 'disabled' });
+  await words.press('Enter');
+  await expect
+    .poll(() => decisions)
+    .toEqual([
+      {
+        request_id: 'approval-1',
+        decision: 'deny',
+        reason: 'Keep DEBUG on, change only the last line.',
+      },
+    ]);
+  // The next request starts with its own choices and no words.
+  session.emit('approval_closed', { request_id: 'approval-1' });
+  session.emit('approval_pending', proposal('approval-2'));
+  await expect(button(page, 'Turn it down')).toBeEnabled();
+  await expect(words).toHaveCount(0);
+});
+
+test('a long line is shown to its end, beside its number', async ({ page }) => {
+  const session = await liveSession(page);
+  session.start('Tidy app.py.');
+  const long = 'x = ' + "say('a rather long argument'), ".repeat(12) + "say('the end')";
+  const unbroken = 'token = ' + 'a'.repeat(400) + 'z';
+  session.emit(
+    'approval_pending',
+    proposal('approval-1', {
+      hunks: 1,
+      diff: [
+        '--- a/app.py',
+        '+++ b/app.py',
+        '@@ -1 +1,2 @@',
+        '-x',
+        '+' + long,
+        '+' + unbroken,
+        '',
+      ].join('\n'),
+    }),
+  );
+  // Opened by hand it stays open at every width.
+  await closeReview(page);
+  await button(page, 'See the edit').click();
+  const lines = panel(page).locator('.edit-lines');
+  await expect(lines.locator('.added').first()).toContainText("say('the end')");
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(lines).toBeVisible();
+    expect(
+      await lines.evaluate((node) => {
+        const edge = node.getBoundingClientRect().right;
+        const texts = [...node.querySelectorAll('.edit-text')];
+        return {
+          scrolls: node.scrollWidth > node.clientWidth,
+          outside: texts.some((text) => text.getBoundingClientRect().right > edge + 1),
+        };
+      }),
+      `at ${width}`,
+    ).toEqual({ scrolls: false, outside: false });
+  }
+});
+
+test('an older change is undone only after its files are named', async ({ page }) => {
+  const session = await liveSession(page);
+  let changed: string[] = [];
+  let newest = 3;
+  await page.route(`**/api/sessions/${session.id}/verification`, (route) =>
+    route.fulfill({
+      json: {
+        action: 'prompt',
+        checkpoint: newest,
+        checkpoints: [newest],
+        changed_files: changed,
+        // The server writes this heading also when nothing changed.
+        diff: `Checkpoint ${newest} (changes)\n` + (changed.length ? diff : ''),
+        completion: 'complete',
+        final_bytes_verified: false,
+        checks: [
+          {
+            command: 'python3 -m unittest -q',
+            ok: true,
+            source: 'shell',
+            matches_current_files: true,
+          },
+        ],
+        detail: '',
+        busy: false,
+      },
+    }),
+  );
+  const sent: any[] = [];
+  await page.route(`**/api/sessions/${session.id}/actions`, async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true } });
+  });
+  const checkpoints = (last: string[]) =>
+    session.keep({
+      checkpoints: [
+        { id: 1, changes: ['pantry/stock.py', 'tests/test_stock.py'] },
+        { id: 2, changes: ['README.md'], undone: true },
+        { id: newest, changes: last },
+      ],
+    });
+  session.start('What does it do?');
+  session.emit('text_delta', { text: 'It keeps stock.' });
+  session.finish();
+  checkpoints([]);
+  await openReview(page, 'Changes');
+  await expect(panel(page)).toContainText('Nothing changed since your last message');
+  await expect(panel(page)).not.toContainText('0 files');
+  await panel(page).getByRole('button', { name: 'Undo an earlier change…', exact: true }).click();
+  const question = panel(page).getByRole('group', { name: 'Undo these changes?' });
+  await expect(question).toContainText('maybe from another task');
+  await expect(question).toContainText('back to how they were before checkpoint 1');
+  await expect(question.locator('code')).toHaveText(['pantry/stock.py', 'tests/test_stock.py']);
+  expect(sent).toEqual([]);
+  await question.getByRole('button', { name: 'Undo an earlier change', exact: true }).click();
+  await expect.poll(() => sent.map((item) => item.action)).toEqual(['undo']);
+
+  // With changes of its own the message offers those, and says which test the model ran.
+  changed = ['app.py'];
+  newest = 4;
+  session.start('Tidy app.py.');
+  session.emit('text_delta', { text: 'Done.' });
+  session.finish();
+  checkpoints(['app.py']);
+  await panel(page).getByRole('button', { name: 'Undo latest changes…', exact: true }).click();
+  await expect(question.locator('code')).toHaveText(['app.py']);
+  const result = page.getByRole('region', { name: 'Result', exact: true });
+  await expect(result).toContainText('Done, not checked');
+  await expect(result).toContainText('Smok also ran python3 -m unittest -q, and it succeeded');
+  await result.getByRole('button', { name: 'Make it a check', exact: true }).click();
+  await expect(page.getByLabel('Commands that have to pass, one per line')).toHaveValue(
+    'python3 -m unittest -q',
+  );
 });

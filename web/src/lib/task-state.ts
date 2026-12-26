@@ -56,9 +56,12 @@ export function taskNote(state: TaskState, versions = 0) {
   return `${count} ${versions === 1 ? 'version' : 'versions'} to pick from`;
 }
 
+/** Ended without getting to the end, or with a check that says the work is not right. */
+const unfinished: TaskState[] = ['interrupted', 'stopped', 'error', 'failed'];
 const groups = [
   ['Needs you', (state: TaskState) => taskMark(state) === 'you'],
   ['Working', (state: TaskState) => state === 'working'],
+  ['Not finished', (state: TaskState) => unfinished.includes(state)],
   ['Not started', (state: TaskState) => state === 'new'],
   ['Done', () => true],
 ] as const;
@@ -151,3 +154,6 @@ const reasons: Record<string, string> = {
 };
 export const endingWords = (reason = '') =>
   reasons[reason] || `Ended early: ${reason.replaceAll('_', ' ') || 'no reason given'}.`;
+/** Endings that a person can't tell from being stuck unless the conversation says so. */
+export const ranOut = (reason = '') =>
+  ['iteration_limit', 'budget_limit', 'time_limit'].includes(reason);

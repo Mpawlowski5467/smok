@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_loop import DONE, STOP, agent, call
 
+from smok.permissions import TurnedDown
 from smok.tools.files import ToolError, Workspace
 from tests.test_gui import ORIGIN, login, setup
 
@@ -101,3 +102,70 @@ async def test_gui_decision_validates_and_delivers_the_selection(tmp_path):
         good = client.post(url, json={"request_id": key, "decision": "partial", "hunks": [2, 0]})
         assert good.status_code == 200
         assert await task == {"hunks": [0, 2]}
+
+
+async def test_a_refusal_can_tell_the_model_what_to_do_instead(tmp_path):
+    (tmp_path / "a.txt").write_text(OLD)
+
+    async def refuse(_prepared):
+        return TurnedDown("Only rename line 3.")
+
+    model_agent = agent(
+        tmp_path,
+        [
+            [call("read_file", {"path": "a.txt"}), STOP],
+            [call("write_file", {"path": "a.txt", "content": NEW}), STOP],
+            DONE,
+        ],
+        approver=refuse,
+    )
+    events = [e async for e in model_agent.run("Rename the numbers")]
+    assert (tmp_path / "a.txt").read_text() == OLD
+    resolved = next(e for e in events if e.type == "permission_resolved").data
+    assert resolved["approved"] is False and resolved["reason"] == "Only rename line 3."
+    result = [e.data for e in events if e.type == "tool_result"][-1]
+    # Other code recognizes a refusal by how it starts.
+    assert result["is_error"] and result["content"].startswith("Permission denied.")
+    assert result["content"].endswith("said what to do instead: Only rename line 3.")
+
+
+async def test_a_refusal_with_words_never_counts_as_a_yes():
+    refusal = TurnedDown("No.")
+    assert not refusal
+    assert refusal is not True and refusal != "always" and refusal not in (True, "always")
+
+
+async def test_gui_takes_words_only_with_a_refusal(tmp_path):
+    import asyncio
+    import json
+
+    from smok.types import ToolCall
+
+    (tmp_path / "a.txt").write_text(OLD)
+    service, app = setup(tmp_path)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        identifier = client.post("/api/sessions", json={}).json()["id"]
+        session = service.sessions[identifier]
+        session.agent.tools.workspace.read_file("a.txt")
+        arguments = json.dumps({"path": "a.txt", "content": NEW})
+        prepared = session.agent.tools.prepare(ToolCall("w", "write_file", arguments))
+        url = f"/api/sessions/{identifier}/approvals"
+
+        async def decide(**body):
+            task = asyncio.ensure_future(session.approve(prepared))
+            await asyncio.sleep(0)
+            key = next(iter(session.pending))
+            answer = client.post(url, json={"request_id": key, **body})
+            if answer.status_code != 200:
+                assert not task.done()
+                client.post(url, json={"request_id": key, "decision": "deny"})
+            return answer.status_code, await task
+
+        for decision in ("allow", "always", "partial"):
+            status, _ = await decide(decision=decision, reason="Not this.", hunks=[0])
+            assert status == 409
+        assert (await decide(decision="deny", reason="x" * 2001))[0] == 422
+        assert await decide(decision="deny", reason="   ") == (200, False)
+        status, answer = await decide(decision="deny", reason=" Leave line 20. ")
+        assert status == 200 and not answer and answer.reason == "Leave line 20."

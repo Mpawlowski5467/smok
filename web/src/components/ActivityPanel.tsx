@@ -6,6 +6,7 @@ import {
   CircleAlert,
   Cpu,
   LoaderCircle,
+  Minus,
   Pause,
   Square,
 } from 'lucide-react';
@@ -143,6 +144,8 @@ export function ActivityPanel({
               {steps.map((event, index) => {
                 const tool = event.type === 'tool_call';
                 const result = tool ? activity.results.get(event.data.id) : undefined;
+                const denied = tool && activity.denied.has(event.data.id);
+                const failed = !!result?.is_error && !denied;
                 const unresolved = tool && !result && busy && !activity.finish;
                 const item = tool
                   ? stepWords(
@@ -156,9 +159,11 @@ export function ActivityPanel({
                     };
                 const status = tool
                   ? result
-                    ? result.is_error
-                      ? 'Failed'
-                      : 'Done'
+                    ? denied
+                      ? 'Not allowed'
+                      : failed
+                        ? 'Failed'
+                        : 'Done'
                     : unresolved
                       ? activity.phase === 'reconnecting'
                         ? 'Connection lost'
@@ -170,16 +175,18 @@ export function ActivityPanel({
                       : 'No result'
                   : '';
                 const Icon = result
-                  ? result.is_error
+                  ? failed
                     ? CircleAlert
-                    : Check
+                    : denied
+                      ? Minus
+                      : Check
                   : tool
                     ? unresolved && activity.moving
                       ? Circle
                       : Pause
                     : Cpu;
                 return (
-                  <li key={event.uiKey ?? index} className={result?.is_error ? 'has-error' : ''}>
+                  <li key={event.uiKey ?? index} className={failed ? 'has-error' : ''}>
                     <span className="activity-step-icon">
                       <Icon size={16} aria-hidden="true" />
                     </span>

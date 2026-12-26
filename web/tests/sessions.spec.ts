@@ -40,6 +40,8 @@ test('task previews work on hover and keyboard focus without generating a summar
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
   await page.reload();
   const row = page.locator(`[data-session-id="${id}"]`);
+  // Scrolling the list puts a preview away, so bring the row into view before pointing at it.
+  await row.scrollIntoViewIfNeeded();
   await row.hover();
   await expect(page.getByRole('tooltip')).toContainText(prompt);
   await expect(page.getByRole('tooltip')).toContainText('The workspace is ready.');

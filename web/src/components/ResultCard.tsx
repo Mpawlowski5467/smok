@@ -29,6 +29,22 @@ export const notPassed = (checks: Pick<RequiredCheck, 'status'>[]) => {
   return 'The checks could not be confirmed on the files as they are now.';
 };
 
+/** Commands that say something about the work when they succeed. Listing files does not. */
+const testing =
+  /\b(tests?|unittest|pytest|tox|nox|jest|vitest|mocha|playwright|rspec|checks?|lint|eslint|ruff|mypy|tsc|clippy|build|compileall|verify)\b/i;
+
+/** A test the model ran by itself, which succeeded on the files as they still are. */
+export const ownTest = (checks: VerificationReport['checks']) =>
+  [...checks]
+    .reverse()
+    .find(
+      (check) =>
+        check.ok &&
+        check.matches_current_files &&
+        check.source === 'shell' &&
+        testing.test(check.command),
+    )?.command;
+
 /** What came of the task, and the next thing to do about it. */
 export function ResultCard({
   state,
@@ -51,12 +67,13 @@ export function ResultCard({
   onUndo: () => Promise<void>;
   onRunChecks: (commands: string[]) => void;
   /** Absent where a check can't be added now. */
-  onAddCheck?: () => void;
+  onAddCheck?: (command?: string) => void;
 }) {
   const [asking, setAsking] = useState(false);
   useEffect(onShown, [onShown, state, report]);
   const files = report.changed_files.length;
   const checks = (report.required_checks || []).map((check) => check.command);
+  const own = checks.length ? undefined : ownTest(report.checks);
   const title = titles[state];
   // An unfinished task without changes has said so in the conversation already.
   if (!title || (!files && !checks.length)) return null;
@@ -91,6 +108,11 @@ export function ResultCard({
         ) : state === 'unchecked' ? (
           checks.length ? (
             `${changed}. Not every check has run yet.`
+          ) : own ? (
+            <>
+              {changed}. Smok also ran <code>{own}</code>, and it succeeded on the files as they are
+              now. Smok chose that test itself, so look at what it covers, or make it your check.
+            </>
           ) : (
             `${changed}. Nothing has shown yet that it works.`
           )
@@ -129,9 +151,9 @@ export function ResultCard({
             </Button>
           )}
           {!checks.length && state === 'unchecked' && onAddCheck && (
-            <Button variant="outline" disabled={!editable} onClick={onAddCheck}>
+            <Button variant="outline" disabled={!editable} onClick={() => onAddCheck(own)}>
               <ListChecks size={18} aria-hidden="true" />
-              Add a check
+              {own ? 'Make it a check' : 'Add a check'}
             </Button>
           )}
           {!!files && canUndo && state !== 'undone' && (

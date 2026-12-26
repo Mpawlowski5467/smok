@@ -121,8 +121,7 @@ def empty_report(*, completion=None):
         "checks": [],
         "workers": [],
         "final_bytes_verified": False,
-        "detail": "No completed action receipt is available. Historical commands are not "
-        "attributed to the current file contents.",
+        "detail": "Nothing has been saved about the files or commands of this task yet.",
     }
 
 
@@ -132,8 +131,8 @@ def load_report(root, identifier):
     except (ValueError, OSError):
         return {
             **empty_report(),
-            "detail": "The saved verification receipt is unavailable or invalid. Session "
-            "history remains usable; inspect the files and rerun relevant checks.",
+            "detail": "What was saved about this task is missing or invalid. The conversation "
+            "still works. Look at the files and run the checks again.",
         }
 
 
@@ -231,12 +230,13 @@ def refresh_attribution(root, report, *, background_running=False, settings=None
         )
         row["matches_current_files"] = matches
         row["attribution"] = (
-            "Current source bytes and environment match the observations before and after "
-            "this command. "
-            "Its exit status does not establish test coverage or correctness."
+            "The files and the environment are still as they were when this command ran. "
+            "That it succeeded does not prove correctness."
             if matches
-            else "No current file attribution: files changed, comparison was unavailable, "
-            "or a background command may still be changing them."
+            else "This command did not succeed."
+            if row.get("ok") is not True
+            else "This result may be out of date: files changed since, they could not be "
+            "compared, or a background command may still be changing them."
         )
     result = {
         **{key: value for key, value in report.items() if key != "current_file_checks"},
@@ -281,9 +281,9 @@ def _diff(checkpoints, before, after, paths, limit):
         old, new = before.get(name), after.get(name)
         text = ""
         if old and new and (old["kind"], old.get("mode")) != (new["kind"], new.get("mode")):
-            text += f"Type or mode changed: {name}\n"
+            text += f"File type or permissions changed: {name}\n"
         if any(entry and entry["kind"] == "directory" for entry in (old, new)):
-            text += f"Directory boundary changed: {name}\n"
+            text += f"Folder changed: {name}\n"
         elif any(entry and entry.get("size", 0) > MAX_DIFF for entry in (old, new)):
             text += f"Large file changed (diff omitted): {name}\n"
         else:
@@ -299,7 +299,7 @@ def _diff(checkpoints, before, after, paths, limit):
                     tofile="b/" + name if new else "/dev/null",
                 )
                 if previous == current and old != new:
-                    text += f"File metadata changed: {name}\n"
+                    text += f"File details changed, but not its text: {name}\n"
         pieces.append(text[: max(0, limit - size)])
         size += len(text)
         if size >= limit:
@@ -405,9 +405,9 @@ class VerificationRecorder:
                 else {}
             ),
             "attribution": (
-                "Background job completed during this action; it may have started earlier."
+                "This background command ended while Smok worked. It may have started earlier."
                 if source == "background"
-                else "Recorded in this workspace during the action."
+                else "Ran in this folder while Smok worked on your message."
             ),
         }
 
@@ -442,20 +442,20 @@ class VerificationRecorder:
             + [row for rows in self.worker_checks.values() for row in rows]
         )
         detail = (
-            "Changes come from completed checkpoint boundaries for this action, including "
-            "shell writes and accepted worker patches. Isolated worker changes are separate. "
-            "Commands are attributed to their execution workspace. File comparisons cover "
-            "regular source files within scan limits. They exclude untracked ignored files, "
-            "symlinks, common secret files, installed dependencies and remote state. Matching "
-            "bytes do not establish test coverage or correctness. Later edits are not included "
-            "in this saved diff."
+            "The changes listed are all those made while Smok worked on your last message, "
+            "also by commands. Copies made by helpers are listed apart, and edits made later "
+            "are not included. To tell whether a result still counts, Smok compares the "
+            "project's ordinary files. It does not see changes to files Git ignores, links, "
+            "files that often hold passwords or keys, installed packages, or anything on "
+            "another computer, and it can't compare very large projects. Files that match "
+            "do not prove correctness."
         )
         if background_running:
-            detail += " Background jobs are still running and may change files after this receipt."
+            detail += " Background commands are still running and may change files after this."
         if not selected:
-            detail += " This action produced no completed workspace checkpoint."
+            detail += " No checkpoint was saved for this message."
         if len(checks) > 50:
-            detail += " Up to 50 commands are shown, including the latest required checks."
+            detail += " Only 50 commands are shown, with the latest run of each check among them."
             required = {item["command"] for item in self.required_checks}
             keep = {
                 row["command"]: i

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, MessageSquareText, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { DiffLines, EditBlock } from './DiffView';
 import type { Data } from '@/lib/api';
@@ -7,7 +7,11 @@ import { letter } from '@/lib/comparison';
 import { approvalDiffLimit, parseDiff, reviewableHunks } from '@/lib/diff';
 import './review.css';
 
-export type Decide = (id: string, decision: string, hunks?: number[]) => Promise<void>;
+export type Decide = (
+  id: string,
+  decision: string,
+  extra?: { hunks?: number[]; reason?: string },
+) => Promise<void>;
 
 const none: ReadonlySet<number> = new Set();
 
@@ -117,27 +121,65 @@ export function ApprovalActions({
   disabled: boolean;
 }) {
   const [sending, setSending] = useState(false);
+  // Words for one request. The next one starts without them.
+  const [instead, setInstead] = useState<{ id: string; text: string }>();
   if (!item) return null;
   const locked = disabled || sending || !ready;
   const kept = Array.from({ length: edits }, (_, index) => index).filter(
     (index) => !skipped.has(index),
   );
   const partial = kept.length < edits;
-  const answer = async (decision: string, hunks?: number[]) => {
+  const answer = async (decision: string, extra?: Parameters<Decide>[2]) => {
     setSending(true);
     try {
-      await decide(id, decision, hunks);
+      await decide(id, decision, extra);
     } finally {
       setSending(false);
     }
   };
   const command = typeof item.arguments?.command === 'string';
+  const refuse = item.diff ? 'Turn it down' : command ? 'Don’t run it' : 'Don’t allow';
+  if (instead?.id === id) {
+    const reason = instead.text.trim();
+    return (
+      <form
+        className="approval-instead"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!locked && reason) void answer('deny', { reason });
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          // It closes this and nothing else: not the panel, and not the work.
+          event.preventDefault();
+          event.stopPropagation();
+          setInstead(undefined);
+        }}
+      >
+        <label>
+          What should Smok do instead?
+          <input
+            autoFocus
+            maxLength={2000}
+            value={instead.text}
+            onChange={(event) => setInstead({ id, text: event.target.value })}
+          />
+        </label>
+        <div className="approval-actions">
+          <Button disabled={locked || !reason}>{refuse} and tell Smok</Button>
+          <Button type="button" variant="ghost" onClick={() => setInstead(undefined)}>
+            Back
+          </Button>
+        </div>
+      </form>
+    );
+  }
   return (
     <div className="approval-actions">
       <Button
         disabled={locked || (edits > 0 && !kept.length)}
         // With every edit ticked this is the ordinary acceptance.
-        onClick={() => void (partial ? answer('partial', kept) : answer('allow'))}
+        onClick={() => void (partial ? answer('partial', { hunks: kept }) : answer('allow'))}
       >
         <Check size={16} aria-hidden="true" />
         {partial
@@ -172,7 +214,16 @@ export function ApprovalActions({
       </Button>
       <Button variant="ghost" disabled={locked} onClick={() => void answer('deny')}>
         <X size={16} aria-hidden="true" />
-        {item.diff ? 'Turn it down' : command ? 'Don’t run it' : 'Don’t allow'}
+        {refuse}
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={locked}
+        title={refuse + ', and say what to do instead'}
+        onClick={() => setInstead({ id, text: '' })}
+      >
+        <MessageSquareText size={16} aria-hidden="true" />
+        Say what to do instead…
       </Button>
     </div>
   );

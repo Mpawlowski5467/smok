@@ -42,6 +42,7 @@ export async function liveSession(page: Page) {
   // re-reads the chat over HTTP after sending a prompt; a slow request must not report
   // the scripted turn as idle after the test has already started it.
   let busy = false;
+  let kept: Record<string, any> = {};
   let held: { read: () => void; released: Promise<void> } | undefined;
   await page.route(new RegExp(`/api/sessions/${id}(/context)?$`), async (route) => {
     if (route.request().method() === 'DELETE') return route.fallback();
@@ -49,7 +50,7 @@ export async function liveSession(page: Page) {
     if (!response.ok()) return route.fulfill({ response });
     const view = await response.json();
     seen(view);
-    const json = { ...view, busy };
+    const json = { ...view, busy, ...kept };
     held?.read();
     await held?.released;
     await route.fulfill({ response, json });
@@ -57,6 +58,11 @@ export async function liveSession(page: Page) {
   return {
     id,
     emit,
+    /** Say this about the chat now, and in every reply from here on. */
+    keep(data: Record<string, any>) {
+      kept = { ...kept, ...data };
+      emit('metadata', { id, busy, ...kept });
+    },
     /** Keep replies that have been read from reaching the page until `release()`. */
     holdReplies() {
       let release!: () => void;

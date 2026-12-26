@@ -121,6 +121,60 @@ describe('Transcript', () => {
     expect(host.querySelectorAll('.tool-body pre')[3].textContent).toBe('{\n  "items": []\n}');
   });
 
+  it('calls a change you turned down not allowed, not failed, and keeps what you said', async () => {
+    const events: SmokEvent[] = [
+      { type: 'tool_call', data: { id: 'a', name: 'edit_file', arguments: '{"path":"a.py"}' } },
+      {
+        type: 'permission_resolved',
+        data: { id: 'a', approved: false, source: 'user', reason: 'Keep the name.' },
+      },
+      { type: 'tool_result', data: { id: 'a', content: 'Permission denied.', is_error: true } },
+    ];
+    await show(<Transcript events={events} pending={pending} />);
+    expect(host.querySelector('.tool-status')?.textContent).toBe('Not allowed');
+    expect(host.querySelector('.tool-permission')?.textContent).toContain(
+      'You said: Keep the name.',
+    );
+  });
+
+  it('says that a message was stuck when it ended on the same step again and again', async () => {
+    const read = (id: number, path = 'a.py'): SmokEvent[] => [
+      { type: 'tool_call', data: { id, name: 'read_file', arguments: JSON.stringify({ path }) } },
+      { type: 'tool_result', data: { id, content: 'unchanged' } },
+    ];
+    const end = (reason: string): SmokEvent => ({ type: 'turn_finished', data: { reason } });
+    const start: SmokEvent = { type: 'turn_started', data: { prompt: 'Go on.' } };
+    const stuck = [start, ...[1, 2, 3, 4].flatMap((id) => read(id))];
+    await show(<Transcript events={[...stuck, end('iteration_limit')]} pending={pending} />);
+    expect(host.querySelector('.step-summary')?.textContent).toBe(
+      'Read 1 file · the same step 4 times in a row',
+    );
+    expect(host.querySelector('.turn-end')?.textContent).toBe(
+      'Smok reached the limit of steps for one message. It was stuck: it tried the same step 4 times in a row (read a.py).',
+    );
+    // Only the steps of that message count, and only when it ran out.
+    const next = [...stuck, end('complete'), start, ...read(5), end('iteration_limit')];
+    await show(<Transcript events={next} pending={pending} />);
+    expect(host.querySelector('.turn-end')?.textContent).toBe(
+      'Smok reached the limit of steps for one message.',
+    );
+  });
+
+  it('tells an undo from going back to a checkpoint', async () => {
+    const event = (data: SmokEvent['data']): SmokEvent => ({ type: 'checkpoint_restored', data });
+    const events = [
+      event({ id: 11, undone: true, paths: ['a.py', 'b.py'] }),
+      event({ id: 12, restored: 3, paths: ['a.py'] }),
+      event({ id: 4, paths: ['a.py'] }),
+    ];
+    await show(<Transcript events={events} pending={pending} />);
+    expect([...host.querySelectorAll('.event-banner')].map((row) => row.textContent)).toEqual([
+      'Undid checkpoint 11. 2 files are back to how they were.',
+      'Went back to checkpoint 3. This is now checkpoint 12.',
+      'Files were put back to how they were earlier.',
+    ]);
+  });
+
   it('folds several steps into one line that opens into all of them', async () => {
     const call = (id: string, path: string): SmokEvent => ({
       type: 'tool_call',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepsSummary, stepWords, toolArguments, toolDetail } from './steps';
+import { repeatedStep, stepsSummary, stepWords, toolArguments, toolDetail } from './steps';
 
 describe('toolArguments', () => {
   it('parses JSON text and accepts an object as it is', () => {
@@ -110,5 +110,29 @@ describe('stepsSummary', () => {
     expect(stepsSummary([call('run_shell', { command: 'ls' })])).toBe('Ran 1 command');
     expect(stepsSummary([call('mcp__a'), call('mcp__b')])).toBe('Used 2 other tools');
     expect(stepsSummary([])).toBe('');
+  });
+});
+
+describe('repeatedStep', () => {
+  const read = (path: string, extra = {}) => ({
+    name: 'read_file',
+    arguments: JSON.stringify({ path, ...extra }),
+  });
+  const times = (count: number, call: Record<string, unknown>) =>
+    Array.from({ length: count }, () => ({ ...call }));
+
+  it('finds the step that the work ended on, however its arguments are written', () => {
+    const calls = [read('b.py'), ...times(3, read('a.py', { limit: 5 }))];
+    calls.push({ name: 'read_file', arguments: '{ "limit": 5, "path": "a.py" }' });
+    expect(repeatedStep(calls)).toEqual({ call: calls.at(-1), times: 4 });
+  });
+
+  it('leaves ordinary work alone', () => {
+    expect(repeatedStep([])).toBeUndefined();
+    expect(repeatedStep(times(2, read('a.py')))).toBeUndefined();
+    // It went on to something else afterwards.
+    expect(repeatedStep([...times(5, read('a.py')), read('b.py')])).toBeUndefined();
+    // Reading on through a long file is not a repeat.
+    expect(repeatedStep([1, 201, 401].map((offset) => read('a.py', { offset })))).toBeUndefined();
   });
 });

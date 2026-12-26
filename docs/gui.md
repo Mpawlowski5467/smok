@@ -83,13 +83,17 @@ the top of the conversation, and the list is grouped by what matters first:
 | --- | --- |
 | Needs you | **Waiting for you**, **Has a question for you**, **Versions to pick from** |
 | Working | **Working** |
+| Not finished | **Not finished**, **Stopped**, **Ended with an error**, **Check not passed** |
 | Not started | **Not started** |
-| Done | **Checked**, **Answered**, **Done, not checked**, **Check out of date**, **Check not passed**, **Undone**, **Stopped**, **Not finished**, **Ended with an error** |
+| Done | **Checked**, **Answered**, **Done, not checked**, **Check out of date**, **Undone** |
 
 - **Checked** means that every required check passed and that the project's files are
   still the ones it passed on. When a file changes afterwards the task says **Check out of
   date**. A task that changed files without a required check is **Done, not checked**, also
-  when the model says it is finished.
+  when the model says it is finished. When the model ran a test itself and it succeeded on
+  the files as they are now, the result names that command and offers **Make it a check**.
+- When a task reaches the limit of steps for one message, the conversation says so. If the
+  model was repeating itself, it also says which step it tried and how often.
 - The list includes sessions started in the terminal. Opening one shows it without taking
   it from the terminal. **Continue here** works once the other owner has released it. For
   the other direction, choose **Continue in the terminal** in the **…** menu at the top: it
@@ -189,7 +193,9 @@ the top of the conversation, and the list is grouped by what matters first:
 - A request for permission appears in a card above the message box and stays there
   until you answer it, however far you scroll. For a file change the choices are
   **Accept change**, **Always allow this file**, and **Turn it down**; for a command,
-  **Run it**, **Always allow this command**, and **Don’t run it**. The buttons start
+  **Run it**, **Always allow this command**, and **Don’t run it**. **Say what to do
+  instead…** turns the request down and gives your words to the model, which goes on from
+  there. A step you turned down is shown as **Not allowed**. The buttons start
   working a moment after a new request appears, so a double click cannot answer the
   next one. Saved rules and auto-edit/full-auto modes can approve changes without
   another prompt.
@@ -294,7 +300,8 @@ over the conversation until you close it, and on a phone it is a tab. It has thr
 
 - **Changes** shows an edit that is waiting for you, then the files the latest task
   changed, **Undo latest changes…**, worker workspaces, and earlier checkpoints with
-  **Restore** and **In a copy**.
+  **Restore** and **In a copy**. The files are named before anything is undone. When your
+  last message changed nothing, the button says **Undo an earlier change…** instead.
 - **Checks** shows whether the required checks still hold for the files as they are
   now, the recorded commands, and your own list.
 - **Context** shows the working context, pinned files, model routing, usage and cost.

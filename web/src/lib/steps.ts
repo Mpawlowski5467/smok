@@ -76,6 +76,20 @@ export function stepWords(call: Data, tense: StepTense): { verb: string; detail:
   return { verb, detail: detail === '.' ? 'the project' : detail || unnamed[kind] || 'something' };
 }
 
+/** Fewer than this many equal steps in a row is ordinary work, such as running a test again. */
+const stuckAfter = 3;
+
+/** The step the calls end with, and how often in a row, when it was repeated without a change. */
+export function repeatedStep(calls: Data[]): { call: Data; times: number } | undefined {
+  const same = (call: Data) =>
+    call.name + JSON.stringify(Object.entries(toolArguments(call.arguments)).sort());
+  const last = calls.at(-1);
+  if (!last) return;
+  let times = 0;
+  while (times < calls.length && same(calls[calls.length - 1 - times]) === same(last)) times += 1;
+  return times >= stuckAfter ? { call: last, times } : undefined;
+}
+
 /** Several finished steps in one line, such as "Read 4 files and ran 1 search". */
 export function stepsSummary(calls: Data[]) {
   const seen = new Map<Kind, Set<string>>();

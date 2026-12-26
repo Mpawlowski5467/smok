@@ -12,7 +12,18 @@ from smok.settings import ProjectSettings, Sandbox
 if TYPE_CHECKING:
     from smok.tools.registry import PreparedTool
 
-Approver = Callable[["PreparedTool"], Awaitable[bool | Literal["always"]]]
+
+class TurnedDown:
+    """A refusal that says what to do instead. It is false, so any client reads it as a no."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+    def __bool__(self):
+        return False
+
+
+Approver = Callable[["PreparedTool"], Awaitable[bool | Literal["always"] | TurnedDown]]
 
 
 def command_matches(command: str, pattern: str) -> bool:

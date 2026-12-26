@@ -306,7 +306,8 @@ class Terminal:
             case "checkpoint_restored":
                 self.console.print(
                     Text(
-                        f"Restored checkpoint {data['id']}: "
+                        f"{'Undid' if data.get('undone') else 'Restored'} "
+                        f"checkpoint {data.get('restored', data['id'])}: "
                         + terminal_text(", ".join(data["paths"])),
                         style=BONE,
                     )
