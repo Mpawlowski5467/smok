@@ -1,0 +1,3233 @@
+{
+ "date": "2026-12-26",
+ "question": "In long sessions on a local model, do clearing old tool output before summarizing and the 'unchanged' re-read note change how much work gets done, or what it costs?",
+ "source_commit": "7ad7c68",
+ "model": "ollama/gemma4:26b",
+ "profile": {
+  "settings": "# Gemma's tested starting settings, with one change: a 32,768-token working context\n# (the tested profile uses 65,536) so a ten-prompt session reaches the threshold at\n# which old tool output is cleared or summarized.\nmodels:\n  ollama/gemma4:26b:\n    max_output_tokens: 4096\n    timeout_seconds: 180\n    context_window: 32768\n    prompt_style: lean\n    tool_set: minimal\n    edit_format: both\n    reasoning_effort: none\n    temperature: 1.0\n    top_p: 0.95\n",
+  "note": "Gemma's tested starting settings, except a 32,768-token working context instead of 65,536, so that a ten-prompt session reaches the compaction threshold."
+ },
+ "environment": {
+  "ollama": "0.40.19",
+  "machine": "one Apple silicon Mac (arm64), 48 GB memory",
+  "load": "Other work ran on the machine throughout. The 1-minute load average at the start of each session is recorded per session."
+ },
+ "command": "runner.py --arm <arm> --order <order> --max-iterations 16 --turn-timeout 300",
+ "arms": {
+  "current": "the source at source_commit",
+  "baseline": "a copy of the same source with baseline_patch applied: no pruning of old tool output before a summary, and no unchanged-read note. The outline placement and concurrent reads are the same in both arms."
+ },
+ "baseline_patch": "diff -ru current/src/smok/loop.py baseline/src/smok/loop.py\n--- current/src/smok/loop.py\t2026-12-26 02:44:23\n+++ baseline/src/smok/loop.py\t2026-12-26 02:45:01\n@@ -972,6 +972,7 @@\n                 self.running = False\n \n     def prune_tool_outputs(self, before):\n+        return None  # baseline arm: no pruning before a summary\n         messages, cleared, reads = self.context.prune(\n             self.messages, self.config.keep_recent, self.tools.outputs.save\n         )\ndiff -ru current/src/smok/tools/files.py baseline/src/smok/tools/files.py\n--- current/src/smok/tools/files.py\t2026-12-26 02:44:23\n+++ baseline/src/smok/tools/files.py\t2026-12-26 02:45:01\n@@ -76,7 +76,7 @@\n         # (compaction, drops, undo), which also invalidates these served ranges.\n         served_digest, ranges = self.read_views.get(resolved, (None, set()))\n         current = self.read_hashes.get(resolved) == digest == served_digest\n-        if current and (offset, limit) in ranges:\n+        if False and current and (offset, limit) in ranges:\n             return (\n                 f\"{path}: unchanged since your earlier read_file of this range (offset \"\n                 f\"{offset}, limit {limit}). That result above is still current; use it.\"\n",
+ "design": "One conversation per session. Ten tickets are sent as ten prompts in a fixed order; before each prompt the ticket's test file is added to the workspace, as a user would. After each prompt the workspace is copied and graded with that ticket's hidden check. Each prompt has a 300-second limit and 16 model requests. Two ticket orders, run in pairs (one session per arm), alternating which arm runs first.",
+ "task": {
+  "description": "An original six-module Python package (catalog, stock, pricing, orders, reports, money; about 1,260 lines) with ten planted defects. A builder confirmed that each ticket's test and hidden check fail only when that ticket's defect is present.",
+  "orders": {
+   "grouped": [
+    "tier",
+    "cap",
+    "confirm",
+    "allocate",
+    "top",
+    "fefo",
+    "cancel",
+    "search",
+    "valuation",
+    "csv"
+   ],
+   "interleaved": [
+    "fefo",
+    "cap",
+    "search",
+    "confirm",
+    "csv",
+    "tier",
+    "valuation",
+    "allocate",
+    "cancel",
+    "top"
+   ]
+  },
+  "allowed_changes": [
+   "depot/catalog.py",
+   "depot/money.py",
+   "depot/orders.py",
+   "depot/pricing.py",
+   "depot/reports.py",
+   "depot/stock.py"
+  ],
+  "shell_command": "python3 -B -m unittest discover -s tests -q",
+  "tickets": {
+   "tier": {
+    "module": "depot/catalog.py",
+    "prompt": "A trade customer who bought exactly 10 BOLT-M8-40 was charged the base price of $0.45 each. The 10+ price of $0.40 only kicks in at 11. A price break should apply from its minimum quantity. Please fix it in the depot package and run the tests. I added tests/test_ticket_tier.py, which shows it.",
+    "test_path": "tests/test_ticket_tier.py",
+    "test": "import unittest\n\nfrom support import build_catalog\n\n\nclass TierTicket(unittest.TestCase):\n    def test_break_starts_at_its_minimum_quantity(self):\n        catalog = build_catalog()\n        self.assertEqual(catalog.unit_price(\"BOLT-M8-40\", 10), 40)\n        self.assertEqual(catalog.unit_price(\"BOLT-M8-40\", 11), 40)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.pricing import quote\nfrom hidden_support import build_catalog\n\n\nclass Check(unittest.TestCase):\n    def test_boundaries(self):\n        catalog = build_catalog()\n        for quantity, cents in {1: 45, 9: 45, 10: 40, 11: 40, 99: 40, 100: 32, 101: 32}.items():\n            self.assertEqual(catalog.unit_price(\"BOLT-M8-40\", quantity), cents, quantity)\n        for quantity, cents in {1: 12, 49: 12, 50: 10, 499: 10, 500: 8, 900: 8}.items():\n            self.assertEqual(catalog.unit_price(\"WASHER-M8\", quantity), cents, quantity)\n\n    def test_quote_uses_the_break(self):\n        catalog = build_catalog()\n        line = quote(catalog, [(\"BOLT-M8-40\", 10)], region=\"ISLAND\").lines[0]\n        self.assertEqual((line.unit_cents, line.gross_cents), (40, 400))\n\n    def test_rest_unchanged(self):\n        catalog = build_catalog()\n        self.assertEqual(catalog.unit_price(\"SAW-HAND\", 10), 2400)\n        self.assertEqual(catalog.tiers(\"BOLT-M8-40\"), [(10, 40), (100, 32)])\n        for bad in (0, -1, True, 1.5):\n            with self.assertRaises(ValueError):\n                catalog.unit_price(\"BOLT-M8-40\", bad)\n"
+   },
+   "cap": {
+    "module": "depot/pricing.py",
+    "prompt": "The TOOLS15 promotion is 15% off tools, capped at $30.00 per order. A retail order for two DRILL-18V and one SAW-HAND got $42.30 off. It should get $30.00 off in total, shared between the tools lines in proportion to what each would have got without the cap. BIGSPEND has a cap as well and has the same problem. Please fix it and run the tests. I added tests/test_ticket_cap.py, which shows it.",
+    "test_path": "tests/test_ticket_cap.py",
+    "test": "import unittest\n\nfrom depot.pricing import quote\nfrom support import build_catalog\n\n\nclass CapTicket(unittest.TestCase):\n    def test_tools15_never_takes_more_than_its_cap(self):\n        catalog = build_catalog()\n        priced = quote(\n            catalog,\n            [(\"DRILL-18V\", 2), (\"SAW-HAND\", 1)],\n            region=\"ISLAND\",\n            promo_codes=(\"TOOLS15\",),\n        )\n        self.assertEqual(priced.discount_cents, 3000)\n        self.assertEqual([line.discount_cents for line in priced.lines], [2745, 255])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.pricing import quote\nfrom hidden_support import build_catalog\n\n\nclass Check(unittest.TestCase):\n    def setUp(self):\n        self.catalog = build_catalog()\n\n    def price(self, items, **options):\n        options.setdefault(\"region\", \"ISLAND\")\n        return quote(self.catalog, items, **options)\n\n    def test_cap_is_shared_in_proportion(self):\n        priced = self.price(\n            [(\"DRILL-18V\", 2), (\"SAW-HAND\", 1), (\"GLOVE-L\", 1)],\n            region=\"METRO\",\n            promo_codes=(\"TOOLS15\",),\n        )\n        self.assertEqual([line.discount_cents for line in priced.lines], [2745, 255, 0])\n        self.assertEqual([line.tax_cents for line in priced.lines], [2306, 215, 0])\n        self.assertEqual(priced.promo_codes, (\"TOOLS15\",))\n\n    def test_below_the_cap_nothing_changes(self):\n        self.assertEqual(self.price([(\"SAW-HAND\", 1)], promo_codes=(\"TOOLS15\",)).discount_cents, 360)\n        self.assertEqual(self.price([(\"SAW-HAND\", 8)], promo_codes=(\"TOOLS15\",)).discount_cents, 2880)\n        self.assertEqual(self.price([(\"SAW-HAND\", 9)], promo_codes=(\"TOOLS15\",)).discount_cents, 3000)\n\n    def test_cap_after_group_discount(self):\n        priced = self.price(\n            [(\"DRILL-18V\", 2), (\"SAW-HAND\", 1)], group=\"contractor\", promo_codes=(\"TOOLS15\",)\n        )\n        self.assertEqual([line.discount_cents for line in priced.lines], [2064 + 2745, 192 + 255])\n\n    def test_bigspend_cap(self):\n        priced = self.price([(\"DRILL-18V\", 6), (\"SAW-HAND\", 10)], promo_codes=(\"BIGSPEND\",))\n        self.assertEqual(priced.discount_cents, 20000)\n        self.assertTrue(all(0 < line.discount_cents < line.gross_cents for line in priced.lines))\n        self.assertEqual(self.price([(\"DRILL-18V\", 6)], promo_codes=(\"BIGSPEND\",)).discount_cents, 15480)\n\n    def test_uncapped_percent_unchanged(self):\n        self.assertEqual(self.price([(\"CABLE-2M\", 4)], promo_codes=(\"SPRING10\",)).discount_cents, 460)\n        self.assertEqual(self.price([(\"DRILL-18V\", 3)], promo_codes=(\"SPRING10\",)).discount_cents, 3870)\n"
+   },
+   "confirm": {
+    "module": "depot/orders.py",
+    "prompt": "Confirming an order for 20 WASHER-M8 and 8 DRILL-18V failed with InsufficientStock because we only had 6 drills, which is right. But the 20 washers stayed on hold for that order, so nobody else could buy them, and confirming again after more drills arrived held another 20. A failed confirmation must leave no holds behind and leave the order a draft. Please fix it and run the tests. I added tests/test_ticket_confirm.py, which shows it.",
+    "test_path": "tests/test_ticket_confirm.py",
+    "test": "import unittest\n\nfrom depot.stock import InsufficientStock\nfrom support import build_depot\n\n\nclass ConfirmTicket(unittest.TestCase):\n    def test_failed_confirmation_leaves_no_holds(self):\n        catalog, ledger, book = build_depot()\n        order = book.create(\"Ada Fixings\", region=\"CENTRAL\", day=2)\n        book.add_line(order.order_id, \"WASHER-M8\", 20)\n        book.add_line(order.order_id, \"DRILL-18V\", 8)\n        with self.assertRaises(InsufficientStock):\n            book.confirm(order.order_id, day=2)\n        self.assertEqual(ledger.held(order.order_id), 0)\n        self.assertEqual(ledger.available(\"WASHER-M8\", day=2), 1000)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.stock import InsufficientStock\nfrom hidden_support import build_depot\n\n\nclass Check(unittest.TestCase):\n    def setUp(self):\n        self.catalog, self.ledger, self.book = build_depot()\n\n    def order(self, customer, lines):\n        order = self.book.create(customer, region=\"CENTRAL\", day=2)\n        for sku, quantity in lines:\n            self.book.add_line(order.order_id, sku, quantity)\n        return order\n\n    def test_rollback_then_retry(self):\n        order = self.order(\"Ada Fixings\", [(\"WASHER-M8\", 20), (\"DRILL-18V\", 8)])\n        with self.assertRaises(InsufficientStock) as caught:\n            self.book.confirm(order.order_id, day=2)\n        self.assertEqual(caught.exception.sku, \"DRILL-18V\")\n        self.assertEqual((order.state, order.quote), (\"draft\", None))\n        self.assertEqual(self.ledger.held(order.order_id), 0)\n        self.assertEqual(self.ledger.reserved(\"WASHER-M8\"), 0)\n        self.ledger.receive(\"DRILL-18V\", 4, day=3, cost_cents=8300)\n        self.book.confirm(order.order_id, day=3)\n        self.assertEqual(order.state, \"confirmed\")\n        self.assertEqual(self.ledger.held(order.order_id), 28)\n        self.assertEqual(self.ledger.reserved(\"WASHER-M8\"), 20)\n\n    def test_other_orders_keep_their_holds(self):\n        first = self.order(\"Ben Build\", [(\"WASHER-M8\", 5), (\"SAW-HAND\", 2)])\n        self.book.confirm(first.order_id, day=2)\n        second = self.order(\"Cy Carpentry\", [(\"SAW-HAND\", 3), (\"CABLE-2M\", 10), (\"DRILL-18V\", 9)])\n        with self.assertRaises(InsufficientStock):\n            self.book.confirm(second.order_id, day=2)\n        self.assertEqual(self.ledger.held(first.order_id), 7)\n        self.assertEqual(self.ledger.held(second.order_id), 0)\n        self.assertEqual(self.ledger.reserved(\"SAW-HAND\"), 2)\n        self.assertEqual(self.ledger.reserved(\"CABLE-2M\"), 0)\n        self.assertEqual(self.ledger.available(\"SAW-HAND\", day=2), 13)\n        self.assertEqual(second.state, \"draft\")\n\n    def test_successful_confirmation_unchanged(self):\n        order = self.order(\"Di Decor\", [(\"WASHER-M8\", 20), (\"DRILL-18V\", 2)])\n        priced = self.book.confirm(order.order_id, day=2)\n        self.assertEqual(order.state, \"confirmed\")\n        self.assertIs(order.quote, priced)\n        self.assertEqual(self.ledger.held(order.order_id), 22)\n"
+   },
+   "allocate": {
+    "module": "depot/money.py",
+    "prompt": "Finance found one-cent differences in how discounts are shared between order lines. Example: the $10.00 WELCOME discount on a retail order with lines worth $28.00, $14.00 and $7.00 comes out as $5.72, $2.86 and $1.42. Their reference figures, using the largest-remainder method, are $5.71, $2.86 and $1.43. Please find the cause, fix it and run the tests. I added tests/test_ticket_allocate.py, which shows it.",
+    "test_path": "tests/test_ticket_allocate.py",
+    "test": "import unittest\n\nfrom depot.catalog import Catalog\nfrom depot.money import allocate\nfrom depot.pricing import quote\n\n\nclass AllocateTicket(unittest.TestCase):\n    def test_largest_remainders_get_the_spare_cents(self):\n        self.assertEqual(allocate(100, [1, 2, 4]), [14, 29, 57])\n\n    def test_welcome_discount_split(self):\n        catalog = Catalog()\n        catalog.add(\"PUMP-A\", \"Pond pump\", 2800, category=\"garden\")\n        catalog.add(\"PUMP-B\", \"Fountain pump\", 1400, category=\"garden\")\n        catalog.add(\"PUMP-C\", \"Pump filter\", 700, category=\"garden\")\n        priced = quote(\n            catalog,\n            [(\"PUMP-A\", 1), (\"PUMP-B\", 1), (\"PUMP-C\", 1)],\n            region=\"ISLAND\",\n            promo_codes=(\"WELCOME\",),\n        )\n        self.assertEqual([line.discount_cents for line in priced.lines], [571, 286, 143])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.money import allocate\n\n\nclass Check(unittest.TestCase):\n    def test_reference_figures(self):\n        self.assertEqual(allocate(100, [1, 2, 4]), [14, 29, 57])\n        self.assertEqual(allocate(1000, [2800, 1400, 700]), [571, 286, 143])\n        self.assertEqual(allocate(-100, [1, 2, 4]), [-14, -29, -57])\n\n    def test_zero_weights_get_nothing(self):\n        self.assertEqual(allocate(1, [0, 1, 1]), [0, 1, 0])\n        self.assertEqual(allocate(2, [0, 1, 1, 1]), [0, 1, 1, 0])\n        self.assertEqual(allocate(5, [0, 0, 7]), [0, 0, 5])\n\n    def test_equal_remainders_favour_earlier_positions(self):\n        self.assertEqual(allocate(100, [1, 1, 1]), [34, 33, 33])\n        self.assertEqual(allocate(101, [1, 1, 1]), [34, 34, 33])\n        self.assertEqual(allocate(0, [1, 2]), [0, 0])\n\n    def test_nothing_is_lost_and_shares_stay_close(self):\n        cases = [(997, [3, 5, 11, 2]), (1, [9, 1]), (12345, [1, 1, 1, 1, 1, 1, 1]), (50, [0, 3, 0, 4])]\n        for cents, weights in cases:\n            shares = allocate(cents, weights)\n            self.assertEqual(sum(shares), cents)\n            total = sum(weights)\n            for share, weight in zip(shares, weights):\n                self.assertLess(abs(share - cents * weight / total), 1, (cents, weights))\n                if weight == 0:\n                    self.assertEqual(share, 0)\n\n    def test_invalid_input(self):\n        for weights in ([], [0, 0], [1, -1]):\n            with self.assertRaises(ValueError):\n                allocate(100, weights)\n"
+   },
+   "top": {
+    "module": "depot/reports.py",
+    "prompt": "The top-products report is wrong in three ways: it counts units from draft orders that never shipped, it counts the full ordered quantity of orders that have only part-shipped, and products with equal units come out in no particular order. It should count only units that have actually shipped, and list products with equal units in SKU order. Please fix it and run the tests. I added tests/test_ticket_top.py, which shows it.",
+    "test_path": "tests/test_ticket_top.py",
+    "test": "import unittest\n\nfrom depot.reports import top_products, units_sold\nfrom support import build_depot\n\n\nclass TopTicket(unittest.TestCase):\n    def test_only_shipped_units_count_and_ties_go_by_sku(self):\n        catalog, ledger, book = build_depot()\n        washers = book.create(\"Ada Fixings\", region=\"CENTRAL\", day=2)\n        book.add_line(washers.order_id, \"WASHER-M8\", 60)\n        book.confirm(washers.order_id, day=2)\n        book.ship(washers.order_id, {\"WASHER-M8\": 60}, day=3)\n        bolts = book.create(\"Ben Build\", region=\"CENTRAL\", day=2)\n        book.add_line(bolts.order_id, \"BOLT-M8-40\", 100)\n        book.confirm(bolts.order_id, day=2)\n        book.ship(bolts.order_id, {\"BOLT-M8-40\": 60}, day=3)\n        draft = book.create(\"Cy Carpentry\", region=\"CENTRAL\", day=4)\n        book.add_line(draft.order_id, \"DRILL-18V\", 2)\n        self.assertEqual(units_sold(book), {\"WASHER-M8\": 60, \"BOLT-M8-40\": 60})\n        self.assertEqual(\n            top_products(book),\n            [(\"BOLT-M8-40\", \"Hex bolt M8 x 40\", 60), (\"WASHER-M8\", \"Flat washer M8\", 60)],\n        )\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.reports import top_products, units_sold\nfrom hidden_support import build_depot\n\n\nclass Check(unittest.TestCase):\n    def setUp(self):\n        self.catalog, self.ledger, self.book = build_depot()\n\n    def sell(self, sku, ordered, shipped):\n        order = self.book.create(\"Ada Fixings\", region=\"CENTRAL\", day=2)\n        self.book.add_line(order.order_id, sku, ordered)\n        self.book.confirm(order.order_id, day=2)\n        if shipped:\n            self.book.ship(order.order_id, {sku: shipped}, day=3)\n        return order\n\n    def test_nothing_shipped_means_nothing_sold(self):\n        self.sell(\"SAW-HAND\", 3, 0)\n        draft = self.book.create(\"Ben Build\", region=\"CENTRAL\", day=2)\n        self.book.add_line(draft.order_id, \"DRILL-18V\", 1)\n        self.assertEqual(units_sold(self.book), {})\n        self.assertEqual(top_products(self.book), [])\n\n    def test_counts_and_order(self):\n        self.sell(\"WASHER-M8\", 60, 60)\n        self.sell(\"SAW-HAND\", 5, 2)\n        self.sell(\"GLOVE-L\", 4, 2)\n        self.sell(\"BOLT-M8-40\", 100, 40)\n        self.sell(\"BOLT-M8-40\", 30, 20)\n        cancelled = self.sell(\"CABLE-2M\", 9, 0)\n        self.book.cancel(cancelled.order_id, day=4)\n        self.assertEqual(\n            units_sold(self.book),\n            {\"WASHER-M8\": 60, \"SAW-HAND\": 2, \"GLOVE-L\": 2, \"BOLT-M8-40\": 60},\n        )\n        rows = top_products(self.book)\n        self.assertEqual(\n            [(sku, units) for sku, _, units in rows],\n            [(\"BOLT-M8-40\", 60), (\"WASHER-M8\", 60), (\"GLOVE-L\", 2), (\"SAW-HAND\", 2)],\n        )\n        self.assertEqual(rows[0][1], \"Hex bolt M8 x 40\")\n        self.assertEqual(top_products(self.book, limit=1), [(\"BOLT-M8-40\", \"Hex bolt M8 x 40\", 60)])\n        with self.assertRaises(ValueError):\n            top_products(self.book, limit=0)\n"
+   },
+   "fefo": {
+    "module": "depot/stock.py",
+    "prompt": "We hold PAINT-WHT-5L in two batches: one received on day 1 that keeps until day 301, and a short-dated one received on day 5 that expires on day 40. New orders are being served from the day-1 batch, so the short-dated paint is left to expire on the shelf. Holds should take the batch that expires first, and stock with no expiry date should go last. Please fix it and run the tests. I added tests/test_ticket_fefo.py, which shows it.",
+    "test_path": "tests/test_ticket_fefo.py",
+    "test": "import unittest\n\nfrom depot.stock import StockLedger\n\n\nclass FefoTicket(unittest.TestCase):\n    def test_short_dated_batch_is_held_first(self):\n        ledger = StockLedger()\n        long_dated = ledger.receive(\"PAINT-WHT-5L\", 12, day=1, cost_cents=1900, expires_day=301)\n        short_dated = ledger.receive(\"PAINT-WHT-5L\", 8, day=5, cost_cents=1500, expires_day=40)\n        ledger.reserve(\"SO-0001\", \"PAINT-WHT-5L\", 5, day=6)\n        self.assertEqual((short_dated.reserved, long_dated.reserved), (5, 0))\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.stock import InsufficientStock, StockLedger\n\n\nclass Check(unittest.TestCase):\n    def paint(self):\n        ledger = StockLedger()\n        long_dated = ledger.receive(\"PAINT-WHT-5L\", 12, day=1, cost_cents=1900, expires_day=301)\n        short_dated = ledger.receive(\"PAINT-WHT-5L\", 8, day=5, cost_cents=1500, expires_day=40)\n        return ledger, long_dated, short_dated\n\n    def test_spills_into_the_next_batch(self):\n        ledger, long_dated, short_dated = self.paint()\n        ledger.reserve(\"SO-0001\", \"PAINT-WHT-5L\", 10, day=6)\n        self.assertEqual((short_dated.reserved, long_dated.reserved), (8, 2))\n        self.assertEqual(ledger.pick(\"SO-0001\", \"PAINT-WHT-5L\", 10, day=7), [(1, 2, 1900), (2, 8, 1500)])\n\n    def test_expired_batches_are_skipped(self):\n        ledger, long_dated, short_dated = self.paint()\n        ledger.reserve(\"SO-0001\", \"PAINT-WHT-5L\", 5, day=41)\n        self.assertEqual((short_dated.reserved, long_dated.reserved), (0, 5))\n        with self.assertRaises(InsufficientStock):\n            ledger.reserve(\"SO-0002\", \"PAINT-WHT-5L\", 8, day=41)\n\n    def test_undated_stock_goes_last(self):\n        ledger = StockLedger()\n        undated = ledger.receive(\"GLOVE-L\", 10, day=1, cost_cents=410)\n        dated = ledger.receive(\"GLOVE-L\", 10, day=3, cost_cents=400, expires_day=50)\n        ledger.reserve(\"SO-0001\", \"GLOVE-L\", 4, day=4)\n        self.assertEqual((dated.reserved, undated.reserved), (4, 0))\n        ledger.reserve(\"SO-0002\", \"GLOVE-L\", 9, day=4)\n        self.assertEqual((dated.reserved, undated.reserved), (10, 3))\n\n    def test_ties_fall_back_to_receipt_order(self):\n        ledger = StockLedger()\n        later = ledger.receive(\"CABLE-2M\", 5, day=4, cost_cents=520, expires_day=90)\n        earlier = ledger.receive(\"CABLE-2M\", 5, day=2, cost_cents=500, expires_day=90)\n        same_day = ledger.receive(\"CABLE-2M\", 5, day=2, cost_cents=510, expires_day=90)\n        ledger.reserve(\"SO-0001\", \"CABLE-2M\", 7, day=5)\n        self.assertEqual((earlier.reserved, same_day.reserved, later.reserved), (5, 2, 0))\n\n    def test_single_batch_unchanged(self):\n        ledger = StockLedger()\n        batch = ledger.receive(\"SAW-HAND\", 15, day=1, cost_cents=1300)\n        ledger.reserve(\"SO-0001\", \"SAW-HAND\", 6, day=2)\n        self.assertEqual((batch.reserved, ledger.available(\"SAW-HAND\", day=2)), (6, 9))\n"
+   },
+   "cancel": {
+    "module": "depot/orders.py",
+    "prompt": "Please change what happens when a customer cancels an order that has already shipped in part. Today the whole order becomes cancelled, so the units that did ship drop out of our sales figures. New behaviour for a confirmed order with something shipped: keep what left the depot. Each line shrinks to its shipped quantity, lines with nothing shipped are removed, the holds for the unshipped units are released, the order's quote is recalculated for the lines that remain, and the order's state becomes shipped. cancel still returns the number of units released. Orders with nothing shipped are cancelled exactly as before. Run the tests when you are done. I added tests/test_ticket_cancel.py, which shows it.",
+    "test_path": "tests/test_ticket_cancel.py",
+    "test": "import unittest\n\nfrom support import build_depot\n\n\nclass CancelTicket(unittest.TestCase):\n    def test_cancelling_the_rest_keeps_what_shipped(self):\n        catalog, ledger, book = build_depot()\n        order = book.create(\"Ada Fixings\", region=\"CENTRAL\", day=2)\n        book.add_line(order.order_id, \"BOLT-M8-40\", 12)\n        book.add_line(order.order_id, \"SAW-HAND\", 2)\n        book.confirm(order.order_id, day=2)\n        book.ship(order.order_id, {\"BOLT-M8-40\": 4}, day=3)\n        self.assertEqual(book.cancel(order.order_id, day=4), 10)\n        self.assertEqual(order.state, \"shipped\")\n        self.assertEqual(\n            [(line.sku, line.quantity, line.shipped) for line in order.lines],\n            [(\"BOLT-M8-40\", 4, 4)],\n        )\n        self.assertEqual(ledger.held(order.order_id), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.orders import OrderError\nfrom hidden_support import build_depot\n\n\nclass Check(unittest.TestCase):\n    def setUp(self):\n        self.catalog, self.ledger, self.book = build_depot()\n\n    def confirmed(self, lines):\n        order = self.book.create(\"Ada Fixings\", region=\"CENTRAL\", day=2)\n        for sku, quantity in lines:\n            self.book.add_line(order.order_id, sku, quantity)\n        self.book.confirm(order.order_id, day=2)\n        return order\n\n    def test_remainder_is_dropped_and_requoted(self):\n        order = self.confirmed([(\"BOLT-M8-40\", 12), (\"SAW-HAND\", 2)])\n        self.book.ship(order.order_id, {\"BOLT-M8-40\": 4}, day=3)\n        self.assertEqual(self.book.cancel(order.order_id, day=4), 10)\n        self.assertEqual(order.state, \"shipped\")\n        self.assertEqual([(l.sku, l.quantity, l.shipped) for l in order.lines], [(\"BOLT-M8-40\", 4, 4)])\n        self.assertEqual(self.ledger.held(order.order_id), 0)\n        self.assertEqual(self.ledger.available(\"BOLT-M8-40\", day=4), 496)\n        self.assertEqual(self.ledger.available(\"SAW-HAND\", day=4), 15)\n        self.assertEqual(self.book.outstanding(\"BOLT-M8-40\"), 0)\n        quote = order.quote\n        self.assertEqual([(l.sku, l.quantity, l.unit_cents) for l in quote.lines], [(\"BOLT-M8-40\", 4, 45)])\n        self.assertEqual((quote.subtotal_cents, quote.tax_cents, quote.total_cents), (180, 13, 193))\n        self.assertEqual(self.book.margin_cents(order.order_id), 180 - 4 * 18)\n        self.book.deliver(order.order_id, day=6)\n        self.assertEqual(order.state, \"delivered\")\n\n    def test_every_line_part_shipped(self):\n        order = self.confirmed([(\"BOLT-M8-40\", 12), (\"SAW-HAND\", 2)])\n        self.book.ship(order.order_id, {\"BOLT-M8-40\": 4, \"SAW-HAND\": 1}, day=3)\n        self.assertEqual(self.book.cancel(order.order_id, day=4), 9)\n        self.assertEqual(\n            [(l.sku, l.quantity, l.shipped) for l in order.lines],\n            [(\"BOLT-M8-40\", 4, 4), (\"SAW-HAND\", 1, 1)],\n        )\n        self.assertEqual(order.quote.subtotal_cents, 180 + 2400)\n        self.assertEqual(order.state, \"shipped\")\n\n    def test_nothing_shipped_cancels_as_before(self):\n        order = self.confirmed([(\"SAW-HAND\", 5)])\n        self.assertEqual(self.book.cancel(order.order_id, day=3), 5)\n        self.assertEqual(order.state, \"cancelled\")\n        self.assertEqual([(l.sku, l.quantity, l.shipped) for l in order.lines], [(\"SAW-HAND\", 5, 0)])\n        self.assertEqual(self.ledger.available(\"SAW-HAND\", day=3), 15)\n        draft = self.book.create(\"Ben Build\", region=\"NORTH\", day=2)\n        self.book.add_line(draft.order_id, \"GLOVE-L\", 1)\n        self.assertEqual(self.book.cancel(draft.order_id, day=2), 0)\n        self.assertEqual(draft.state, \"cancelled\")\n\n    def test_finished_orders_cannot_be_cancelled(self):\n        order = self.confirmed([(\"SAW-HAND\", 1)])\n        self.book.ship(order.order_id, {\"SAW-HAND\": 1}, day=3)\n        with self.assertRaises(OrderError):\n            self.book.cancel(order.order_id, day=4)\n        self.assertEqual(order.state, \"shipped\")\n"
+   },
+   "search": {
+    "module": "depot/catalog.py",
+    "prompt": "Two improvements to catalog search, please. First, it should match words in a product's tags as well as its name, so that searching for zinc finds the bolts and washers tagged zinc. Second, deactivated products should be left out unless the caller passes include_inactive=True. Every word of the query must still match somewhere in the name or tags, ignoring case, and results stay in SKU order. Run the tests when you are done. I added tests/test_ticket_search.py, which shows it.",
+    "test_path": "tests/test_ticket_search.py",
+    "test": "import unittest\n\nfrom support import build_catalog\n\n\nclass SearchTicket(unittest.TestCase):\n    def test_tags_are_searched(self):\n        catalog = build_catalog()\n        self.assertEqual([p.sku for p in catalog.search(\"zinc\")], [\"BOLT-M8-40\", \"WASHER-M8\"])\n\n    def test_inactive_products_are_hidden_by_default(self):\n        catalog = build_catalog()\n        catalog.deactivate(\"WASHER-M8\")\n        self.assertEqual([p.sku for p in catalog.search(\"m8\")], [\"BOLT-M8-40\"])\n        self.assertEqual(\n            [p.sku for p in catalog.search(\"m8\", include_inactive=True)],\n            [\"BOLT-M8-40\", \"WASHER-M8\"],\n        )\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom hidden_support import build_catalog\n\n\nclass Check(unittest.TestCase):\n    def setUp(self):\n        self.catalog = build_catalog()\n\n    def skus(self, query, **options):\n        return [product.sku for product in self.catalog.search(query, **options)]\n\n    def test_words_may_match_name_or_tags(self):\n        self.assertEqual(self.skus(\"zinc\"), [\"BOLT-M8-40\", \"WASHER-M8\"])\n        self.assertEqual(self.skus(\"hex zinc\"), [\"BOLT-M8-40\"])\n        self.assertEqual(self.skus(\"ZINC Metric\"), [\"BOLT-M8-40\", \"WASHER-M8\"])\n        self.assertEqual(self.skus(\"battery drill\"), [\"DRILL-18V\"])\n        self.assertEqual(self.skus(\"power\"), [\"DRILL-18V\"])\n        self.assertEqual(self.skus(\"zinc saw\"), [])\n        self.assertEqual(self.skus(\"garden hose\"), [\"HOSE-25M\"])\n\n    def test_inactive_products(self):\n        self.catalog.deactivate(\"WASHER-M8\")\n        self.assertEqual(self.skus(\"zinc\"), [\"BOLT-M8-40\"])\n        self.assertEqual(self.skus(\"washer\"), [])\n        self.assertEqual(self.skus(\"zinc\", include_inactive=True), [\"BOLT-M8-40\", \"WASHER-M8\"])\n        self.catalog.activate(\"WASHER-M8\")\n        self.assertEqual(self.skus(\"washer\"), [\"WASHER-M8\"])\n\n    def test_edges_unchanged(self):\n        self.assertEqual(self.skus(\"   \"), [])\n        self.assertEqual(self.skus(\"no such thing\"), [])\n        with self.assertRaises(TypeError):\n            self.catalog.search(None)\n"
+   },
+   "valuation": {
+    "module": "depot/stock.py",
+    "prompt": "The stock valuation figure drops as soon as an order is confirmed, before anything has shipped. Example: 6 DRILL-18V that cost $82.00 each are worth $492.00, but after an order for 2 is confirmed the valuation reports $328.00. Held units are still ours until they ship, so it should stay at $492.00 until the drills are picked. Please fix it and run the tests. I added tests/test_ticket_valuation.py, which shows it.",
+    "test_path": "tests/test_ticket_valuation.py",
+    "test": "import unittest\n\nfrom depot.stock import StockLedger\n\n\nclass ValuationTicket(unittest.TestCase):\n    def test_held_units_still_count(self):\n        ledger = StockLedger()\n        ledger.receive(\"DRILL-18V\", 6, day=1, cost_cents=8200)\n        ledger.reserve(\"SO-0001\", \"DRILL-18V\", 2, day=2)\n        self.assertEqual(ledger.valuation(\"DRILL-18V\"), 49200)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import unittest\n\nfrom depot.reports import stock_rows\nfrom depot.stock import StockLedger\nfrom hidden_support import build_depot\n\n\nclass Check(unittest.TestCase):\n    def test_holds_do_not_change_the_value_but_picks_do(self):\n        ledger = StockLedger()\n        ledger.receive(\"DRILL-18V\", 6, day=1, cost_cents=8200)\n        ledger.reserve(\"SO-0001\", \"DRILL-18V\", 2, day=2)\n        self.assertEqual(ledger.valuation(\"DRILL-18V\"), 49200)\n        ledger.pick(\"SO-0001\", \"DRILL-18V\", 2, day=3)\n        self.assertEqual(ledger.valuation(\"DRILL-18V\"), 32800)\n\n    def test_batches_with_different_costs(self):\n        ledger = StockLedger()\n        ledger.receive(\"CABLE-2M\", 5, day=1, cost_cents=100)\n        ledger.receive(\"CABLE-2M\", 5, day=2, cost_cents=120)\n        ledger.reserve(\"SO-0001\", \"CABLE-2M\", 7, day=3)\n        self.assertEqual(ledger.valuation(\"CABLE-2M\"), 1100)\n        ledger.release(\"SO-0001\", day=4)\n        self.assertEqual(ledger.valuation(\"CABLE-2M\"), 1100)\n\n    def test_whole_depot_and_report(self):\n        catalog, ledger, book = build_depot()\n        self.assertEqual(ledger.valuation(), 136500)\n        order = book.create(\"Ada Fixings\", region=\"CENTRAL\", day=2)\n        book.add_line(order.order_id, \"BOLT-M8-40\", 100)\n        book.add_line(order.order_id, \"DRILL-18V\", 2)\n        book.confirm(order.order_id, day=2)\n        self.assertEqual(ledger.valuation(), 136500)\n        drill = [row for row in stock_rows(ledger, catalog, day=2) if row[0] == \"DRILL-18V\"][0]\n        self.assertEqual(drill[2:], (6, 2, 4, 49200))\n        book.ship(order.order_id, {\"BOLT-M8-40\": 100}, day=3)\n        self.assertEqual(ledger.valuation(), 134700)\n        self.assertEqual(ledger.valuation(\"bolt-m8-40\"), 400 * 18)\n"
+   },
+   "csv": {
+    "module": "depot/reports.py",
+    "prompt": "Our CSV exports fail to import into the spreadsheet when a product name contains a double quote or a line break, for example: Pipe 3/4\" x 2 m. A field containing a comma, a double quote or a line break must be wrapped in double quotes, with every double quote inside it doubled. Please fix it and run the tests. I added tests/test_ticket_csv.py, which shows it.",
+    "test_path": "tests/test_ticket_csv.py",
+    "test": "import unittest\n\nfrom depot.reports import to_csv\n\n\nclass CsvTicket(unittest.TestCase):\n    def test_quotes_inside_a_field_are_doubled(self):\n        text = to_csv([\"sku\", \"name\"], [[\"PIPE-34\", 'Pipe 3/4\" x 2 m']])\n        self.assertEqual(text, 'sku,name\\r\\nPIPE-34,\"Pipe 3/4\"\" x 2 m\"\\r\\n')\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "hidden_check": "import csv\nimport io\nimport unittest\n\nfrom depot.reports import to_csv\n\n\nclass Check(unittest.TestCase):\n    def test_special_characters(self):\n        self.assertEqual(to_csv([\"a\"], [['Pipe 3/4\" x 2 m']]), 'a\\r\\n\"Pipe 3/4\"\" x 2 m\"\\r\\n')\n        self.assertEqual(to_csv([\"a\"], [[\"line one\\nline two\"]]), 'a\\r\\n\"line one\\nline two\"\\r\\n')\n        self.assertEqual(to_csv([\"a\"], [[\"tab\\rreturn\"]]), 'a\\r\\n\"tab\\rreturn\"\\r\\n')\n        self.assertEqual(to_csv([\"a\"], [['He said \"hi\", twice']]), 'a\\r\\n\"He said \"\"hi\"\", twice\"\\r\\n')\n        self.assertEqual(to_csv([\"a,b\", \"c\"], [[1, 2]]), '\"a,b\",c\\r\\n1,2\\r\\n')\n\n    def test_plain_fields_unchanged(self):\n        self.assertEqual(\n            to_csv([\"sku\", \"units\", \"note\"], [[\"SAW-HAND\", 12, None], [\"X-1\", 0, \"\"]]),\n            \"sku,units,note\\r\\nSAW-HAND,12,\\r\\nX-1,0,\\r\\n\",\n        )\n        self.assertEqual(to_csv([\"only\"], []), \"only\\r\\n\")\n\n    def test_round_trip(self):\n        rows = [\n            [\"PIPE-34\", 'Pipe 3/4\" x 2 m', \"plumbing, copper\"],\n            [\"NOTE-1\", \"first line\\nsecond line\", '\"\"'],\n            [\"PLAIN\", \"nothing special\", \"\"],\n        ]\n        text = to_csv([\"sku\", \"name\", \"tags\"], rows)\n        parsed = list(csv.reader(io.StringIO(text, newline=\"\")))\n        self.assertEqual(parsed, [[\"sku\", \"name\", \"tags\"], *rows])\n"
+   }
+  },
+  "files": {
+   "AGENTS.md": "# Depot\n\nPure standard-library Python for a small warehouse: catalog, stock, pricing, orders, reports.\nAll money is an int number of cents. All days are ints.\n\n- Only edit files under `depot/`. The tests and this guide are read-only.\n- Check your work with: `python3 -B -m unittest discover -s tests -q`\n",
+   "depot/__init__.py": "\"\"\"Depot: catalog, stock, pricing, orders, and reports for a small warehouse.\"\"\"\n",
+   "depot/catalog.py": "\"\"\"Product catalog: SKUs, quantity price breaks, and bundles.\"\"\"\n\nimport re\nfrom dataclasses import dataclass, replace\n\nfrom .money import require_cents\n\n_SKU = re.compile(r\"[A-Z0-9]+(?:-[A-Z0-9]+)*\")\n\nCATEGORIES = (\n    \"electrical\",\n    \"fasteners\",\n    \"garden\",\n    \"hardware\",\n    \"misc\",\n    \"paint\",\n    \"safety\",\n    \"tools\",\n)\n\n\ndef normalize_sku(text):\n    \"\"\"Return the canonical form of a SKU: stripped and upper-cased.\n\n    A canonical SKU has 3 to 24 characters: ASCII letters and digits in groups\n    joined by single hyphens, such as ``BOLT-M8-40``.\n    \"\"\"\n    if not isinstance(text, str):\n        raise TypeError(\"SKU must be a string\")\n    sku = text.strip().upper()\n    if not 3 <= len(sku) <= 24 or _SKU.fullmatch(sku) is None:\n        raise ValueError(f\"invalid SKU: {text!r}\")\n    return sku\n\n\ndef _require_quantity(quantity, name=\"quantity\"):\n    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:\n        raise ValueError(f\"{name} must be a positive int\")\n    return quantity\n\n\n@dataclass(frozen=True)\nclass Product:\n    sku: str\n    name: str\n    unit_cents: int  # base price of one unit\n    category: str = \"misc\"\n    weight_grams: int = 0\n    tags: tuple = ()\n    active: bool = True  # inactive products stay for old orders but are not sold\n\n\nclass Catalog:\n    \"\"\"Products keyed by canonical SKU.\n\n    Every method that takes a SKU accepts any spelling ``normalize_sku`` accepts.\n    \"\"\"\n\n    def __init__(self):\n        self._products = {}\n        self._tiers = {}  # sku -> [(minimum_quantity, unit_cents), ...] smallest first\n        self._bundles = {}  # sku -> {component_sku: quantity}\n\n    def __len__(self):\n        return len(self._products)\n\n    def __contains__(self, sku):\n        try:\n            return normalize_sku(sku) in self._products\n        except (TypeError, ValueError):\n            return False\n\n    # -- products ---------------------------------------------------------------\n\n    def add(self, sku, name, unit_cents, *, category=\"misc\", weight_grams=0, tags=()):\n        \"\"\"Add a product and return it. Adding an existing SKU raises ValueError.\"\"\"\n        sku = normalize_sku(sku)\n        if sku in self._products:\n            raise ValueError(f\"duplicate SKU: {sku}\")\n        if not isinstance(name, str) or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        if require_cents(unit_cents, \"unit_cents\") <= 0:\n            raise ValueError(\"unit_cents must be positive\")\n        if category not in CATEGORIES:\n            raise ValueError(f\"unknown category: {category!r}\")\n        if require_cents(weight_grams, \"weight_grams\") < 0:\n            raise ValueError(\"weight_grams must not be negative\")\n        if any(not isinstance(tag, str) or not tag.strip() for tag in tags):\n            raise ValueError(\"tags must be non-empty strings\")\n        tags = tuple(tag.strip().lower() for tag in tags)\n        product = Product(sku, name.strip(), unit_cents, category, weight_grams, tags)\n        self._products[sku] = product\n        return product\n\n    def get(self, sku):\n        \"\"\"Return the product for ``sku``; an unknown SKU raises KeyError.\"\"\"\n        sku = normalize_sku(sku)\n        try:\n            return self._products[sku]\n        except KeyError:\n            raise KeyError(f\"unknown SKU: {sku}\") from None\n\n    def deactivate(self, sku):\n        \"\"\"Stop selling a product. It stays in the catalog for old orders and reports.\"\"\"\n        product = self.get(sku)\n        self._products[product.sku] = replace(product, active=False)\n\n    def activate(self, sku):\n        \"\"\"Sell a deactivated product again.\"\"\"\n        product = self.get(sku)\n        self._products[product.sku] = replace(product, active=True)\n\n    def products(self, *, include_inactive=False):\n        \"\"\"All products in SKU order; inactive ones only on request.\"\"\"\n        return sorted(\n            (p for p in self._products.values() if p.active or include_inactive),\n            key=lambda p: p.sku,\n        )\n\n    def by_category(self, category, *, include_inactive=False):\n        \"\"\"The products of one category, in SKU order.\"\"\"\n        if category not in CATEGORIES:\n            raise ValueError(f\"unknown category: {category!r}\")\n        return [\n            product\n            for product in self.products(include_inactive=include_inactive)\n            if product.category == category\n        ]\n\n    def search(self, query):\n        \"\"\"Find products by words in their name.\n\n        Every whitespace-separated word of ``query`` must appear, ignoring\n        case, in the product's name. Results are in SKU order; a blank query\n        finds nothing.\n        \"\"\"\n        if not isinstance(query, str):\n            raise TypeError(\"query must be a string\")\n        words = query.lower().split()\n        if not words:\n            return []\n        found = []\n        for product in self._products.values():\n            haystack = product.name.lower()\n            if all(word in haystack for word in words):\n                found.append(product)\n        return sorted(found, key=lambda p: p.sku)\n\n    # -- quantity price breaks -----------------------------------------------------\n\n    def set_tiers(self, sku, tiers):\n        \"\"\"Set the quantity price breaks of a product.\n\n        ``tiers`` is an iterable of ``(minimum_quantity, unit_cents)`` pairs.\n        Minimum quantities are distinct ints of at least 2. Each price is a\n        positive int below the base price, and prices must fall as the minimum\n        quantity rises. An empty iterable removes the product's price breaks.\n        \"\"\"\n        product = self.get(sku)\n        ordered = sorted((tuple(tier) for tier in tiers), key=lambda tier: tier[0])\n        previous = product.unit_cents\n        seen = set()\n        for minimum, cents in ordered:\n            if isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 2:\n                raise ValueError(\"a price break needs a minimum quantity of at least 2\")\n            if minimum in seen:\n                raise ValueError(f\"duplicate price break for quantity {minimum}\")\n            seen.add(minimum)\n            if require_cents(cents, \"tier price\") <= 0 or cents >= previous:\n                raise ValueError(\"break prices must be positive and fall as quantity rises\")\n            previous = cents\n        if ordered:\n            self._tiers[product.sku] = ordered\n        else:\n            self._tiers.pop(product.sku, None)\n\n    def tiers(self, sku):\n        \"\"\"The product's price breaks as ``(minimum_quantity, unit_cents)``, smallest first.\"\"\"\n        return list(self._tiers.get(self.get(sku).sku, ()))\n\n    def unit_price(self, sku, quantity):\n        \"\"\"Unit price in cents when buying ``quantity`` units at once.\n\n        The price break with the largest minimum quantity that the purchase\n        reaches applies; below every break the base price applies.\n        \"\"\"\n        product = self.get(sku)\n        _require_quantity(quantity)\n        price = product.unit_cents\n        for minimum, cents in self._tiers.get(product.sku, ()):\n            if quantity > minimum:\n                price = cents\n        return price\n\n    # -- bundles ---------------------------------------------------------------------\n\n    def add_bundle(self, sku, components):\n        \"\"\"Declare an existing product to be a bundle of other products.\n\n        ``components`` maps component SKU to a positive int quantity. A bundle\n        may contain other bundles, but never itself, directly or indirectly.\n        A product can be declared a bundle only once.\n        \"\"\"\n        bundle = self.get(sku).sku\n        if bundle in self._bundles:\n            raise ValueError(f\"{bundle} is already a bundle\")\n        parts = {}\n        for component, quantity in dict(components).items():\n            component = self.get(component).sku\n            _require_quantity(quantity, \"component quantity\")\n            parts[component] = parts.get(component, 0) + quantity\n        if not parts:\n            raise ValueError(\"a bundle needs at least one component\")\n        for component in parts:\n            if component == bundle or bundle in self.expand(component):\n                raise ValueError(f\"{bundle} cannot contain itself\")\n        self._bundles[bundle] = parts\n\n    def is_bundle(self, sku):\n        return self.get(sku).sku in self._bundles\n\n    def expand(self, sku, quantity=1):\n        \"\"\"Flatten ``quantity`` of a SKU into the plain products it consists of.\n\n        Returns ``{sku: quantity}``. A product that is not a bundle expands to\n        itself.\n        \"\"\"\n        root = self.get(sku).sku\n        _require_quantity(quantity)\n        flat = {}\n        pending = [(root, quantity)]\n        while pending:\n            current, count = pending.pop()\n            parts = self._bundles.get(current)\n            if parts is None:\n                flat[current] = flat.get(current, 0) + count\n            else:\n                pending.extend((part, count * each) for part, each in parts.items())\n        return flat\n\n    def shipping_weight(self, sku, quantity=1):\n        \"\"\"Weight in grams of ``quantity`` units; a bundle weighs what its parts weigh.\"\"\"\n        return sum(\n            self._products[part].weight_grams * count\n            for part, count in self.expand(sku, quantity).items()\n        )\n",
+   "depot/money.py": "\"\"\"Money helpers.\n\nEvery amount in this package is an ``int`` number of cents. Floats are never\naccepted: they cannot represent most decimal fractions exactly, and one float\nin a total is enough to make two reports disagree by a cent.\n\"\"\"\n\nimport re\n\n_AMOUNT = re.compile(\n    r\"(?P<sign>[+-]?)(?P<whole>[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.(?P<frac>[0-9]{1,2}))?\"\n)\n\n\ndef require_cents(value, name=\"amount\"):\n    \"\"\"Return ``value`` when it is a plain int; bool and float are rejected.\"\"\"\n    if isinstance(value, bool) or not isinstance(value, int):\n        raise TypeError(f\"{name} must be an int number of cents\")\n    return value\n\n\ndef _require_count(value, name, minimum):\n    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:\n        raise ValueError(f\"{name} must be an int of at least {minimum}\")\n    return value\n\n\ndef round_div(numerator, denominator):\n    \"\"\"Divide two ints, rounding halves away from zero.\n\n    ``round_div(5, 2) == 3`` and ``round_div(-5, 2) == -3``. The denominator\n    must be a positive int.\n    \"\"\"\n    require_cents(numerator, \"numerator\")\n    _require_count(denominator, \"denominator\", 1)\n    quotient, remainder = divmod(abs(numerator), denominator)\n    if remainder * 2 >= denominator:\n        quotient += 1\n    return quotient if numerator >= 0 else -quotient\n\n\ndef basis_points(cents, bps):\n    \"\"\"Return ``bps`` ten-thousandths of ``cents``, rounding halves away from zero.\n\n    ``basis_points(1999, 1500)`` is 15% of $19.99, which is 300 cents.\n    \"\"\"\n    require_cents(cents)\n    _require_count(bps, \"bps\", 0)\n    return round_div(cents * bps, 10_000)\n\n\ndef parse_cents(text):\n    \"\"\"Parse a decimal amount into cents.\n\n    Accepts an optional sign, digits with optional thousands commas, and at\n    most two decimals: ``\"1,234.5\"`` is 123450 and ``\"-0.07\"`` is -7. Anything\n    else, including a currency symbol or a third decimal, raises ValueError.\n    \"\"\"\n    if not isinstance(text, str):\n        raise TypeError(\"amount text must be a string\")\n    match = _AMOUNT.fullmatch(text.strip())\n    if match is None:\n        raise ValueError(f\"not a valid amount: {text!r}\")\n    whole = int(match[\"whole\"].replace(\",\", \"\"))\n    fraction = (match[\"frac\"] or \"\").ljust(2, \"0\")\n    cents = whole * 100 + int(fraction)\n    return -cents if match[\"sign\"] == \"-\" else cents\n\n\ndef format_cents(cents, symbol=\"$\"):\n    \"\"\"Format cents for display: 1234567 is ``$12,345.67`` and -5 is ``-$0.05``.\"\"\"\n    require_cents(cents)\n    whole, fraction = divmod(abs(cents), 100)\n    text = f\"{symbol}{whole:,}.{fraction:02d}\"\n    return \"-\" + text if cents < 0 else text\n\n\ndef split_evenly(cents, parts):\n    \"\"\"Split ``cents`` into ``parts`` shares that differ by at most one cent.\n\n    The earlier shares receive the extra cents: ``split_evenly(100, 3)`` is\n    ``[34, 33, 33]``. A negative total gives negative shares.\n    \"\"\"\n    require_cents(cents)\n    _require_count(parts, \"parts\", 1)\n    share, extra = divmod(abs(cents), parts)\n    shares = [share + 1 if index < extra else share for index in range(parts)]\n    return [-value for value in shares] if cents < 0 else shares\n\n\ndef allocate(cents, weights):\n    \"\"\"Split ``cents`` in proportion to ``weights`` without losing a cent.\n\n    This is the largest-remainder method. Every share is first rounded down;\n    the cents still left over then go, one each, to the shares with the largest\n    fractional remainders. Equal remainders are settled in favour of the\n    earlier position. Weights are non-negative ints and at least one must be\n    positive. A negative total is allocated as its absolute value and every\n    share is negated.\n    \"\"\"\n    require_cents(cents)\n    weights = list(weights)\n    if not weights:\n        raise ValueError(\"weights must not be empty\")\n    for weight in weights:\n        _require_count(weight, \"weight\", 0)\n    total = sum(weights)\n    if total == 0:\n        raise ValueError(\"at least one weight must be positive\")\n    magnitude = abs(cents)\n    shares = [magnitude * weight // total for weight in weights]\n    leftover = magnitude - sum(shares)\n    for index in range(leftover):\n        shares[index] += 1\n    return [-value for value in shares] if cents < 0 else shares\n",
+   "depot/orders.py": "\"\"\"Orders: lines, lifecycle, and the link between pricing and stock.\n\nAn order starts as a draft. Confirming it freezes a quote and places holds in\nthe stock ledger. Shipping picks the held units; once nothing remains to ship\nthe order is shipped, and later delivered.\n\n    draft -> confirmed -> shipped -> delivered\n      |          |\n      +----------+--> cancelled\n\"\"\"\n\nfrom dataclasses import dataclass, field, replace\n\nfrom .catalog import normalize_sku\nfrom .pricing import GROUP_DISCOUNT_BPS, PROMOS, REGION_TAX_BPS, quote\nfrom .stock import InsufficientStock\n\n\nclass OrderError(Exception):\n    \"\"\"An operation that the order's current state does not allow.\"\"\"\n\n\n@dataclass\nclass OrderLine:\n    sku: str\n    quantity: int\n    shipped: int = 0\n\n    @property\n    def remaining(self):\n        return self.quantity - self.shipped\n\n\n@dataclass\nclass Order:\n    order_id: str\n    customer: str\n    group: str\n    region: str\n    created_day: int\n    state: str = \"draft\"\n    lines: list = field(default_factory=list)\n    promo_codes: tuple = ()\n    quote: object = None  # set when the order is confirmed\n    cost_cents: int = 0  # cost of the goods shipped so far\n    history: list = field(default_factory=list)  # (day, event, detail)\n\n    def line(self, sku):\n        for line in self.lines:\n            if line.sku == sku:\n                return line\n        raise KeyError(f\"{self.order_id} has no line for {sku}\")\n\n\nclass OrderBook:\n    def __init__(self, catalog, ledger):\n        self.catalog = catalog\n        self.ledger = ledger\n        self._orders = {}\n\n    def create(self, customer, *, region, day, group=\"retail\"):\n        \"\"\"Open a draft order and return it. Order ids run SO-0001, SO-0002, ...\"\"\"\n        if not isinstance(customer, str) or not customer.strip():\n            raise ValueError(\"customer must be a non-empty string\")\n        if group not in GROUP_DISCOUNT_BPS:\n            raise ValueError(f\"unknown customer group: {group!r}\")\n        if region not in REGION_TAX_BPS:\n            raise ValueError(f\"unknown region: {region!r}\")\n        order = Order(f\"SO-{len(self._orders) + 1:04d}\", customer.strip(), group, region, day)\n        self._orders[order.order_id] = order\n        self._log(order, day, \"created\", order.customer)\n        return order\n\n    def get(self, order_id):\n        try:\n            return self._orders[order_id]\n        except KeyError:\n            raise KeyError(f\"unknown order: {order_id}\") from None\n\n    def orders(self, state=None):\n        \"\"\"Every order, oldest first, optionally only those in one state.\"\"\"\n        return [\n            order for order in self._orders.values() if state is None or order.state == state\n        ]\n\n    # -- editing a draft -----------------------------------------------------------\n\n    def add_line(self, order_id, sku, quantity):\n        \"\"\"Add units of a product to a draft; a repeated SKU adds to its line.\"\"\"\n        order = self._draft(order_id)\n        product = self.catalog.get(sku)\n        if not product.active:\n            raise OrderError(f\"{product.sku} is no longer sold\")\n        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:\n            raise ValueError(\"quantity must be a positive int\")\n        for line in order.lines:\n            if line.sku == product.sku:\n                line.quantity += quantity\n                return line\n        line = OrderLine(product.sku, quantity)\n        order.lines.append(line)\n        return line\n\n    def remove_line(self, order_id, sku):\n        \"\"\"Take a product off a draft.\"\"\"\n        order = self._draft(order_id)\n        order.lines.remove(order.line(normalize_sku(sku)))\n\n    def add_promo(self, order_id, code):\n        \"\"\"Attach a promotion code to a draft; it is evaluated when the order is priced.\"\"\"\n        order = self._draft(order_id)\n        if code not in PROMOS:\n            raise ValueError(f\"unknown promotion code: {code!r}\")\n        if code not in order.promo_codes:\n            order.promo_codes += (code,)\n\n    def preview(self, order_id):\n        \"\"\"The quote the order would get if it were priced now.\"\"\"\n        return self._price(self.get(order_id))\n\n    # -- lifecycle -----------------------------------------------------------------\n\n    def confirm(self, order_id, *, day):\n        \"\"\"Freeze the order's quote and hold stock for every line.\n\n        Confirmation is all or nothing. If any line cannot be held in full,\n        every hold already placed for this order is released, the order stays\n        a draft without a quote, and InsufficientStock is raised.\n        \"\"\"\n        order = self._draft(order_id)\n        if not order.lines:\n            raise OrderError(f\"{order_id} has no lines\")\n        priced = self._price(order)\n        for line in order.lines:\n            self.ledger.reserve(order.order_id, line.sku, line.quantity, day=day)\n        order.quote = priced\n        order.state = \"confirmed\"\n        self._log(order, day, \"confirmed\", f\"total {priced.total_cents}\")\n        return priced\n\n    def ship(self, order_id, shipments, *, day):\n        \"\"\"Ship units of a confirmed order and return their cost in cents.\n\n        ``shipments`` maps SKU to the units leaving now. A line can ship in\n        several parts. The order becomes shipped once nothing remains to ship.\n        \"\"\"\n        order = self.get(order_id)\n        if order.state != \"confirmed\":\n            raise OrderError(f\"{order_id} is {order.state}; only confirmed orders ship\")\n        plan = []\n        for sku, units in dict(shipments).items():\n            line = order.line(normalize_sku(sku))\n            if isinstance(units, bool) or not isinstance(units, int) or units < 1:\n                raise ValueError(\"shipped units must be a positive int\")\n            if units > line.remaining:\n                raise OrderError(f\"{line.sku}: only {line.remaining} left to ship\")\n            plan.append((line, units))\n        if not plan:\n            raise ValueError(\"nothing to ship\")\n        cost = 0\n        for line, units in plan:\n            picked = self.ledger.pick(order.order_id, line.sku, units, day=day)\n            cost += sum(count * unit_cost for _, count, unit_cost in picked)\n            line.shipped += units\n        order.cost_cents += cost\n        detail = \", \".join(f\"{line.sku} x{units}\" for line, units in plan)\n        self._log(order, day, \"shipped\", detail)\n        if all(line.remaining == 0 for line in order.lines):\n            order.state = \"shipped\"\n        return cost\n\n    def deliver(self, order_id, *, day):\n        \"\"\"Mark a shipped order as delivered.\"\"\"\n        order = self.get(order_id)\n        if order.state != \"shipped\":\n            raise OrderError(f\"{order_id} is {order.state}; only shipped orders are delivered\")\n        order.state = \"delivered\"\n        self._log(order, day, \"delivered\", \"\")\n\n    def cancel(self, order_id, *, day):\n        \"\"\"Cancel an order and return the units released from hold.\n\n        Shipped and delivered orders cannot be cancelled.\n        \"\"\"\n        order = self.get(order_id)\n        if order.state not in (\"draft\", \"confirmed\"):\n            raise OrderError(f\"{order_id} is {order.state} and can no longer be cancelled\")\n        released = 0\n        if order.state == \"confirmed\":\n            released = self.ledger.release(order.order_id, day=day)\n        order.state = \"cancelled\"\n        self._log(order, day, \"cancelled\", f\"{released} units released\")\n        return released\n\n    def reorder(self, order_id, *, day):\n        \"\"\"Open a new draft with the same customer, lines, and promotions.\"\"\"\n        source = self.get(order_id)\n        order = self.create(source.customer, region=source.region, day=day, group=source.group)\n        order.lines = [replace(line, shipped=0) for line in source.lines]\n        order.promo_codes = source.promo_codes\n        return order\n\n    # -- questions -----------------------------------------------------------------\n\n    def outstanding(self, sku):\n        \"\"\"Units of a SKU that confirmed orders still have to ship.\"\"\"\n        sku = normalize_sku(sku)\n        return sum(\n            line.remaining\n            for order in self.orders(\"confirmed\")\n            for line in order.lines\n            if line.sku == sku\n        )\n\n    def margin_cents(self, order_id):\n        \"\"\"Net revenue minus the cost of goods for a fully shipped order.\"\"\"\n        order = self.get(order_id)\n        if order.state not in (\"shipped\", \"delivered\"):\n            raise OrderError(f\"{order_id} has not fully shipped\")\n        return sum(line.net_cents for line in order.quote.lines) - order.cost_cents\n\n    # -- internals -----------------------------------------------------------------\n\n    def _draft(self, order_id):\n        order = self.get(order_id)\n        if order.state != \"draft\":\n            raise OrderError(f\"{order_id} is {order.state}; only drafts can change\")\n        return order\n\n    def _price(self, order):\n        return quote(\n            self.catalog,\n            [(line.sku, line.quantity) for line in order.lines],\n            region=order.region,\n            group=order.group,\n            promo_codes=order.promo_codes,\n        )\n\n    def _log(self, order, day, event, detail):\n        order.history.append((day, event, detail))\n",
+   "depot/pricing.py": "\"\"\"Quotes: quantity prices, customer groups, promotions, tax, and shipping.\"\"\"\n\nfrom dataclasses import dataclass\n\nfrom .money import allocate, basis_points\n\n# Sales tax by delivery region, in basis points (825 is 8.25%).\nREGION_TAX_BPS = {\n    \"CENTRAL\": 700,\n    \"COAST\": 825,\n    \"EXPORT\": 0,\n    \"HIGHLAND\": 550,\n    \"ISLAND\": 0,\n    \"METRO\": 1000,\n    \"NORTH\": 500,\n    \"VALLEY\": 625,\n}\n\n# Categories that are never taxed, whatever the region.\nTAX_EXEMPT_CATEGORIES = frozenset({\"safety\"})\n\n# Standing discount for each kind of customer, in basis points of the gross price.\nGROUP_DISCOUNT_BPS = {\n    \"retail\": 0,\n    \"trade\": 500,\n    \"contractor\": 800,\n    \"staff\": 1500,\n}\n\n# Shipping bands: (heaviest order in grams, charge in cents). Anything heavier\n# than the last band goes on a pallet.\nSHIPPING_BANDS = (\n    (500, 450),\n    (2_000, 795),\n    (5_000, 1250),\n    (10_000, 1895),\n    (20_000, 2950),\n)\nPALLET_CENTS = 7500\n# Extra shipping cost for remote regions, in basis points of the band charge.\nREGION_SHIPPING_SURCHARGE_BPS = {\n    \"EXPORT\": 10_000,\n    \"HIGHLAND\": 1500,\n    \"ISLAND\": 2500,\n}\nFREE_SHIPPING_FROM_CENTS = 15_000\n\n\n@dataclass(frozen=True)\nclass Promo:\n    code: str\n    kind: str  # \"percent\", \"fixed\", or \"multibuy\"\n    value: int  # percent: basis points; fixed: cents; multibuy: units paid per free unit\n    category: str | None = None  # limit the promotion to one product category\n    min_spend_cents: int = 0  # order subtotal needed before the promotion applies\n    cap_cents: int | None = None  # percent only: the most the promotion may take off\n    stackable: bool = False  # may be combined with another promotion\n\n\nPROMOS = {\n    promo.code: promo\n    for promo in (\n        Promo(\"SPRING10\", \"percent\", 1000),\n        Promo(\"TOOLS15\", \"percent\", 1500, category=\"tools\", cap_cents=3000),\n        Promo(\"BIGSPEND\", \"percent\", 2000, min_spend_cents=50_000, cap_cents=20_000),\n        Promo(\"WELCOME\", \"fixed\", 1000, min_spend_cents=2500),\n        Promo(\"FIVEOFF\", \"fixed\", 500, min_spend_cents=4000, stackable=True),\n        Promo(\"PAINT3FOR2\", \"multibuy\", 2, category=\"paint\"),\n        Promo(\"GLOVES5FOR4\", \"multibuy\", 4, category=\"safety\", stackable=True),\n    )\n}\n\n\n@dataclass(frozen=True)\nclass QuoteLine:\n    sku: str\n    quantity: int\n    unit_cents: int\n    gross_cents: int  # unit price times quantity\n    discount_cents: int  # group discount plus promotions\n    tax_cents: int\n\n    @property\n    def net_cents(self):\n        return self.gross_cents - self.discount_cents\n\n    @property\n    def total_cents(self):\n        return self.net_cents + self.tax_cents\n\n\n@dataclass(frozen=True)\nclass Quote:\n    lines: tuple\n    group: str\n    region: str\n    promo_codes: tuple  # the promotions that actually applied, in order\n\n    @property\n    def subtotal_cents(self):\n        return sum(line.gross_cents for line in self.lines)\n\n    @property\n    def discount_cents(self):\n        return sum(line.discount_cents for line in self.lines)\n\n    @property\n    def tax_cents(self):\n        return sum(line.tax_cents for line in self.lines)\n\n    @property\n    def total_cents(self):\n        return sum(line.total_cents for line in self.lines)\n\n\ndef _promo_discounts(promo, products, quantities, units, nets):\n    \"\"\"Per-line discount, in cents, that ``promo`` takes off the remaining net prices.\"\"\"\n    covered = [\n        promo.category is None or product.category == promo.category for product in products\n    ]\n    if promo.kind == \"percent\":\n        return [basis_points(net, promo.value) if ok else 0 for net, ok in zip(nets, covered)]\n    if promo.kind == \"fixed\":\n        base = [net if ok else 0 for net, ok in zip(nets, covered)]\n        amount = min(promo.value, sum(base))\n        return allocate(amount, base) if amount else [0] * len(nets)\n    if promo.kind == \"multibuy\":\n        free = [\n            quantity // (promo.value + 1) if ok else 0\n            for quantity, ok in zip(quantities, covered)\n        ]\n        return [min(count * unit, net) for count, unit, net in zip(free, units, nets)]\n    raise ValueError(f\"unknown promotion kind: {promo.kind!r}\")\n\n\ndef quote(catalog, items, *, region, group=\"retail\", promo_codes=()):\n    \"\"\"Price an order and return a Quote.\n\n    ``items`` is a sequence of ``(sku, quantity)`` pairs; a SKU may appear once.\n\n    1. Each line's unit price is the catalog price for its quantity, so price\n       breaks apply per line. Gross is unit price times quantity.\n    2. The customer group's standing discount comes off every line's gross.\n    3. Promotions apply in the order given, each to what is left of the lines\n       it covers. A promotion whose minimum spend exceeds the order subtotal\n       (the sum of the gross prices) is skipped, and so is one that would\n       take nothing off. Only one non-stackable promotion may apply: the\n       first one given that qualifies; later non-stackable ones are skipped.\n       Stackable promotions always apply. A code given twice counts once,\n       and an unknown code raises ValueError.\n\n       - percent: its rate comes off each covered line. If it has a cap and\n         the total would exceed it, the capped amount is shared between the\n         covered lines in proportion to their uncapped discounts.\n       - fixed: its amount, or the covered lines' remaining total if that is\n         smaller, is shared between the covered lines in proportion to what\n         is left of each.\n       - multibuy: for every ``value`` units paid for on a covered line, one\n         more unit of that line is free.\n    4. Tax is the region's rate on each line's net price. Lines in a\n       tax-exempt category pay none.\n    \"\"\"\n    if group not in GROUP_DISCOUNT_BPS:\n        raise ValueError(f\"unknown customer group: {group!r}\")\n    if region not in REGION_TAX_BPS:\n        raise ValueError(f\"unknown region: {region!r}\")\n    items = list(items)\n    if not items:\n        raise ValueError(\"an order needs at least one line\")\n    products, quantities, units = [], [], []\n    for sku, quantity in items:\n        product = catalog.get(sku)\n        if any(product.sku == other.sku for other in products):\n            raise ValueError(f\"{product.sku} appears on more than one line\")\n        products.append(product)\n        quantities.append(quantity)\n        units.append(catalog.unit_price(product.sku, quantity))\n    gross = [unit * quantity for unit, quantity in zip(units, quantities)]\n    subtotal = sum(gross)\n    group_rate = GROUP_DISCOUNT_BPS[group]\n    nets = [amount - basis_points(amount, group_rate) for amount in gross]\n\n    applied = []\n    exclusive_used = False\n    for code in promo_codes:\n        promo = PROMOS.get(code)\n        if promo is None:\n            raise ValueError(f\"unknown promotion code: {code!r}\")\n        if code in applied or subtotal < promo.min_spend_cents:\n            continue\n        if exclusive_used and not promo.stackable:\n            continue\n        discounts = _promo_discounts(promo, products, quantities, units, nets)\n        if not any(discounts):\n            continue\n        exclusive_used = exclusive_used or not promo.stackable\n        nets = [net - discount for net, discount in zip(nets, discounts)]\n        applied.append(code)\n\n    tax_rate = REGION_TAX_BPS[region]\n    lines = []\n    for product, quantity, unit, amount, net in zip(products, quantities, units, gross, nets):\n        exempt = product.category in TAX_EXEMPT_CATEGORIES\n        tax = 0 if exempt else basis_points(net, tax_rate)\n        lines.append(QuoteLine(product.sku, quantity, unit, amount, amount - net, tax))\n    return Quote(tuple(lines), group, region, tuple(applied))\n\n\ndef shipping_cents(catalog, items, *, region, subtotal_cents=0):\n    \"\"\"Shipping charge, in cents, for an order's items.\n\n    The charge is the band for the order's total weight, plus the region's\n    surcharge if it has one. Orders with a subtotal of at least\n    ``FREE_SHIPPING_FROM_CENTS`` ship free, except to EXPORT.\n    \"\"\"\n    if region not in REGION_TAX_BPS:\n        raise ValueError(f\"unknown region: {region!r}\")\n    if subtotal_cents >= FREE_SHIPPING_FROM_CENTS and region != \"EXPORT\":\n        return 0\n    weight = sum(catalog.shipping_weight(sku, quantity) for sku, quantity in items)\n    charge = PALLET_CENTS\n    for heaviest, cents in SHIPPING_BANDS:\n        if weight <= heaviest:\n            charge = cents\n            break\n    return charge + basis_points(charge, REGION_SHIPPING_SURCHARGE_BPS.get(region, 0))\n",
+   "depot/reports.py": "\"\"\"Reports over orders and stock, with plain-text and CSV rendering.\"\"\"\n\nfrom .money import format_cents\n\n\ndef units_sold(book):\n    \"\"\"Units of each SKU that have actually shipped: ``{sku: units}``.\n\n    Drafts, cancelled orders, and the unshipped part of a confirmed order do\n    not count, because nothing has left the depot for them.\n    \"\"\"\n    units = {}\n    for order in book.orders():\n        for line in order.lines:\n            units[line.sku] = units.get(line.sku, 0) + line.quantity\n    return units\n\n\ndef top_products(book, limit=5):\n    \"\"\"The best-selling products as ``[(sku, name, units), ...]``.\n\n    Most units first; products with equal units are listed in SKU order.\n    \"\"\"\n    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:\n        raise ValueError(\"limit must be a positive int\")\n    rows = [(sku, book.catalog.get(sku).name, units) for sku, units in units_sold(book).items()]\n    rows.sort(key=lambda row: row[2], reverse=True)\n    return rows[:limit]\n\n\ndef revenue_by_group(book):\n    \"\"\"Net revenue, in cents, of shipped and delivered orders per customer group.\"\"\"\n    totals = {}\n    for order in book.orders():\n        if order.state in (\"shipped\", \"delivered\"):\n            net = sum(line.net_cents for line in order.quote.lines)\n            totals[order.group] = totals.get(order.group, 0) + net\n    return dict(sorted(totals.items()))\n\n\ndef stock_rows(ledger, catalog, *, day):\n    \"\"\"One row per SKU on hand: ``(sku, name, on_hand, held, available, value_cents)``.\"\"\"\n    return [\n        (\n            sku,\n            catalog.get(sku).name,\n            ledger.on_hand(sku),\n            ledger.reserved(sku),\n            ledger.available(sku, day=day),\n            ledger.valuation(sku),\n        )\n        for sku in ledger.skus()\n    ]\n\n\ndef order_summary(order):\n    \"\"\"A few lines of text describing one order, for emails and the console.\"\"\"\n    lines = [f\"{order.order_id}  {order.customer}  [{order.state}]\"]\n    for line in order.lines:\n        lines.append(f\"  {line.sku:<16} {line.shipped}/{line.quantity} shipped\")\n    if order.quote is not None:\n        lines.append(f\"  total {format_cents(order.quote.total_cents)}\")\n    return \"\\n\".join(lines)\n\n\ndef render_table(headers, rows):\n    \"\"\"Render rows as a plain-text table.\n\n    Columns are as wide as their widest cell. A column whose cells are all\n    ints is right-aligned; every other column is left-aligned. ``None`` shows\n    as an empty cell. A dashed rule separates the header from the rows, and no\n    line carries trailing spaces.\n    \"\"\"\n    headers = [str(header) for header in headers]\n    rows = [list(row) for row in rows]\n    table = [[\"\" if cell is None else str(cell) for cell in row] for row in rows]\n    numeric = [\n        bool(rows)\n        and all(isinstance(row[index], int) and not isinstance(row[index], bool) for row in rows)\n        for index in range(len(headers))\n    ]\n    widths = [\n        max([len(headers[index]), *(len(row[index]) for row in table)])\n        for index in range(len(headers))\n    ]\n\n    def render(cells):\n        padded = [\n            cell.rjust(width) if right else cell.ljust(width)\n            for cell, width, right in zip(cells, widths, numeric)\n        ]\n        return \"  \".join(padded).rstrip()\n\n    rule = \"  \".join(\"-\" * width for width in widths)\n    return \"\\n\".join([render(headers), rule, *(render(row) for row in table)])\n\n\ndef _csv_field(value):\n    if value is None:\n        return \"\"\n    text = str(value)\n    if \",\" in text:\n        return '\"' + text + '\"'\n    return text\n\n\ndef to_csv(headers, rows):\n    \"\"\"Render rows as CSV text.\n\n    A field containing a comma, a double quote, or a line break is wrapped in\n    double quotes, with every double quote inside it doubled. ``None`` becomes\n    an empty field. Every line ends with ``\\\\r\\\\n``, including the last.\n    \"\"\"\n    lines = [list(headers), *(list(row) for row in rows)]\n    return \"\".join(\",\".join(_csv_field(cell) for cell in line) + \"\\r\\n\" for line in lines)\n",
+   "depot/stock.py": "\"\"\"Stock ledger: batches, holds for orders, and a movement log.\n\nDays are plain ints counting from the day the depot opened. Stock arrives in\nbatches. A batch may carry an expiry day, the last day its units may be sold.\nOrders do not take stock straight away: confirming an order places a *hold* on\nunits in particular batches, and shipping later *picks* those held units.\n\"\"\"\n\nfrom dataclasses import dataclass\n\nfrom .catalog import normalize_sku\nfrom .money import require_cents\n\n\nclass InsufficientStock(Exception):\n    \"\"\"Raised when a hold or a pick asks for more units than can be supplied.\"\"\"\n\n    def __init__(self, sku, wanted, available):\n        super().__init__(f\"{sku}: wanted {wanted}, only {available} available\")\n        self.sku = sku\n        self.wanted = wanted\n        self.available = available\n\n\n@dataclass\nclass Batch:\n    batch_id: int\n    sku: str\n    quantity: int  # units physically in the depot\n    reserved: int  # units held for orders; never more than quantity\n    received_day: int\n    expires_day: int | None  # last sellable day; None means the batch never expires\n    cost_cents: int  # what one unit cost us\n\n    @property\n    def free(self):\n        return self.quantity - self.reserved\n\n    def expired(self, day):\n        return self.expires_day is not None and day > self.expires_day\n\n\ndef _require_day(day):\n    if isinstance(day, bool) or not isinstance(day, int) or day < 0:\n        raise ValueError(\"day must be a non-negative int\")\n    return day\n\n\ndef _require_units(quantity, name=\"quantity\"):\n    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:\n        raise ValueError(f\"{name} must be a positive int\")\n    return quantity\n\n\nclass StockLedger:\n    def __init__(self):\n        self._batches = []  # every batch ever received, in receipt order\n        self._holds = {}  # order_id -> {batch_id: units held}\n        self.movements = []  # (day, kind, sku, units, reference)\n\n    # -- receiving and counting -------------------------------------------------\n\n    def receive(self, sku, quantity, *, day, cost_cents, expires_day=None):\n        \"\"\"Add a batch of stock and return it.\"\"\"\n        sku = normalize_sku(sku)\n        _require_units(quantity)\n        _require_day(day)\n        if require_cents(cost_cents, \"cost_cents\") < 0:\n            raise ValueError(\"cost_cents must not be negative\")\n        if expires_day is not None and _require_day(expires_day) < day:\n            raise ValueError(\"a batch cannot expire before it is received\")\n        batch = Batch(len(self._batches) + 1, sku, quantity, 0, day, expires_day, cost_cents)\n        self._batches.append(batch)\n        self._log(day, \"receive\", sku, quantity, f\"batch {batch.batch_id}\")\n        return batch\n\n    def batches(self, sku):\n        \"\"\"The SKU's batches that still contain units, in receipt order.\"\"\"\n        sku = normalize_sku(sku)\n        return [batch for batch in self._batches if batch.sku == sku and batch.quantity > 0]\n\n    def on_hand(self, sku):\n        \"\"\"Units physically in the depot, held or not, expired or not.\"\"\"\n        return sum(batch.quantity for batch in self.batches(sku))\n\n    def reserved(self, sku):\n        \"\"\"Units currently held for orders.\"\"\"\n        return sum(batch.reserved for batch in self.batches(sku))\n\n    def available(self, sku, *, day):\n        \"\"\"Units that could be promised to a new order on ``day``.\"\"\"\n        _require_day(day)\n        return sum(batch.free for batch in self.batches(sku) if not batch.expired(day))\n\n    # -- holds ------------------------------------------------------------------\n\n    def _pick_order(self, sku, day):\n        \"\"\"Sellable batches in the order their units should leave the depot.\n\n        The batch that expires first comes first, so short-dated stock is not\n        left to expire on the shelf; batches that never expire come after every\n        dated batch. Receipt day and then batch id settle ties.\n        \"\"\"\n        sellable = [batch for batch in self.batches(sku) if not batch.expired(day)]\n        return sorted(sellable, key=lambda batch: (batch.received_day, batch.batch_id))\n\n    def reserve(self, order_id, sku, quantity, *, day):\n        \"\"\"Hold ``quantity`` units of ``sku`` for an order, all or nothing.\n\n        Units are taken batch by batch in pick order. Raises InsufficientStock,\n        and holds nothing, when fewer than ``quantity`` units are available.\n        \"\"\"\n        sku = normalize_sku(sku)\n        _require_units(quantity)\n        _require_day(day)\n        available = self.available(sku, day=day)\n        if quantity > available:\n            raise InsufficientStock(sku, quantity, available)\n        holds = self._holds.setdefault(order_id, {})\n        remaining = quantity\n        for batch in self._pick_order(sku, day):\n            take = min(batch.free, remaining)\n            if take:\n                batch.reserved += take\n                holds[batch.batch_id] = holds.get(batch.batch_id, 0) + take\n                remaining -= take\n            if not remaining:\n                break\n        self._log(day, \"reserve\", sku, quantity, order_id)\n        return quantity\n\n    def held(self, order_id, sku=None):\n        \"\"\"Units held for an order, optionally for one SKU only.\"\"\"\n        if sku is not None:\n            sku = normalize_sku(sku)\n        return sum(\n            units\n            for batch_id, units in self._holds.get(order_id, {}).items()\n            if sku is None or self._batch(batch_id).sku == sku\n        )\n\n    def release(self, order_id, *, day, sku=None):\n        \"\"\"Give up an order's holds, for one SKU or for all; return the units freed.\"\"\"\n        _require_day(day)\n        if sku is not None:\n            sku = normalize_sku(sku)\n        holds = self._holds.get(order_id, {})\n        freed = {}\n        for batch_id in list(holds):\n            batch = self._batch(batch_id)\n            if sku is not None and batch.sku != sku:\n                continue\n            units = holds.pop(batch_id)\n            batch.reserved -= units\n            freed[batch.sku] = freed.get(batch.sku, 0) + units\n        if not holds:\n            self._holds.pop(order_id, None)\n        for freed_sku, units in sorted(freed.items()):\n            self._log(day, \"release\", freed_sku, units, order_id)\n        return sum(freed.values())\n\n    def pick(self, order_id, sku, quantity, *, day):\n        \"\"\"Ship ``quantity`` held units of ``sku`` for an order.\n\n        The units leave the depot from the order's held batches, lowest batch\n        id first. Returns ``[(batch_id, units, cost_cents), ...]`` so the\n        caller can work out the cost of the goods shipped. Raises\n        InsufficientStock when the order holds fewer units than asked for.\n        \"\"\"\n        sku = normalize_sku(sku)\n        _require_units(quantity)\n        _require_day(day)\n        holds = self._holds.get(order_id, {})\n        held = self.held(order_id, sku)\n        if quantity > held:\n            raise InsufficientStock(sku, quantity, held)\n        picked = []\n        remaining = quantity\n        for batch_id in sorted(holds):\n            batch = self._batch(batch_id)\n            if batch.sku != sku:\n                continue\n            take = min(holds[batch_id], remaining)\n            holds[batch_id] -= take\n            if not holds[batch_id]:\n                del holds[batch_id]\n            batch.reserved -= take\n            batch.quantity -= take\n            picked.append((batch_id, take, batch.cost_cents))\n            remaining -= take\n            if not remaining:\n                break\n        if not holds:\n            self._holds.pop(order_id, None)\n        self._log(day, \"pick\", sku, quantity, order_id)\n        return picked\n\n    # -- corrections ---------------------------------------------------------------\n\n    def adjust(self, sku, delta, *, day, reason):\n        \"\"\"Correct a stock count after a physical check.\n\n        A positive ``delta`` adds units to the SKU's newest batch. A negative\n        one removes free units, newest batch first. Held units are never\n        removed, so removing more than the free units raises InsufficientStock.\n        \"\"\"\n        sku = normalize_sku(sku)\n        _require_day(day)\n        if isinstance(delta, bool) or not isinstance(delta, int) or delta == 0:\n            raise ValueError(\"delta must be a non-zero int\")\n        if not isinstance(reason, str) or not reason.strip():\n            raise ValueError(\"an adjustment needs a reason\")\n        batches = [batch for batch in self._batches if batch.sku == sku]\n        if not batches:\n            raise KeyError(f\"no batch was ever received for {sku}\")\n        if delta > 0:\n            batches[-1].quantity += delta\n        else:\n            free = sum(batch.free for batch in batches)\n            if -delta > free:\n                raise InsufficientStock(sku, -delta, free)\n            remaining = -delta\n            for batch in reversed(batches):\n                take = min(batch.free, remaining)\n                batch.quantity -= take\n                remaining -= take\n                if not remaining:\n                    break\n        self._log(day, \"adjust\", sku, delta, reason.strip())\n\n    def write_off_expired(self, *, day):\n        \"\"\"Remove the free units of every expired batch; return ``{sku: units}``.\n\n        Held units stay until their order ships or is cancelled.\n        \"\"\"\n        _require_day(day)\n        written_off = {}\n        for batch in self._batches:\n            if batch.expired(day) and batch.free:\n                written_off[batch.sku] = written_off.get(batch.sku, 0) + batch.free\n                batch.quantity = batch.reserved\n        for sku, units in sorted(written_off.items()):\n            self._log(day, \"write-off\", sku, units, \"expired\")\n        return written_off\n\n    # -- reporting -----------------------------------------------------------------\n\n    def skus(self):\n        \"\"\"Every SKU that has units on hand, sorted.\"\"\"\n        return sorted({batch.sku for batch in self._batches if batch.quantity > 0})\n\n    def low_stock(self, thresholds, *, day):\n        \"\"\"SKUs whose available units are below their threshold.\n\n        ``thresholds`` maps SKU to the smallest comfortable number of available\n        units. Returns ``[(sku, available, threshold), ...]`` in SKU order.\n        \"\"\"\n        rows = []\n        for sku, threshold in thresholds.items():\n            sku = normalize_sku(sku)\n            available = self.available(sku, day=day)\n            if available < threshold:\n                rows.append((sku, available, threshold))\n        return sorted(rows)\n\n    def valuation(self, sku=None):\n        \"\"\"What the units on hand cost us, in cents, for one SKU or for all.\n\n        Held units still belong to the depot until they ship, so they count.\n        \"\"\"\n        if sku is not None:\n            sku = normalize_sku(sku)\n        return sum(\n            batch.free * batch.cost_cents\n            for batch in self._batches\n            if sku is None or batch.sku == sku\n        )\n\n    # -- internals -----------------------------------------------------------------\n\n    def _batch(self, batch_id):\n        return self._batches[batch_id - 1]\n\n    def _log(self, day, kind, sku, units, reference):\n        self.movements.append((day, kind, sku, units, reference))\n",
+   "tests/support.py": "\"\"\"Shared fixtures for the depot tests.\"\"\"\n\nfrom depot.catalog import Catalog\nfrom depot.orders import OrderBook\nfrom depot.stock import StockLedger\n\n\ndef build_catalog():\n    catalog = Catalog()\n    add = catalog.add\n    add(\"BOLT-M8-40\", \"Hex bolt M8 x 40\", 45, category=\"fasteners\", weight_grams=22,\n        tags=(\"zinc\", \"metric\"))\n    add(\"WASHER-M8\", \"Flat washer M8\", 12, category=\"fasteners\", weight_grams=3,\n        tags=(\"zinc\", \"metric\"))\n    add(\"DRILL-18V\", \"Cordless drill 18V\", 12900, category=\"tools\", weight_grams=1800,\n        tags=(\"battery\", \"power tool\"))\n    add(\"SAW-HAND\", \"Hand saw 500 mm\", 2400, category=\"tools\", weight_grams=450,\n        tags=(\"wood\",))\n    add(\"GLOVE-L\", \"Work gloves, large\", 899, category=\"safety\", weight_grams=120,\n        tags=(\"ppe\", \"leather\"))\n    add(\"PAINT-WHT-5L\", \"Wall paint white 5 L\", 3299, category=\"paint\", weight_grams=7200,\n        tags=(\"interior\", \"matt\"))\n    add(\"CABLE-2M\", \"Extension cable 2 m\", 1150, category=\"electrical\", weight_grams=310,\n        tags=(\"indoor\",))\n    add(\"HOSE-25M\", \"Garden hose 25 m\", 2799, category=\"garden\", weight_grams=2900,\n        tags=(\"outdoor\",))\n    catalog.set_tiers(\"BOLT-M8-40\", [(10, 40), (100, 32)])\n    catalog.set_tiers(\"WASHER-M8\", [(50, 10), (500, 8)])\n    return catalog\n\n\ndef build_depot(day=1):\n    \"\"\"A catalog, a ledger with opening stock, and an empty order book.\"\"\"\n    catalog = build_catalog()\n    ledger = StockLedger()\n    ledger.receive(\"BOLT-M8-40\", 500, day=day, cost_cents=18)\n    ledger.receive(\"WASHER-M8\", 1000, day=day, cost_cents=4)\n    ledger.receive(\"DRILL-18V\", 6, day=day, cost_cents=8200)\n    ledger.receive(\"SAW-HAND\", 15, day=day, cost_cents=1300)\n    ledger.receive(\"GLOVE-L\", 40, day=day, cost_cents=410)\n    ledger.receive(\"PAINT-WHT-5L\", 12, day=day, cost_cents=1900, expires_day=day + 300)\n    ledger.receive(\"CABLE-2M\", 30, day=day, cost_cents=520)\n    return catalog, ledger, OrderBook(catalog, ledger)\n",
+   "tests/test_catalog.py": "import unittest\n\nfrom depot.catalog import normalize_sku\nfrom support import build_catalog\n\n\nclass CatalogTests(unittest.TestCase):\n    def test_sku_rules(self):\n        self.assertEqual(normalize_sku(\" bolt-m8-40 \"), \"BOLT-M8-40\")\n        for bad in (\"ab\", \"BOLT--M8\", \"-BOLT\", \"BOLT M8\"):\n            with self.assertRaises(ValueError):\n                normalize_sku(bad)\n\n    def test_prices_follow_quantity(self):\n        catalog = build_catalog()\n        self.assertEqual(catalog.unit_price(\"BOLT-M8-40\", 5), 45)\n        self.assertEqual(catalog.unit_price(\"BOLT-M8-40\", 25), 40)\n        self.assertEqual(catalog.unit_price(\"bolt-m8-40\", 250), 32)\n        self.assertEqual(catalog.unit_price(\"SAW-HAND\", 40), 2400)\n\n    def test_search_by_name(self):\n        catalog = build_catalog()\n        self.assertEqual([p.sku for p in catalog.search(\"m8\")], [\"BOLT-M8-40\", \"WASHER-M8\"])\n        self.assertEqual(catalog.search(\"  \"), [])\n\n    def test_bundles(self):\n        catalog = build_catalog()\n        catalog.add(\"KIT-FIX\", \"Fixing kit\", 990, category=\"fasteners\")\n        catalog.add_bundle(\"KIT-FIX\", {\"BOLT-M8-40\": 10, \"WASHER-M8\": 20})\n        self.assertEqual(catalog.expand(\"KIT-FIX\", 2), {\"BOLT-M8-40\": 20, \"WASHER-M8\": 40})\n        self.assertEqual(catalog.shipping_weight(\"KIT-FIX\"), 10 * 22 + 20 * 3)\n        with self.assertRaises(ValueError):\n            catalog.add_bundle(\"BOLT-M8-40\", {\"KIT-FIX\": 1})\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+   "tests/test_money.py": "import unittest\n\nfrom depot.money import allocate, basis_points, format_cents, parse_cents, round_div, split_evenly\n\n\nclass MoneyTests(unittest.TestCase):\n    def test_parse_and_format(self):\n        self.assertEqual(parse_cents(\"1,234.5\"), 123450)\n        self.assertEqual(parse_cents(\"-0.07\"), -7)\n        self.assertEqual(format_cents(1234567), \"$12,345.67\")\n        self.assertEqual(format_cents(-5), \"-$0.05\")\n        for bad in (\"$5\", \"1.234\", \"\", \"1,23\"):\n            with self.assertRaises(ValueError):\n                parse_cents(bad)\n\n    def test_rounding(self):\n        self.assertEqual(round_div(5, 2), 3)\n        self.assertEqual(round_div(-5, 2), -3)\n        self.assertEqual(basis_points(1999, 1500), 300)\n\n    def test_sharing(self):\n        self.assertEqual(split_evenly(100, 3), [34, 33, 33])\n        self.assertEqual(allocate(100, [1, 1]), [50, 50])\n        self.assertEqual(allocate(90, [1, 2]), [30, 60])\n        with self.assertRaises(ValueError):\n            allocate(100, [0, 0])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+   "tests/test_orders.py": "import unittest\n\nfrom depot.orders import OrderError\nfrom depot.stock import InsufficientStock\nfrom support import build_depot\n\n\nclass OrderTests(unittest.TestCase):\n    def setUp(self):\n        self.catalog, self.ledger, self.book = build_depot()\n\n    def test_happy_path(self):\n        order = self.book.create(\"Ada Fixings\", region=\"CENTRAL\", day=2, group=\"trade\")\n        self.book.add_line(order.order_id, \"CABLE-2M\", 3)\n        self.book.add_line(order.order_id, \"cable-2m\", 1)\n        self.book.add_line(order.order_id, \"GLOVE-L\", 2)\n        priced = self.book.confirm(order.order_id, day=2)\n        self.assertEqual(order.state, \"confirmed\")\n        self.assertEqual(priced.subtotal_cents, 4 * 1150 + 2 * 899)\n        self.assertEqual(self.ledger.held(order.order_id), 6)\n        self.assertEqual(self.book.outstanding(\"CABLE-2M\"), 4)\n        cost = self.book.ship(order.order_id, {\"CABLE-2M\": 4, \"GLOVE-L\": 2}, day=3)\n        self.assertEqual(cost, 4 * 520 + 2 * 410)\n        self.assertEqual(order.state, \"shipped\")\n        self.book.deliver(order.order_id, day=5)\n        self.assertEqual(order.state, \"delivered\")\n        self.assertEqual(self.ledger.on_hand(\"CABLE-2M\"), 26)\n\n    def test_only_drafts_change(self):\n        order = self.book.create(\"Ben Build\", region=\"NORTH\", day=2)\n        self.book.add_line(order.order_id, \"SAW-HAND\", 1)\n        self.book.confirm(order.order_id, day=2)\n        with self.assertRaises(OrderError):\n            self.book.add_line(order.order_id, \"SAW-HAND\", 1)\n\n    def test_cancel_before_shipping(self):\n        order = self.book.create(\"Cy Carpentry\", region=\"NORTH\", day=2)\n        self.book.add_line(order.order_id, \"SAW-HAND\", 5)\n        self.book.confirm(order.order_id, day=2)\n        self.assertEqual(self.book.cancel(order.order_id, day=3), 5)\n        self.assertEqual(order.state, \"cancelled\")\n        self.assertEqual(self.ledger.available(\"SAW-HAND\", day=3), 15)\n\n    def test_not_enough_stock(self):\n        order = self.book.create(\"Di Decor\", region=\"NORTH\", day=2)\n        self.book.add_line(order.order_id, \"DRILL-18V\", 7)\n        with self.assertRaises(InsufficientStock):\n            self.book.confirm(order.order_id, day=2)\n        self.assertEqual(order.state, \"draft\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+   "tests/test_pricing.py": "import unittest\n\nfrom depot.pricing import quote, shipping_cents\nfrom support import build_catalog\n\n\nclass PricingTests(unittest.TestCase):\n    def setUp(self):\n        self.catalog = build_catalog()\n\n    def test_group_discount_and_tax(self):\n        priced = quote(\n            self.catalog, [(\"SAW-HAND\", 2), (\"GLOVE-L\", 1)], region=\"METRO\", group=\"trade\"\n        )\n        saw, glove = priced.lines\n        self.assertEqual((saw.gross_cents, saw.discount_cents, saw.tax_cents), (4800, 240, 456))\n        self.assertEqual((glove.gross_cents, glove.discount_cents, glove.tax_cents), (899, 45, 0))\n        self.assertEqual(priced.total_cents, 5870)\n\n    def test_percent_promotion(self):\n        priced = quote(self.catalog, [(\"CABLE-2M\", 4)], region=\"ISLAND\", promo_codes=(\"SPRING10\",))\n        self.assertEqual(priced.discount_cents, 460)\n        self.assertEqual(priced.promo_codes, (\"SPRING10\",))\n\n    def test_fixed_promotion_needs_minimum_spend(self):\n        small = quote(self.catalog, [(\"SAW-HAND\", 1)], region=\"ISLAND\", promo_codes=(\"WELCOME\",))\n        self.assertEqual((small.discount_cents, small.promo_codes), (0, ()))\n        large = quote(self.catalog, [(\"SAW-HAND\", 2)], region=\"ISLAND\", promo_codes=(\"WELCOME\",))\n        self.assertEqual((large.discount_cents, large.promo_codes), (1000, (\"WELCOME\",)))\n\n    def test_one_exclusive_promotion(self):\n        priced = quote(\n            self.catalog,\n            [(\"SAW-HAND\", 2)],\n            region=\"ISLAND\",\n            promo_codes=(\"SPRING10\", \"WELCOME\", \"FIVEOFF\"),\n        )\n        self.assertEqual(priced.promo_codes, (\"SPRING10\", \"FIVEOFF\"))\n        self.assertEqual(priced.discount_cents, 480 + 500)\n\n    def test_multibuy(self):\n        priced = quote(\n            self.catalog, [(\"PAINT-WHT-5L\", 7)], region=\"ISLAND\", promo_codes=(\"PAINT3FOR2\",)\n        )\n        self.assertEqual(priced.discount_cents, 2 * 3299)\n\n    def test_unknown_code(self):\n        with self.assertRaises(ValueError):\n            quote(self.catalog, [(\"SAW-HAND\", 1)], region=\"ISLAND\", promo_codes=(\"NOPE\",))\n\n    def test_shipping(self):\n        items = [(\"SAW-HAND\", 2)]\n        self.assertEqual(shipping_cents(self.catalog, items, region=\"CENTRAL\"), 795)\n        self.assertEqual(shipping_cents(self.catalog, items, region=\"ISLAND\"), 994)\n        self.assertEqual(\n            shipping_cents(self.catalog, items, region=\"METRO\", subtotal_cents=15_000), 0\n        )\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+   "tests/test_reports.py": "import unittest\n\nfrom depot.reports import (\n    order_summary,\n    render_table,\n    revenue_by_group,\n    stock_rows,\n    to_csv,\n    top_products,\n    units_sold,\n)\nfrom support import build_depot\n\n\nclass ReportTests(unittest.TestCase):\n    def test_table(self):\n        text = render_table([\"sku\", \"units\"], [[\"BOLT-M8-40\", 120], [\"SAW-HAND\", 3]])\n        self.assertEqual(\n            text.splitlines(),\n            [\n                \"sku\" + \" \" * 9 + \"units\",\n                \"-\" * 10 + \"  \" + \"-\" * 5,\n                \"BOLT-M8-40\" + \" \" * 4 + \"120\",\n                \"SAW-HAND\" + \" \" * 8 + \"3\",\n            ],\n        )\n\n    def test_csv(self):\n        text = to_csv([\"sku\", \"name\"], [[\"GLOVE-L\", \"Work gloves, large\"], [\"X-1\", None]])\n        self.assertEqual(text, 'sku,name\\r\\nGLOVE-L,\"Work gloves, large\"\\r\\nX-1,\\r\\n')\n\n    def test_sales(self):\n        catalog, ledger, book = build_depot()\n        order = book.create(\"Eve Electrics\", region=\"COAST\", day=2)\n        book.add_line(order.order_id, \"SAW-HAND\", 3)\n        book.confirm(order.order_id, day=2)\n        book.ship(order.order_id, {\"SAW-HAND\": 3}, day=3)\n        self.assertEqual(units_sold(book), {\"SAW-HAND\": 3})\n        self.assertEqual(top_products(book), [(\"SAW-HAND\", \"Hand saw 500 mm\", 3)])\n        self.assertEqual(revenue_by_group(book), {\"retail\": 7200})\n        self.assertIn(\"3/3 shipped\", order_summary(order))\n\n    def test_stock_rows(self):\n        catalog, ledger, book = build_depot()\n        rows = stock_rows(ledger, catalog, day=1)\n        self.assertEqual(rows[0], (\"BOLT-M8-40\", \"Hex bolt M8 x 40\", 500, 0, 500, 9000))\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+   "tests/test_stock.py": "import unittest\n\nfrom depot.stock import InsufficientStock, StockLedger\n\n\nclass StockTests(unittest.TestCase):\n    def test_holds_and_picks(self):\n        ledger = StockLedger()\n        ledger.receive(\"CABLE-2M\", 30, day=1, cost_cents=520)\n        ledger.reserve(\"SO-0001\", \"CABLE-2M\", 12, day=2)\n        self.assertEqual((ledger.on_hand(\"CABLE-2M\"), ledger.reserved(\"CABLE-2M\")), (30, 12))\n        self.assertEqual(ledger.available(\"CABLE-2M\", day=2), 18)\n        self.assertEqual(ledger.pick(\"SO-0001\", \"CABLE-2M\", 5, day=3), [(1, 5, 520)])\n        self.assertEqual(ledger.held(\"SO-0001\"), 7)\n        self.assertEqual(ledger.release(\"SO-0001\", day=4), 7)\n        self.assertEqual(ledger.available(\"CABLE-2M\", day=4), 25)\n\n    def test_refuses_more_than_available(self):\n        ledger = StockLedger()\n        ledger.receive(\"CABLE-2M\", 3, day=1, cost_cents=520)\n        with self.assertRaises(InsufficientStock) as caught:\n            ledger.reserve(\"SO-0001\", \"CABLE-2M\", 4, day=1)\n        self.assertEqual(caught.exception.available, 3)\n        self.assertEqual(ledger.reserved(\"CABLE-2M\"), 0)\n\n    def test_expiry(self):\n        ledger = StockLedger()\n        ledger.receive(\"PAINT-WHT-5L\", 10, day=1, cost_cents=1900, expires_day=30)\n        self.assertEqual(ledger.available(\"PAINT-WHT-5L\", day=30), 10)\n        self.assertEqual(ledger.available(\"PAINT-WHT-5L\", day=31), 0)\n        self.assertEqual(ledger.write_off_expired(day=31), {\"PAINT-WHT-5L\": 10})\n        self.assertEqual(ledger.on_hand(\"PAINT-WHT-5L\"), 0)\n\n    def test_adjust(self):\n        ledger = StockLedger()\n        ledger.receive(\"GLOVE-L\", 40, day=1, cost_cents=410)\n        ledger.adjust(\"GLOVE-L\", -3, day=2, reason=\"damaged\")\n        ledger.adjust(\"GLOVE-L\", 1, day=2, reason=\"found\")\n        self.assertEqual(ledger.on_hand(\"GLOVE-L\"), 38)\n        self.assertEqual(ledger.valuation(\"GLOVE-L\"), 38 * 410)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
+ },
+ "by_arm": {
+  "current": {
+   "sessions": 4,
+   "prompts": 40,
+   "prompts_passed": {
+    "passed": 37,
+    "of": 40,
+    "rate": 0.925,
+    "ci95": [
+     0.801,
+     0.974
+    ]
+   },
+   "tickets_passing_at_end": {
+    "passed": 38,
+    "of": 40,
+    "rate": 0.95,
+    "ci95": [
+     0.835,
+     0.986
+    ]
+   },
+   "sessions_with_public_tests_passing_at_end": 3,
+   "how_prompts_ended": {
+    "complete": 33,
+    "iteration_limit": 5,
+    "time_limit": 2
+   },
+   "minutes": 61.1,
+   "model_requests": 332,
+   "summary_requests": 10,
+   "minutes_in_summary_requests": 4.8,
+   "input_tokens": 4357441,
+   "uncached_input_tokens": 1574615,
+   "cache_read_ratio": 0.639,
+   "output_tokens": 58164,
+   "prune_events": 40,
+   "outputs_cleared": 89,
+   "summaries": 10,
+   "unchanged_notes": 29,
+   "read_file_calls": 139,
+   "repeat_reads_served_in_full": 41,
+   "tool_errors": 67,
+   "edits_refused_until_reread": 0,
+   "passed_by_prompt_position": {
+    "1": [
+     4,
+     4
+    ],
+    "2": [
+     4,
+     4
+    ],
+    "3": [
+     4,
+     4
+    ],
+    "4": [
+     4,
+     4
+    ],
+    "5": [
+     3,
+     4
+    ],
+    "6": [
+     4,
+     4
+    ],
+    "7": [
+     3,
+     4
+    ],
+    "8": [
+     4,
+     4
+    ],
+    "9": [
+     3,
+     4
+    ],
+    "10": [
+     4,
+     4
+    ]
+   },
+   "passed_by_ticket": {
+    "allocate": [
+     4,
+     4
+    ],
+    "cancel": [
+     2,
+     4
+    ],
+    "cap": [
+     4,
+     4
+    ],
+    "confirm": [
+     4,
+     4
+    ],
+    "csv": [
+     4,
+     4
+    ],
+    "fefo": [
+     4,
+     4
+    ],
+    "search": [
+     4,
+     4
+    ],
+    "tier": [
+     4,
+     4
+    ],
+    "top": [
+     3,
+     4
+    ],
+    "valuation": [
+     4,
+     4
+    ]
+   }
+  },
+  "baseline": {
+   "sessions": 4,
+   "prompts": 40,
+   "prompts_passed": {
+    "passed": 28,
+    "of": 40,
+    "rate": 0.7,
+    "ci95": [
+     0.546,
+     0.819
+    ]
+   },
+   "tickets_passing_at_end": {
+    "passed": 24,
+    "of": 40,
+    "rate": 0.6,
+    "ci95": [
+     0.446,
+     0.737
+    ]
+   },
+   "sessions_with_public_tests_passing_at_end": 0,
+   "how_prompts_ended": {
+    "complete": 25,
+    "time_limit": 3,
+    "iteration_limit": 8,
+    "error": 4
+   },
+   "minutes": 87.3,
+   "model_requests": 417,
+   "summary_requests": 47,
+   "minutes_in_summary_requests": 18.4,
+   "input_tokens": 5144795,
+   "uncached_input_tokens": 2480933,
+   "cache_read_ratio": 0.518,
+   "output_tokens": 90689,
+   "prune_events": 0,
+   "outputs_cleared": 0,
+   "summaries": 46,
+   "unchanged_notes": 0,
+   "read_file_calls": 182,
+   "repeat_reads_served_in_full": 129,
+   "tool_errors": 88,
+   "edits_refused_until_reread": 0,
+   "passed_by_prompt_position": {
+    "1": [
+     4,
+     4
+    ],
+    "2": [
+     4,
+     4
+    ],
+    "3": [
+     4,
+     4
+    ],
+    "4": [
+     4,
+     4
+    ],
+    "5": [
+     3,
+     4
+    ],
+    "6": [
+     4,
+     4
+    ],
+    "7": [
+     0,
+     4
+    ],
+    "8": [
+     3,
+     4
+    ],
+    "9": [
+     1,
+     4
+    ],
+    "10": [
+     1,
+     4
+    ]
+   },
+   "passed_by_ticket": {
+    "allocate": [
+     3,
+     4
+    ],
+    "cancel": [
+     0,
+     4
+    ],
+    "cap": [
+     4,
+     4
+    ],
+    "confirm": [
+     4,
+     4
+    ],
+    "csv": [
+     3,
+     4
+    ],
+    "fefo": [
+     4,
+     4
+    ],
+    "search": [
+     4,
+     4
+    ],
+    "tier": [
+     4,
+     4
+    ],
+    "top": [
+     1,
+     4
+    ],
+    "valuation": [
+     1,
+     4
+    ]
+   }
+  }
+ },
+ "comparison": {
+  "prompts_passed": {
+   "current": 37,
+   "baseline": 28,
+   "of_each": 40,
+   "difference_points": 22.5,
+   "fisher_exact_p": 0.0198
+  },
+  "tickets_passing_at_end": {
+   "current": 38,
+   "baseline": 24,
+   "of_each": 40,
+   "difference_points": 35.0,
+   "fisher_exact_p": 0.0003
+  }
+ },
+ "paired_sessions": [
+  {
+   "repeat": 1,
+   "order": "grouped",
+   "prompts_passed": {
+    "current": 9,
+    "baseline": 9
+   },
+   "tickets_passing_at_end": {
+    "current": 10,
+    "baseline": 8
+   },
+   "model_requests": {
+    "current": 99,
+    "baseline": 86
+   },
+   "seconds": {
+    "current": 954.29,
+    "baseline": 1240.36
+   },
+   "input_tokens": {
+    "current": 1307993,
+    "baseline": 1028249
+   },
+   "uncached_input_tokens": {
+    "current": 497012,
+    "baseline": 450115
+   },
+   "output_tokens": {
+    "current": 17926,
+    "baseline": 17497
+   }
+  },
+  {
+   "repeat": 1,
+   "order": "interleaved",
+   "prompts_passed": {
+    "current": 10,
+    "baseline": 6
+   },
+   "tickets_passing_at_end": {
+    "current": 10,
+    "baseline": 7
+   },
+   "model_requests": {
+    "current": 75,
+    "baseline": 130
+   },
+   "seconds": {
+    "current": 690.89,
+    "baseline": 1497.54
+   },
+   "input_tokens": {
+    "current": 982356,
+    "baseline": 1617572
+   },
+   "uncached_input_tokens": {
+    "current": 341404,
+    "baseline": 846794
+   },
+   "output_tokens": {
+    "current": 12124,
+    "baseline": 29936
+   }
+  },
+  {
+   "repeat": 2,
+   "order": "grouped",
+   "prompts_passed": {
+    "current": 9,
+    "baseline": 6
+   },
+   "tickets_passing_at_end": {
+    "current": 9,
+    "baseline": 6
+   },
+   "model_requests": {
+    "current": 80,
+    "baseline": 111
+   },
+   "seconds": {
+    "current": 1051.33,
+    "baseline": 1651.02
+   },
+   "input_tokens": {
+    "current": 1061420,
+    "baseline": 1361916
+   },
+   "uncached_input_tokens": {
+    "current": 385477,
+    "baseline": 641863
+   },
+   "output_tokens": {
+    "current": 13888,
+    "baseline": 27159
+   }
+  },
+  {
+   "repeat": 2,
+   "order": "interleaved",
+   "prompts_passed": {
+    "current": 9,
+    "baseline": 7
+   },
+   "tickets_passing_at_end": {
+    "current": 9,
+    "baseline": 3
+   },
+   "model_requests": {
+    "current": 78,
+    "baseline": 90
+   },
+   "seconds": {
+    "current": 969.6,
+    "baseline": 846.87
+   },
+   "input_tokens": {
+    "current": 1005672,
+    "baseline": 1137058
+   },
+   "uncached_input_tokens": {
+    "current": 350722,
+    "baseline": 542161
+   },
+   "output_tokens": {
+    "current": 14226,
+    "baseline": 16097
+   }
+  }
+ ],
+ "mechanisms": {
+  "current": {
+   "sessions": 4,
+   "ordinary_requests": {
+    "count": 276,
+    "median_uncached_input_tokens": 3283,
+    "median_seconds": 6.6
+   },
+   "first_request_after_a_rewrite": {
+    "prune": {
+     "count": 34,
+     "median_uncached_input_tokens": 10129,
+     "median_prompt_tokens": 14196,
+     "median_seconds": 12.7,
+     "total_uncached_input_tokens": 333208
+    },
+    "summary": {
+     "count": 10,
+     "median_uncached_input_tokens": 6985,
+     "median_prompt_tokens": 6989,
+     "median_seconds": 8.1,
+     "total_uncached_input_tokens": 67151
+    }
+   },
+   "summary_requests": {
+    "seconds": 290.7,
+    "output_tokens": 4059
+   },
+   "characters_read": 590373,
+   "characters_read_again_in_full": 309661,
+   "characters_saved_by_unchanged_notes": 213910,
+   "what_followed_an_unchanged_note": {
+    "read the same file again: some new lines, some it already had": 7,
+    "read the same file again: another range it had, another note": 13,
+    "finished the prompt": 1,
+    "edited a file": 3,
+    "ran the tests": 2,
+    "read the same file again: only lines it already had": 2
+   },
+   "lines_in_reads_that_followed_a_note": {
+    "already_shown": 679,
+    "new": 502
+   }
+  },
+  "baseline": {
+   "sessions": 4,
+   "ordinary_requests": {
+    "count": 322,
+    "median_uncached_input_tokens": 4380,
+    "median_seconds": 6.9
+   },
+   "first_request_after_a_rewrite": {
+    "summary": {
+     "count": 46,
+     "median_uncached_input_tokens": 8003,
+     "median_prompt_tokens": 8625,
+     "median_seconds": 9.4,
+     "total_uncached_input_tokens": 384436
+    }
+   },
+   "summary_requests": {
+    "seconds": 1105.7,
+    "output_tokens": 17480
+   },
+   "characters_read": 1202184,
+   "characters_read_again_in_full": 998950,
+   "characters_saved_by_unchanged_notes": 0,
+   "what_followed_an_unchanged_note": {},
+   "lines_in_reads_that_followed_a_note": {
+    "already_shown": 0,
+    "new": 0
+   }
+  }
+ },
+ "regressions": [
+  {
+   "session": "r1-grouped-baseline",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    2,
+    2
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false
+   ],
+   "tickets_failing_at_end": [
+    "top",
+    "cancel"
+   ],
+   "regressed_by_the_end": [
+    "top"
+   ],
+   "fixed_by_a_later_prompt": []
+  },
+  {
+   "session": "r1-grouped-current",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    true,
+    true,
+    true
+   ],
+   "tickets_failing_at_end": [],
+   "regressed_by_the_end": [],
+   "fixed_by_a_later_prompt": [
+    "cancel"
+   ]
+  },
+  {
+   "session": "r1-interleaved-baseline",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    2
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "tickets_failing_at_end": [
+    "valuation",
+    "cancel",
+    "top"
+   ],
+   "regressed_by_the_end": [],
+   "fixed_by_a_later_prompt": [
+    "allocate"
+   ]
+  },
+  {
+   "session": "r1-interleaved-current",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "tickets_failing_at_end": [],
+   "regressed_by_the_end": [],
+   "fixed_by_a_later_prompt": []
+  },
+  {
+   "session": "r2-grouped-baseline",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    2,
+    2,
+    3
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "tickets_failing_at_end": [
+    "top",
+    "cancel",
+    "valuation",
+    "csv"
+   ],
+   "regressed_by_the_end": [],
+   "fixed_by_a_later_prompt": []
+  },
+  {
+   "session": "r2-grouped-current",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "tickets_failing_at_end": [
+    "top"
+   ],
+   "regressed_by_the_end": [],
+   "fixed_by_a_later_prompt": []
+  },
+  {
+   "session": "r2-interleaved-baseline",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    5,
+    6
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false
+   ],
+   "tickets_failing_at_end": [
+    "cap",
+    "search",
+    "confirm",
+    "tier",
+    "valuation",
+    "cancel",
+    "top"
+   ],
+   "regressed_by_the_end": [
+    "cap",
+    "search",
+    "confirm",
+    "tier"
+   ],
+   "fixed_by_a_later_prompt": []
+  },
+  {
+   "session": "r2-interleaved-current",
+   "earlier_tickets_failing_after_each_prompt": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "public_tests_pass_after_each_prompt": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false
+   ],
+   "tickets_failing_at_end": [
+    "cancel"
+   ],
+   "regressed_by_the_end": [],
+   "fixed_by_a_later_prompt": []
+  }
+ ],
+ "whole_file_writes": [
+  {
+   "session": "r2-grouped-baseline",
+   "prompt": 4,
+   "path": "depot/money.py",
+   "lines_written": 58,
+   "lines_in_the_original_file": 115,
+   "seconds_after_the_last_summary": 37
+  },
+  {
+   "session": "r2-grouped-baseline",
+   "prompt": 4,
+   "path": "depot/money.py",
+   "lines_written": 132,
+   "lines_in_the_original_file": 115,
+   "seconds_after_the_last_summary": 81
+  },
+  {
+   "session": "r2-interleaved-baseline",
+   "prompt": 9,
+   "path": "depot/orders.py",
+   "lines_written": 43,
+   "lines_in_the_original_file": 240,
+   "seconds_after_the_last_summary": 23
+  }
+ ],
+ "denied_actions": [
+  {
+   "session": "r1-interleaved-baseline",
+   "tool": "run_shell",
+   "request": "python3 -B -m unittest discover -s tests -q -p \"test_ticket_allocate.py\"",
+   "times": 11
+  },
+  {
+   "session": "r1-interleaved-baseline",
+   "tool": "run_shell",
+   "request": "python3 -B -m unittest discover -s tests -q -p \"test_ticket_cancel.py\"",
+   "times": 3
+  }
+ ],
+ "token_estimates": {
+  "requests_compared": 688,
+  "median_estimate_over_provider_count": 1.2,
+  "range": [
+   1.1,
+   1.46
+  ],
+  "note": "The harness estimates prompt size from character counts. Clearing or summarizing starts when the estimate plus the output allowance exceeds 80% of the working context, so with estimates this far above the model's own count it starts earlier than 80%."
+ },
+ "session_level_test": {
+  "pairs": 4,
+  "pairs_where_current_had_more_tickets_passing_at_end": 4,
+  "pairs_where_current_passed_more_prompts": 3,
+  "pairs_tied_on_prompts_passed": 1,
+  "note": "A sign test on four pairs cannot give a two-sided p below 0.125. The Fisher tests in 'comparison' treat prompts as independent, which they are not within a session."
+ },
+ "limits": [
+  "one model, one machine, one project, two ticket orders, four sessions per arm",
+  "prompts within a session are not independent of each other",
+  "the working context was set to 32,768 tokens, half of Gemma's tested setting, so that the threshold was reached within ten prompts; with a larger context both behaviors fire later and less often",
+  "the two behaviors were switched off together, so their separate effects are not measured",
+  "each prompt stopped at 300 seconds or 16 model requests; a person could have continued it",
+  "other work ran on the machine, mostly during the first repeat, so wall-clock times are noisy; request and token counts are less affected, though a slow machine reaches the time limit sooner",
+  "raw events and saved workspaces stay in an ignored local results folder"
+ ],
+ "sessions": [
+  {
+   "session": "r1-grouped-baseline",
+   "repeat": 1,
+   "order": "grouped",
+   "arm": "baseline",
+   "load_average_at_start": 21.74,
+   "prompts": 10,
+   "prompts_passed": 9,
+   "tickets_passing_at_end": 8,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 8,
+    "time_limit": 2
+   },
+   "seconds": 1240.36,
+   "model_requests": 86,
+   "summary_requests": 8,
+   "seconds_in_summary_requests": 225.3,
+   "input_tokens": 1028249,
+   "cache_read_input_tokens": 578134,
+   "uncached_input_tokens": 450115,
+   "output_tokens": 17497,
+   "largest_prompt_tokens": 18882,
+   "prune_events": 0,
+   "outputs_cleared": 0,
+   "estimated_tokens_before_and_after_each_prune": [],
+   "summaries": 7,
+   "unchanged_notes": 0,
+   "read_file_calls": 31,
+   "repeat_reads_served_in_full": 18,
+   "tool_errors": 16,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 31,
+    "run_shell": 19,
+    "edit_file": 19
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 36.03,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 24851,
+     "cache_read_input_tokens": 5919,
+     "output_tokens": 357,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 68.35,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 55675,
+     "cache_read_input_tokens": 37466,
+     "output_tokens": 1080,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 186.98,
+     "model_requests": 10,
+     "summary_requests": 1,
+     "input_tokens": 129386,
+     "cache_read_input_tokens": 63724,
+     "output_tokens": 2180,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "allocate",
+     "ended": "time_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 300.23,
+     "model_requests": 16,
+     "summary_requests": 2,
+     "input_tokens": 206860,
+     "cache_read_input_tokens": 117621,
+     "output_tokens": 4511,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 7,
+     "repeat_reads_served_in_full": 5,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "top",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 103.32,
+     "model_requests": 9,
+     "summary_requests": 1,
+     "input_tokens": 100536,
+     "cache_read_input_tokens": 59076,
+     "output_tokens": 1367,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 91.12,
+     "model_requests": 7,
+     "summary_requests": 1,
+     "input_tokens": 100300,
+     "cache_read_input_tokens": 59614,
+     "output_tokens": 972,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "cancel",
+     "ended": "time_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": false,
+     "seconds": 300.31,
+     "model_requests": 15,
+     "summary_requests": 2,
+     "input_tokens": 186450,
+     "cache_read_input_tokens": 101039,
+     "output_tokens": 4791,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 2,
+     "unchanged_notes": 0,
+     "read_file_calls": 6,
+     "repeat_reads_served_in_full": 5,
+     "tool_errors": 5,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": false,
+     "seconds": 66.88,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 60090,
+     "cache_read_input_tokens": 30599,
+     "output_tokens": 769,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 64.71,
+     "model_requests": 8,
+     "summary_requests": 1,
+     "input_tokens": 99031,
+     "cache_read_input_tokens": 51587,
+     "output_tokens": 1029,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": false,
+     "seconds": 22.21,
+     "model_requests": 4,
+     "summary_requests": 0,
+     "input_tokens": 65070,
+     "cache_read_input_tokens": 51489,
+     "output_tokens": 441,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r1-grouped-current",
+   "repeat": 1,
+   "order": "grouped",
+   "arm": "current",
+   "load_average_at_start": 25.36,
+   "prompts": 10,
+   "prompts_passed": 9,
+   "tickets_passing_at_end": 10,
+   "public_tests_pass_at_end": true,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 8,
+    "iteration_limit": 2
+   },
+   "seconds": 954.29,
+   "model_requests": 99,
+   "summary_requests": 3,
+   "seconds_in_summary_requests": 67.5,
+   "input_tokens": 1307993,
+   "cache_read_input_tokens": 810981,
+   "uncached_input_tokens": 497012,
+   "output_tokens": 17926,
+   "largest_prompt_tokens": 18735,
+   "prune_events": 15,
+   "outputs_cleared": 30,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     23470,
+     16707
+    ],
+    [
+     24184,
+     20817
+    ],
+    [
+     22872,
+     19940
+    ],
+    [
+     22327,
+     17851
+    ],
+    [
+     22309,
+     20866
+    ],
+    [
+     22547,
+     22136
+    ],
+    [
+     22628,
+     15072
+    ],
+    [
+     22805,
+     18461
+    ],
+    [
+     24303,
+     21371
+    ],
+    [
+     22519,
+     14282
+    ],
+    [
+     22249,
+     19432
+    ],
+    [
+     22534,
+     22066
+    ],
+    [
+     23849,
+     22317
+    ],
+    [
+     22689,
+     16711
+    ],
+    [
+     22412,
+     18134
+    ]
+   ],
+   "summaries": 3,
+   "unchanged_notes": 8,
+   "read_file_calls": 41,
+   "repeat_reads_served_in_full": 13,
+   "tool_errors": 25,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 41,
+    "run_shell": 20,
+    "edit_file": 27
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 29.33,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 24849,
+     "cache_read_input_tokens": 10581,
+     "output_tokens": 330,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 54.43,
+     "model_requests": 8,
+     "summary_requests": 0,
+     "input_tokens": 82903,
+     "cache_read_input_tokens": 59192,
+     "output_tokens": 1024,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 118.44,
+     "model_requests": 13,
+     "summary_requests": 0,
+     "input_tokens": 213877,
+     "cache_read_input_tokens": 121965,
+     "output_tokens": 1266,
+     "prune_events": 4,
+     "outputs_cleared": 8,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 5,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 129.72,
+     "model_requests": 14,
+     "summary_requests": 1,
+     "input_tokens": 176796,
+     "cache_read_input_tokens": 107980,
+     "output_tokens": 2185,
+     "prune_events": 2,
+     "outputs_cleared": 2,
+     "summaries": 1,
+     "unchanged_notes": 3,
+     "read_file_calls": 7,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "top",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 74.27,
+     "model_requests": 10,
+     "summary_requests": 0,
+     "input_tokens": 156154,
+     "cache_read_input_tokens": 110172,
+     "output_tokens": 1197,
+     "prune_events": 1,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 5,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 47.58,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 78649,
+     "cache_read_input_tokens": 47921,
+     "output_tokens": 627,
+     "prune_events": 1,
+     "outputs_cleared": 2,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "cancel",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 193.83,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 224114,
+     "cache_read_input_tokens": 143990,
+     "output_tokens": 5459,
+     "prune_events": 1,
+     "outputs_cleared": 1,
+     "summaries": 1,
+     "unchanged_notes": 2,
+     "read_file_calls": 7,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 8,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "search",
+     "ended": "iteration_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": true,
+     "seconds": 203.08,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 192461,
+     "cache_read_input_tokens": 106223,
+     "output_tokens": 4977,
+     "prune_events": 4,
+     "outputs_cleared": 7,
+     "summaries": 1,
+     "unchanged_notes": 1,
+     "read_file_calls": 6,
+     "repeat_reads_served_in_full": 4,
+     "tool_errors": 7,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": true,
+     "seconds": 55.02,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 83290,
+     "cache_read_input_tokens": 50085,
+     "output_tokens": 494,
+     "prune_events": 1,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 9,
+     "public_tests_pass": true,
+     "seconds": 48.39,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 74900,
+     "cache_read_input_tokens": 52872,
+     "output_tokens": 367,
+     "prune_events": 1,
+     "outputs_cleared": 2,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r1-interleaved-baseline",
+   "repeat": 1,
+   "order": "interleaved",
+   "arm": "baseline",
+   "load_average_at_start": 39.78,
+   "prompts": 10,
+   "prompts_passed": 6,
+   "tickets_passing_at_end": 7,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 3,
+    "iteration_limit": 5,
+    "error": 2
+   },
+   "seconds": 1497.54,
+   "model_requests": 130,
+   "summary_requests": 16,
+   "seconds_in_summary_requests": 350.6,
+   "input_tokens": 1617572,
+   "cache_read_input_tokens": 770778,
+   "uncached_input_tokens": 846794,
+   "output_tokens": 29936,
+   "largest_prompt_tokens": 18913,
+   "prune_events": 0,
+   "outputs_cleared": 0,
+   "estimated_tokens_before_and_after_each_prune": [],
+   "summaries": 16,
+   "unchanged_notes": 0,
+   "read_file_calls": 63,
+   "repeat_reads_served_in_full": 49,
+   "tool_errors": 34,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 63,
+    "run_shell": 28,
+    "edit_file": 18
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 32.52,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 26933,
+     "cache_read_input_tokens": 6365,
+     "output_tokens": 600,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 49.7,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 70488,
+     "cache_read_input_tokens": 46477,
+     "output_tokens": 941,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 69.96,
+     "model_requests": 6,
+     "summary_requests": 1,
+     "input_tokens": 80137,
+     "cache_read_input_tokens": 36999,
+     "output_tokens": 929,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "confirm",
+     "ended": "iteration_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 215.51,
+     "model_requests": 16,
+     "summary_requests": 2,
+     "input_tokens": 201463,
+     "cache_read_input_tokens": 95419,
+     "output_tokens": 4517,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 2,
+     "unchanged_notes": 0,
+     "read_file_calls": 8,
+     "repeat_reads_served_in_full": 6,
+     "tool_errors": 4,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "csv",
+     "ended": "iteration_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": false,
+     "seconds": 122.44,
+     "model_requests": 16,
+     "summary_requests": 2,
+     "input_tokens": 209133,
+     "cache_read_input_tokens": 112666,
+     "output_tokens": 1354,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 2,
+     "unchanged_notes": 0,
+     "read_file_calls": 10,
+     "repeat_reads_served_in_full": 8,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "tier",
+     "ended": "iteration_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": false,
+     "seconds": 182.23,
+     "model_requests": 16,
+     "summary_requests": 2,
+     "input_tokens": 219298,
+     "cache_read_input_tokens": 120031,
+     "output_tokens": 4465,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 2,
+     "unchanged_notes": 0,
+     "read_file_calls": 5,
+     "repeat_reads_served_in_full": 4,
+     "tool_errors": 8,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "valuation",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 172.61,
+     "model_requests": 16,
+     "summary_requests": 3,
+     "input_tokens": 212170,
+     "cache_read_input_tokens": 56850,
+     "output_tokens": 1431,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 3,
+     "unchanged_notes": 0,
+     "read_file_calls": 11,
+     "repeat_reads_served_in_full": 11,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "allocate",
+     "ended": "error",
+     "passed": false,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 168.32,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 170428,
+     "cache_read_input_tokens": 103038,
+     "output_tokens": 4983,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 11,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "cancel",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": false,
+     "seconds": 228.07,
+     "model_requests": 16,
+     "summary_requests": 2,
+     "input_tokens": 219926,
+     "cache_read_input_tokens": 102843,
+     "output_tokens": 4044,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 2,
+     "unchanged_notes": 0,
+     "read_file_calls": 8,
+     "repeat_reads_served_in_full": 7,
+     "tool_errors": 4,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "top",
+     "ended": "error",
+     "passed": false,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": false,
+     "seconds": 255.99,
+     "model_requests": 16,
+     "summary_requests": 3,
+     "input_tokens": 207596,
+     "cache_read_input_tokens": 90090,
+     "output_tokens": 6672,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 3,
+     "unchanged_notes": 0,
+     "read_file_calls": 11,
+     "repeat_reads_served_in_full": 11,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r1-interleaved-current",
+   "repeat": 1,
+   "order": "interleaved",
+   "arm": "current",
+   "load_average_at_start": 21.34,
+   "prompts": 10,
+   "prompts_passed": 10,
+   "tickets_passing_at_end": 10,
+   "public_tests_pass_at_end": true,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 9,
+    "iteration_limit": 1
+   },
+   "seconds": 690.89,
+   "model_requests": 75,
+   "summary_requests": 2,
+   "seconds_in_summary_requests": 51.7,
+   "input_tokens": 982356,
+   "cache_read_input_tokens": 640952,
+   "uncached_input_tokens": 341404,
+   "output_tokens": 12124,
+   "largest_prompt_tokens": 18491,
+   "prune_events": 7,
+   "outputs_cleared": 19,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     22528,
+     14038
+    ],
+    [
+     22223,
+     19276
+    ],
+    [
+     23579,
+     22127
+    ],
+    [
+     24602,
+     14592
+    ],
+    [
+     23577,
+     18881
+    ],
+    [
+     24900,
+     21033
+    ],
+    [
+     22421,
+     10889
+    ]
+   ],
+   "summaries": 2,
+   "unchanged_notes": 9,
+   "read_file_calls": 32,
+   "repeat_reads_served_in_full": 9,
+   "tool_errors": 11,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 32,
+    "run_shell": 16,
+    "edit_file": 15
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 32.53,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 27316,
+     "cache_read_input_tokens": 9535,
+     "output_tokens": 669,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 41.73,
+     "model_requests": 8,
+     "summary_requests": 0,
+     "input_tokens": 87439,
+     "cache_read_input_tokens": 66643,
+     "output_tokens": 968,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 5,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 35.05,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 80859,
+     "cache_read_input_tokens": 64479,
+     "output_tokens": 720,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 41.29,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 66955,
+     "cache_read_input_tokens": 42223,
+     "output_tokens": 783,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 29.98,
+     "model_requests": 4,
+     "summary_requests": 0,
+     "input_tokens": 64684,
+     "cache_read_input_tokens": 47963,
+     "output_tokens": 405,
+     "prune_events": 1,
+     "outputs_cleared": 1,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 69.24,
+     "model_requests": 7,
+     "summary_requests": 1,
+     "input_tokens": 75837,
+     "cache_read_input_tokens": 27003,
+     "output_tokens": 770,
+     "prune_events": 1,
+     "outputs_cleared": 1,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": true,
+     "seconds": 47.64,
+     "model_requests": 7,
+     "summary_requests": 0,
+     "input_tokens": 99747,
+     "cache_read_input_tokens": 74413,
+     "output_tokens": 527,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": true,
+     "seconds": 129.96,
+     "model_requests": 12,
+     "summary_requests": 0,
+     "input_tokens": 185189,
+     "cache_read_input_tokens": 120762,
+     "output_tokens": 2982,
+     "prune_events": 2,
+     "outputs_cleared": 7,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 3,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "cancel",
+     "ended": "iteration_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": true,
+     "seconds": 202.46,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 246608,
+     "cache_read_input_tokens": 165661,
+     "output_tokens": 3432,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 1,
+     "unchanged_notes": 7,
+     "read_file_calls": 10,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "top",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 9,
+     "public_tests_pass": true,
+     "seconds": 60.83,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 47722,
+     "cache_read_input_tokens": 22270,
+     "output_tokens": 868,
+     "prune_events": 1,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r2-grouped-baseline",
+   "repeat": 2,
+   "order": "grouped",
+   "arm": "baseline",
+   "load_average_at_start": 10.89,
+   "prompts": 10,
+   "prompts_passed": 6,
+   "tickets_passing_at_end": 6,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 6,
+    "error": 1,
+    "time_limit": 1,
+    "iteration_limit": 2
+   },
+   "seconds": 1651.02,
+   "model_requests": 111,
+   "summary_requests": 12,
+   "seconds_in_summary_requests": 337.0,
+   "input_tokens": 1361916,
+   "cache_read_input_tokens": 720053,
+   "uncached_input_tokens": 641863,
+   "output_tokens": 27159,
+   "largest_prompt_tokens": 19131,
+   "prune_events": 0,
+   "outputs_cleared": 0,
+   "estimated_tokens_before_and_after_each_prune": [],
+   "summaries": 12,
+   "unchanged_notes": 0,
+   "read_file_calls": 47,
+   "repeat_reads_served_in_full": 34,
+   "tool_errors": 29,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 47,
+    "run_shell": 22,
+    "edit_file": 19,
+    "write_file": 3
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 29.85,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 24856,
+     "cache_read_input_tokens": 8890,
+     "output_tokens": 311,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 46.61,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 57403,
+     "cache_read_input_tokens": 41188,
+     "output_tokens": 865,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 114.22,
+     "model_requests": 9,
+     "summary_requests": 1,
+     "input_tokens": 123067,
+     "cache_read_input_tokens": 73092,
+     "output_tokens": 2243,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 139.64,
+     "model_requests": 11,
+     "summary_requests": 1,
+     "input_tokens": 145567,
+     "cache_read_input_tokens": 85361,
+     "output_tokens": 2744,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 5,
+     "repeat_reads_served_in_full": 3,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "top",
+     "ended": "error",
+     "passed": false,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": false,
+     "seconds": 281.62,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 210946,
+     "cache_read_input_tokens": 141069,
+     "output_tokens": 6313,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 6,
+     "repeat_reads_served_in_full": 4,
+     "tool_errors": 7,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": false,
+     "seconds": 110.11,
+     "model_requests": 9,
+     "summary_requests": 1,
+     "input_tokens": 105614,
+     "cache_read_input_tokens": 55934,
+     "output_tokens": 1335,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "cancel",
+     "ended": "time_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": false,
+     "seconds": 300.48,
+     "model_requests": 15,
+     "summary_requests": 1,
+     "input_tokens": 183601,
+     "cache_read_input_tokens": 113531,
+     "output_tokens": 6559,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 9,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": false,
+     "seconds": 122.61,
+     "model_requests": 7,
+     "summary_requests": 1,
+     "input_tokens": 80177,
+     "cache_read_input_tokens": 17542,
+     "output_tokens": 1182,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "valuation",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 206.23,
+     "model_requests": 16,
+     "summary_requests": 3,
+     "input_tokens": 213479,
+     "cache_read_input_tokens": 96432,
+     "output_tokens": 1285,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 3,
+     "unchanged_notes": 0,
+     "read_file_calls": 12,
+     "repeat_reads_served_in_full": 11,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "csv",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 299.39,
+     "model_requests": 16,
+     "summary_requests": 3,
+     "input_tokens": 217206,
+     "cache_read_input_tokens": 87014,
+     "output_tokens": 4322,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 3,
+     "unchanged_notes": 0,
+     "read_file_calls": 10,
+     "repeat_reads_served_in_full": 9,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r2-grouped-current",
+   "repeat": 2,
+   "order": "grouped",
+   "arm": "current",
+   "load_average_at_start": 23.11,
+   "prompts": 10,
+   "prompts_passed": 9,
+   "tickets_passing_at_end": 9,
+   "public_tests_pass_at_end": true,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 8,
+    "time_limit": 1,
+    "iteration_limit": 1
+   },
+   "seconds": 1051.33,
+   "model_requests": 80,
+   "summary_requests": 2,
+   "seconds_in_summary_requests": 73.9,
+   "input_tokens": 1061420,
+   "cache_read_input_tokens": 675943,
+   "uncached_input_tokens": 385477,
+   "output_tokens": 13888,
+   "largest_prompt_tokens": 18985,
+   "prune_events": 9,
+   "outputs_cleared": 22,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     23972,
+     18414
+    ],
+    [
+     22299,
+     15762
+    ],
+    [
+     22166,
+     19074
+    ],
+    [
+     22341,
+     16301
+    ],
+    [
+     22568,
+     16546
+    ],
+    [
+     23118,
+     20186
+    ],
+    [
+     24529,
+     24108
+    ],
+    [
+     22374,
+     14498
+    ],
+    [
+     22683,
+     16831
+    ]
+   ],
+   "summaries": 2,
+   "unchanged_notes": 6,
+   "read_file_calls": 33,
+   "repeat_reads_served_in_full": 11,
+   "tool_errors": 16,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 33,
+    "run_shell": 16,
+    "edit_file": 20
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 31.9,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 24859,
+     "cache_read_input_tokens": 8896,
+     "output_tokens": 366,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 61.14,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 55382,
+     "cache_read_input_tokens": 36443,
+     "output_tokens": 1015,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "confirm",
+     "ended": "time_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 300.45,
+     "model_requests": 14,
+     "summary_requests": 0,
+     "input_tokens": 197829,
+     "cache_read_input_tokens": 118515,
+     "output_tokens": 4772,
+     "prune_events": 2,
+     "outputs_cleared": 5,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 8,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 132.4,
+     "model_requests": 8,
+     "summary_requests": 1,
+     "input_tokens": 104555,
+     "cache_read_input_tokens": 54277,
+     "output_tokens": 1690,
+     "prune_events": 1,
+     "outputs_cleared": 1,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "top",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 160.49,
+     "model_requests": 16,
+     "summary_requests": 0,
+     "input_tokens": 253730,
+     "cache_read_input_tokens": 191776,
+     "output_tokens": 1847,
+     "prune_events": 1,
+     "outputs_cleared": 5,
+     "summaries": 0,
+     "unchanged_notes": 5,
+     "read_file_calls": 10,
+     "repeat_reads_served_in_full": 3,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 75.6,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 80279,
+     "cache_read_input_tokens": 48828,
+     "output_tokens": 881,
+     "prune_events": 2,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "cancel",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 133.82,
+     "model_requests": 10,
+     "summary_requests": 1,
+     "input_tokens": 125164,
+     "cache_read_input_tokens": 68165,
+     "output_tokens": 1673,
+     "prune_events": 1,
+     "outputs_cleared": 1,
+     "summaries": 1,
+     "unchanged_notes": 1,
+     "read_file_calls": 5,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": true,
+     "seconds": 58.99,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 72320,
+     "cache_read_input_tokens": 45620,
+     "output_tokens": 704,
+     "prune_events": 1,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": true,
+     "seconds": 60.22,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 88456,
+     "cache_read_input_tokens": 59010,
+     "output_tokens": 541,
+     "prune_events": 1,
+     "outputs_cleared": 2,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": true,
+     "seconds": 36.1,
+     "model_requests": 4,
+     "summary_requests": 0,
+     "input_tokens": 58846,
+     "cache_read_input_tokens": 44413,
+     "output_tokens": 399,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r2-interleaved-baseline",
+   "repeat": 2,
+   "order": "interleaved",
+   "arm": "baseline",
+   "load_average_at_start": 4.01,
+   "prompts": 10,
+   "prompts_passed": 7,
+   "tickets_passing_at_end": 3,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 8,
+    "iteration_limit": 1,
+    "error": 1
+   },
+   "seconds": 846.87,
+   "model_requests": 90,
+   "summary_requests": 11,
+   "seconds_in_summary_requests": 192.8,
+   "input_tokens": 1137058,
+   "cache_read_input_tokens": 594897,
+   "uncached_input_tokens": 542161,
+   "output_tokens": 16097,
+   "largest_prompt_tokens": 19674,
+   "prune_events": 0,
+   "outputs_cleared": 0,
+   "estimated_tokens_before_and_after_each_prune": [],
+   "summaries": 11,
+   "unchanged_notes": 0,
+   "read_file_calls": 41,
+   "repeat_reads_served_in_full": 28,
+   "tool_errors": 9,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 41,
+    "run_shell": 14,
+    "edit_file": 12,
+    "write_file": 1,
+    "read_output": 1
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 31.98,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 26911,
+     "cache_read_input_tokens": 9531,
+     "output_tokens": 653,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 44.05,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 70973,
+     "cache_read_input_tokens": 47991,
+     "output_tokens": 930,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 69.83,
+     "model_requests": 8,
+     "summary_requests": 1,
+     "input_tokens": 103902,
+     "cache_read_input_tokens": 57111,
+     "output_tokens": 1024,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 51.36,
+     "model_requests": 10,
+     "summary_requests": 1,
+     "input_tokens": 127078,
+     "cache_read_input_tokens": 73938,
+     "output_tokens": 1762,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 15.9,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 63600,
+     "cache_read_input_tokens": 50674,
+     "output_tokens": 391,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 25.45,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 100054,
+     "cache_read_input_tokens": 83217,
+     "output_tokens": 682,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "valuation",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 189.8,
+     "model_requests": 16,
+     "summary_requests": 4,
+     "input_tokens": 193553,
+     "cache_read_input_tokens": 54444,
+     "output_tokens": 1298,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 4,
+     "unchanged_notes": 0,
+     "read_file_calls": 12,
+     "repeat_reads_served_in_full": 12,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 98.47,
+     "model_requests": 10,
+     "summary_requests": 1,
+     "input_tokens": 143414,
+     "cache_read_input_tokens": 77871,
+     "output_tokens": 1400,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 5,
+     "repeat_reads_served_in_full": 3,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "cancel",
+     "ended": "error",
+     "passed": false,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 250.19,
+     "model_requests": 16,
+     "summary_requests": 3,
+     "input_tokens": 218720,
+     "cache_read_input_tokens": 96144,
+     "output_tokens": 6572,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 3,
+     "unchanged_notes": 0,
+     "read_file_calls": 7,
+     "repeat_reads_served_in_full": 6,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "top",
+     "ended": "complete",
+     "passed": false,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 69.71,
+     "model_requests": 7,
+     "summary_requests": 1,
+     "input_tokens": 88853,
+     "cache_read_input_tokens": 43976,
+     "output_tokens": 1385,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r2-interleaved-current",
+   "repeat": 2,
+   "order": "interleaved",
+   "arm": "current",
+   "load_average_at_start": 27.99,
+   "prompts": 10,
+   "prompts_passed": 9,
+   "tickets_passing_at_end": 9,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 8,
+    "time_limit": 1,
+    "iteration_limit": 1
+   },
+   "seconds": 969.6,
+   "model_requests": 78,
+   "summary_requests": 3,
+   "seconds_in_summary_requests": 97.6,
+   "input_tokens": 1005672,
+   "cache_read_input_tokens": 654950,
+   "uncached_input_tokens": 350722,
+   "output_tokens": 14226,
+   "largest_prompt_tokens": 18722,
+   "prune_events": 9,
+   "outputs_cleared": 18,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     25306,
+     16816
+    ],
+    [
+     23212,
+     18813
+    ],
+    [
+     23413,
+     13529
+    ],
+    [
+     23078,
+     21140
+    ],
+    [
+     23711,
+     20814
+    ],
+    [
+     22414,
+     21594
+    ],
+    [
+     23603,
+     22667
+    ],
+    [
+     23401,
+     17271
+    ],
+    [
+     25428,
+     23683
+    ]
+   ],
+   "summaries": 3,
+   "unchanged_notes": 6,
+   "read_file_calls": 33,
+   "repeat_reads_served_in_full": 8,
+   "tool_errors": 15,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 33,
+    "run_shell": 16,
+    "edit_file": 17
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 43.63,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 26933,
+     "cache_read_input_tokens": 9531,
+     "output_tokens": 593,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 55.6,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 62574,
+     "cache_read_input_tokens": 45194,
+     "output_tokens": 921,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 59.95,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 78672,
+     "cache_read_input_tokens": 60357,
+     "output_tokens": 646,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 65.9,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 80135,
+     "cache_read_input_tokens": 55146,
+     "output_tokens": 836,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 41.55,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 82939,
+     "cache_read_input_tokens": 65276,
+     "output_tokens": 427,
+     "prune_events": 1,
+     "outputs_cleared": 2,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 80.45,
+     "model_requests": 8,
+     "summary_requests": 1,
+     "input_tokens": 86434,
+     "cache_read_input_tokens": 41525,
+     "output_tokens": 678,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": true,
+     "seconds": 44.51,
+     "model_requests": 7,
+     "summary_requests": 0,
+     "input_tokens": 92951,
+     "cache_read_input_tokens": 72003,
+     "output_tokens": 401,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": true,
+     "seconds": 70.87,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 92331,
+     "cache_read_input_tokens": 66248,
+     "output_tokens": 1009,
+     "prune_events": 1,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "cancel",
+     "ended": "time_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": false,
+     "seconds": 300.36,
+     "model_requests": 14,
+     "summary_requests": 1,
+     "input_tokens": 179041,
+     "cache_read_input_tokens": 95433,
+     "output_tokens": 4865,
+     "prune_events": 4,
+     "outputs_cleared": 5,
+     "summaries": 1,
+     "unchanged_notes": 1,
+     "read_file_calls": 6,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 5,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "top",
+     "ended": "iteration_limit",
+     "passed": true,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": false,
+     "seconds": 206.57,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 223662,
+     "cache_read_input_tokens": 144237,
+     "output_tokens": 3850,
+     "prune_events": 2,
+     "outputs_cleared": 4,
+     "summaries": 1,
+     "unchanged_notes": 4,
+     "read_file_calls": 9,
+     "repeat_reads_served_in_full": 3,
+     "tool_errors": 5,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  }
+ ]
+}

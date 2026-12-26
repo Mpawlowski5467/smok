@@ -418,8 +418,61 @@ later two runs were chosen after seeing the first, and this is one model on one
 machine. Per-case results and the patch that defines the copy are in
 [evidence](evidence/loop-changes-ab-qwen3.6-27b-mlx.json).
 
-The Anthropic cache-hit rate, the saving from pruning, the effect of the "unchanged"
-note, and the time saved by concurrent reads have not been measured with a live model.
+Clearing old tool output and the "unchanged" note were measured on 26 December 2026 in
+long sessions on `ollama/gemma4:26b`: the current source against a copy with those two
+behaviors switched off, which goes straight to a summary. A session is one conversation
+of ten prompts. Each prompt is a ticket against a six-module project of about 1,260
+lines and is graded when it ends by a check the model never sees. Gemma ran with its
+tested settings except for a 32,768-token working context, half the tested size, so
+that the threshold was reached within ten prompts. There were two ticket orders and two
+sessions of each per arm, run in pairs.
+
+| Four sessions, 40 prompts per arm | Current source | Copy with both off |
+| --- | ---: | ---: |
+| Prompts whose ticket passed when the prompt ended | 37 | 28 |
+| Tickets passing at the end of the session | 38 | 24 |
+| Tickets that had passed and were broken later | 0 | 5 |
+| Sessions that ended with the project's tests passing | 3 of 4 | 0 of 4 |
+| Prompts that ended normally | 33 | 25 |
+| Model requests | 332 | 417 |
+| Clearing steps | 40 | 0 |
+| Summaries | 10 | 46 |
+| Minutes | 61 | 87 |
+| Prompt tokens not served from the cache | 1.57 million | 2.48 million |
+| Output tokens | 58,164 | 90,689 |
+
+The current source had more tickets passing at the end in all four pairs, and passed
+more prompts in three with one tie. The arms were level over the first six prompts, 23
+of 24 each, and apart over the last four, 14 of 16 against 5 of 16. The first clearing
+step or summary came at the third or fourth prompt of every session. A summary discards
+the file content and the read records, so the model reads the files again: 83% of the
+file content the copy read was a range it had already been given, against 52% for the
+current source. Summary requests took 18 of the copy's 87 minutes. In two sessions the
+copy overwrote a whole module within 81 seconds of a summary; one of those writes
+replaced a 240-line module with 43 lines and broke four tickets that had passed.
+
+Clearing has a cost of its own. The first request after a clearing step evaluated a
+median of 10,129 prompt tokens that the cache could not serve and took 12.7 seconds,
+against 3,283 tokens and 6.6 seconds for an ordinary request. The "unchanged" note was
+returned 29 times and kept about 214,000 characters of repeated file content out of the
+context, but it did not free a model that was stuck: after 13 of those notes the next
+request asked again for a range it already had and received another note. The size
+estimate that triggers clearing ran a median of 1.20 times the model's own token count
+over 688 requests, so clearing began at about 69% of the working context, not 80%.
+Gemma did not read the package's `__init__.py` in any session, so the extra reads seen
+with Qwen did not appear here; the outline placement was the same in both arms.
+
+This is four sessions per arm on one model, one machine, and one project. A sign test on
+four pairs cannot give a two-sided p below 0.125. Fisher exact tests on prompts give
+p = 0.02 for prompts passed and p = 0.0003 for tickets at the end, but prompts within a
+session are not independent. The two behaviors were switched off together, so their
+separate effects are not known. With the tested 65,536-token context the threshold comes
+later and both fire less often. Other work ran on the machine, so the minutes are
+approximate. The project, the tickets, the patch that defines the copy, and results for
+every prompt are in [evidence](evidence/long-session-ab-gemma4-26b.json).
+
+The Anthropic cache-hit rate and the time saved by concurrent reads have not been
+measured with a live model.
 
 Compaction uses a separate tool-free model request and validates a bounded structured
 summary before committing it. Failed, truncated, nonreducing, or tool-bearing summaries

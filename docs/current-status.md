@@ -18,6 +18,26 @@ Its profile turns off built-in search, extensions, MCP servers and team tools. T
 states this at startup. The app shows it above the message box, with a **Use all tools**
 button that restores them for that model.
 
+## Long-session comparison — 26 December 2026
+
+Clearing old tool output before a summary, and the "unchanged" note on a repeated read,
+were compared with a copy of the source that has both switched off. Each session was
+one conversation of ten tickets against a six-module project, on `ollama/gemma4:26b`
+with a 32,768-token working context. Over four sessions per arm, the current source
+had 38 of 40 tickets passing at the end of the session against 24 of 40, and was ahead
+in all four pairs. It used 332 model requests against 417, and 10 summaries against 46.
+The copy broke five tickets that had already passed; the current source broke none.
+The arms were level for the first six prompts and separated after the copy began
+summarizing.
+
+Two costs showed up as well. The request after a clearing step re-evaluates most of the
+conversation (a median of 10,129 tokens against 3,283 for an ordinary request). The
+"unchanged" note saves context but does not free a model that is stuck: after 13 of 29
+notes the model asked again for a range it already had. This is one model, one machine,
+one project and four sessions per arm, with the two behaviors switched off together.
+See [architecture](architecture.md#context-persistence-and-budgets) and the
+[evidence](evidence/long-session-ab-gemma4-26b.json).
+
 ## Harness hardening — 30 November 2026
 
 **Context handling.** The repository outline and todo list are now sent after the
@@ -37,9 +57,10 @@ prompt evaluation fell from 6.17 s to 0.15 s on `qwen2.5-coder:3b` and from 8.09
 tokens, one machine). A local comparison on `ollama/qwen3.6:27b-mlx` found no
 significant change in task completion: 49 of 83 cases with these changes against 53 of
 83 with them switched off (95% interval on the difference −20 to +10 points), on tasks
-that exercised only the outline placement and concurrent reads. The Anthropic cache-hit
-rate, the saving from pruning, the effect of the "unchanged" note, and the time saved
-by concurrent reads have not been measured live. See
+that exercised only the outline placement and concurrent reads. Clearing and the
+"unchanged" note were measured later in
+[long sessions](#long-session-comparison--26-december-2026). The Anthropic cache-hit
+rate and the time saved by concurrent reads have not been measured live. See
 [architecture](architecture.md#context-persistence-and-budgets) and the
 [comparison evidence](evidence/loop-changes-ab-qwen3.6-27b-mlx.json).
 
