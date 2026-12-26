@@ -1,7 +1,9 @@
 """Repeated reads cost a line, not the file, while the earlier result is still in context."""
 
+import pytest
+
 from smok.connections.transport import native_environment
-from smok.tools.files import Workspace
+from smok.tools.files import ToolError, Workspace
 
 
 def test_unchanged_reread_returns_a_stub_until_content_or_context_changes(tmp_path):
@@ -19,6 +21,36 @@ def test_unchanged_reread_returns_a_stub_until_content_or_context_changes(tmp_pa
     # Compaction, drops, and undo clear read records; the earlier result may be gone.
     workspace.read_hashes.clear()
     assert "1 | one" in workspace.read_file("a.py")
+
+
+def test_a_repeated_request_after_the_note_returns_the_text(tmp_path):
+    (tmp_path / "a.py").write_text("one\ntwo\n")
+    workspace = Workspace(tmp_path)
+    assert "1 | one" in workspace.read_file("a.py")
+    note = workspace.read_file("a.py")
+    assert "unchanged" in note and "one" not in note
+    # Asking again means the earlier result was not enough: the note never repeats.
+    assert "1 | one" in workspace.read_file("a.py")
+    assert "unchanged" in workspace.read_file("a.py")
+    assert "1 | one" in workspace.read_file("a.py")
+    # The note is counted per range.
+    assert "2 | two" in workspace.read_file("a.py", offset=2, limit=1)
+    assert "unchanged" in workspace.read_file("a.py", offset=2, limit=1)
+    assert "unchanged" in workspace.read_file("a.py")
+
+
+def test_a_failed_edit_makes_the_next_read_return_the_text(tmp_path):
+    (tmp_path / "a.py").write_text("one\ntwo\ntwo\n")
+    workspace = Workspace(tmp_path)
+    workspace.read_file("a.py")
+    for inexact in ("three", "two"):  # no match, then more than one
+        with pytest.raises(ToolError, match="match exactly once"):
+            workspace.prepare_edit("a.py", inexact, "2")
+        assert "1 | one" in workspace.read_file("a.py")
+    # The file is unchanged and was just shown again, so a further repeat gets the note,
+    # and the read still counts for the edit that follows.
+    assert "unchanged" in workspace.read_file("a.py")
+    assert workspace.prepare_edit("a.py", "one", "1").content == "1\ntwo\ntwo\n"
 
 
 def test_stub_still_satisfies_read_before_edit(tmp_path):
