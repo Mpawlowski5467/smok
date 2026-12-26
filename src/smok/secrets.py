@@ -13,7 +13,12 @@ _originals: dict[str, str | None] = {}
 def _bundled():
     import yaml
 
-    data = yaml.safe_load(files("smok.models").joinpath("profiles.yaml").read_text()) or {}
+    # This runs once per process, on its first command or Git call, which can sit inside
+    # a turn's time limit. PyYAML's C parser takes about a hundredth of the time of the
+    # pure-Python one; both are safe loaders.
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    text = files("smok.models").joinpath("profiles.yaml").read_text()
+    data = yaml.load(text, Loader=loader) or {}
     names = {
         profile.get("api_key_env")
         for group in ("providers", "models")

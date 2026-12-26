@@ -76,9 +76,12 @@ screen-reader use, and browser profiling of the rendering changes.
 command instead of a generic HTTP 404, and a rejected tool request says the model may
 not support tool calling. Response bodies are still never echoed.
 
-**Provider keys.** Host shell commands, extension hooks, background jobs, and language
-servers start without any variable named as a provider `api_key_env` (bundled
-profiles, resolved custom profiles, and keys saved in the GUI). Other variables, such
+**Provider keys.** Host shell commands, extension hooks, background jobs, language
+servers, the Git commands Smok runs itself, and the doctor's Python startup check
+start without any variable named as a provider `api_key_env` (bundled profiles,
+resolved custom profiles, and keys saved in the GUI). Git and the startup check were
+added on 26 December 2026: a repository's clean filter, and a startup hook in the
+project's Python environment, previously received the keys. Other variables, such
 as `GITHUB_TOKEN`, pass through. A project's own tests that need a provider key will
 not see it. Child project servers start from the pre-injection environment, and each
 native CLI receives only its own provider's billing key. See
@@ -103,10 +106,10 @@ checkpoints are never removed. See [the CLI reference](cli.md#storage-cleanup).
   in total, then force-kills what remains. The tray Quit does this off the main thread.
 
 Deterministic Python tests cover the context changes, cleanup, and the Python fixes
-listed above. For provider keys they cover shell commands, custom and saved key names,
-the child-server launch environment, and native billing keys; hooks run through the
-same shell path, while background jobs and language servers call the same filter
-without a dedicated test. The desktop Quit change passes `cargo check` and
+listed above. For provider keys they cover shell commands, extension hooks, background
+jobs, language servers, Smok's own Git commands, the doctor's Python startup check,
+custom and saved key names, the child-server launch environment, and native billing
+keys. The desktop Quit change passes `cargo check` and
 `cargo fmt --check`, and its stop routine was exercised against test processes outside
 the app. It has not been verified in a rebuilt app.
 

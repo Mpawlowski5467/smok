@@ -125,10 +125,14 @@ without that scope require renewed approval. Prepared shell actions also reject 
 changed execution scope. These are capability checks, not host OS isolation.
 
 `secrets` keeps model-provider credentials out of processes that the model or a
-project can start. Host `run_shell` commands, extension hooks, background jobs, and
-language servers start without any environment variable named as a provider
-`api_key_env`: the bundled profiles, each custom profile once it has been resolved,
-and keys saved in the GUI, plus `SMOK_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. The filter
+project can start. Host `run_shell` commands, extension hooks, background jobs,
+language servers, the Git commands Smok runs itself (checkpoints, worktrees, review,
+and the Workbench lab), and the doctor's Python startup check start without any
+environment variable named as a provider `api_key_env`: the bundled profiles, each
+custom profile once it has been resolved, and keys saved in the GUI, plus
+`SMOK_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. Git is included because a repository's own
+configuration can make it run programs, such as clean filters; the Python check is
+included because an interpreter runs its environment's startup hooks. The filter
 matches variable names only. Other variables, such as `GITHUB_TOKEN`, pass through,
 and a provider key exported under a name that no profile declares is not recognized.
 A project's own tests that need a provider key will not see it when Smok runs them.
@@ -136,12 +140,15 @@ A child project server starts from the environment as it was before Smok injecte
 saved key, so one project's saved keys do not reach another project. Native CLIs
 receive a fixed list of variables; when API billing is enabled, Codex additionally
 receives only `OPENAI_API_KEY` and Claude Code only `ANTHROPIC_API_KEY` and
-`ANTHROPIC_AUTH_TOKEN`. Deterministic tests cover shell commands, custom and saved key
-names, the child-server launch environment, and native billing keys
-(`tests/test_secret_environment.py`, `tests/test_token_savings.py`); hooks use the
-same shell path, and background jobs and language servers call the same filter without
-a dedicated test. This removes keys from the child's starting environment; it is not
-OS isolation, and a host command can still read any file your user can read.
+`ANTHROPIC_AUTH_TOKEN`. Deterministic tests cover shell commands, extension hooks,
+background jobs, language servers, Smok's own Git commands, the doctor's Python
+startup check, custom and saved key names, the child-server launch environment, and
+native billing keys (`tests/test_secret_environment.py`,
+`tests/test_team_robustness.py`, `tests/test_token_savings.py`). Other helper
+processes still inherit the full environment: ripgrep, the Docker and SSH clients, and
+the one-time creation of a project `.venv`. This removes keys from the child's
+starting environment; it is not OS isolation, and a host command can still read any
+file your user can read.
 
 Plan mode filters mutation tools out of schemas and rejects guessed or previously
 prepared mutation calls. LSP requests are read-only, but the approved server process

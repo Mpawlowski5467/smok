@@ -26,7 +26,9 @@ async def test_fast_startup_skips_trace_and_diagnostics_remain_explicit(tmp_path
     assert any(row["id"] == "python_environment" for row in report["checks"])
     check = await command_runtime_check(tmp_path)
     assert check["status"] == "ok" and len(calls) == 1
-    assert calls[0][2] == {"seconds": 5, "limit": 2000}
+    options = dict(calls[0][2])
+    assert "PATH" in options.pop("env")  # the caller's environment, minus provider keys
+    assert options == {"seconds": 5, "limit": 2000}
 
 
 @pytest.mark.parametrize("first_timed_out", [False, True])
@@ -108,7 +110,7 @@ async def test_selected_project_environment_is_used_for_both_probes(tmp_path, mo
     check = await command_runtime_check(tmp_path)
     assert len(calls) == 2
     assert all(argv[0] == "/project/.venv/bin/python3" for argv, _ in calls)
-    assert all(options["env"] is environment for _, options in calls)
+    assert all(options["env"] == environment for _, options in calls)
     assert "never-show" not in json.dumps(check)
     assert "did not reproduce" in check["detail"]
 

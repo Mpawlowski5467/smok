@@ -107,11 +107,12 @@ desktop app launched from the Finder may not inherit your terminal's environment
 use Settings or launch it from the configured environment.
 
 Smok uses a provider key for its own requests to that provider. The key's environment
-variable is removed from host shell commands, extension hooks, background jobs, and
-language servers that Smok starts, so a project test that needs a provider key will not
-see it. Other variables, such as `GITHUB_TOKEN`, are passed through. A project server
-started for another project begins from the environment as it was before saved keys
-were injected, so one project's saved keys do not reach another. See
+variable is removed from host shell commands, extension hooks, background jobs,
+language servers, and Git commands that Smok starts, so a project test that needs a
+provider key will not see it. Other variables, such as `GITHUB_TOKEN`, are passed
+through. A project server started for another project begins from the environment as
+it was before saved keys were injected, so one project's saved keys do not reach
+another. See
 [architecture](architecture.md#tool-execution) for the exact scope.
 
 Choose the provider, discover its models, and use the returned exact model ID.

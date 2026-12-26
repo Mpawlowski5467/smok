@@ -14,6 +14,7 @@ import time
 import zlib
 from pathlib import Path, PurePosixPath
 
+from smok.secrets import child_environment
 from smok.state import state_path, write_json
 from smok.tools.files import ToolError, bounded
 
@@ -49,7 +50,9 @@ class Snapshot(dict):
 
 
 def git_environment(root: Path | None = None):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # Git runs programs a repository configures (filters, hooks, diff drivers), so it
+    # starts without provider credentials, like any other project command.
+    env = {k: v for k, v in child_environment().items() if not k.startswith("GIT_")}
     if root is not None:
         # A GUI branch is an exported workspace under the project's usually
         # ignored .smok directory. Never let discovery select the parent index.

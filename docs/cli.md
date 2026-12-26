@@ -401,11 +401,12 @@ The default **host** backend runs commands with your user's permissions and netw
 access. Approval and workspace file checks do not provide OS isolation.
 
 Provider API keys are withheld from processes started on the host: `run_shell`
-commands, extension hooks, background jobs, and language servers start without any
-environment variable that a bundled profile, a resolved custom profile, or a key saved
-in the GUI names as its `api_key_env`. Other variables, such as `GITHUB_TOKEN`, pass
-through unchanged. A project's own tests that need a provider key will not see it when
-Smok runs them. Matching is by variable name only; see
+commands, extension hooks, background jobs, language servers, and the Git commands
+Smok runs itself start without any environment variable that a bundled profile, a
+resolved custom profile, or a key saved in the GUI names as its `api_key_env`. Other
+variables, such as `GITHUB_TOKEN`, pass through unchanged. A project's own tests that
+need a provider key will not see it when Smok runs them. Matching is by variable name
+only; see
 [architecture](architecture.md#tool-execution) for the exact scope.
 
 To use the optional Docker shell backend, start Docker and install the chosen image
@@ -440,7 +441,7 @@ and optional `settings`. The default Python command is `pylsp`.
 Use actual model IDs available to your account or endpoint. Set credentials in your
 shell; `.env.example` documents variables but `.env` is not automatically loaded.
 Smok uses these key variables for its own model requests and does not pass them to
-commands, hooks, background jobs, or language servers it starts; see
+commands, hooks, background jobs, language servers, or Git commands it starts; see
 [shell execution](#project-settings-and-shell-execution).
 
 | Prefix | Endpoint | Key variable |

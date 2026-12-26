@@ -18,6 +18,7 @@ from smok import __version__
 from smok.gui.config import Configuration
 from smok.models.providers import DiscoveryError, discover_models
 from smok.process import capture
+from smok.secrets import child_environment
 from smok.settings import ProjectSettings
 from smok.state import state_path
 
@@ -395,7 +396,9 @@ async def command_runtime_check(root):
             "Install Python or use an absolute interpreter path in commands.",
         )
     try:
-        options = {"env": environment} if environment is not None else {}
+        # The interpreter runs its environment's startup hooks (.pth files,
+        # sitecustomize), which are project code: no provider credentials.
+        options = {"env": child_environment(environment)}
         result = await capture(
             [executable, "-c", "print('smok-runtime-ready', flush=True)"],
             root,
