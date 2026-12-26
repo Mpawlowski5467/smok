@@ -96,7 +96,9 @@ SPECS = [
         schema(
             {
                 "path": PATH,
-                "offset": {"type": "integer", "minimum": 1, "default": 1},
+                # Lines are numbered from 1. Models often send 0 for the first line, so it
+                # is accepted and read as 1; rejecting it left some repeating the call.
+                "offset": {"type": "integer", "minimum": 0, "default": 1},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 200},
             },
             ["path"],

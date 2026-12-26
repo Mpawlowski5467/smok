@@ -1,7 +1,13 @@
 """Repeated reads cost a line, not the file, while the earlier result is still in context."""
 
+import json
+
+import pytest
+
 from smok.connections.transport import native_environment
-from smok.tools.files import Workspace
+from smok.tools.files import ToolError, Workspace
+from smok.tools.registry import ToolRegistry
+from smok.types import ToolCall
 
 
 def test_unchanged_reread_returns_a_stub_until_content_or_context_changes(tmp_path):
@@ -19,6 +25,34 @@ def test_unchanged_reread_returns_a_stub_until_content_or_context_changes(tmp_pa
     # Compaction, drops, and undo clear read records; the earlier result may be gone.
     workspace.read_hashes.clear()
     assert "1 | one" in workspace.read_file("a.py")
+
+
+def test_a_read_that_stops_early_says_where_to_continue(tmp_path):
+    (tmp_path / "a.py").write_text("".join(f"line {number}\n" for number in range(1, 8)))
+    workspace = Workspace(tmp_path)
+    first = workspace.read_file("a.py", limit=3)
+    assert first.splitlines()[0] == "a.py: 7 lines; showing 1-3"
+    assert first.splitlines()[-1] == (
+        "[Lines 4-7 are not shown. Continue with read_file offset=4.]"
+    )
+    # The note for a repeated range points at the rest of the file too.
+    again = workspace.read_file("a.py", limit=3)
+    assert "unchanged" in again and again.endswith("Continue with read_file offset=4.")
+    # A read that reaches the end of the file adds nothing.
+    last = workspace.read_file("a.py", offset=4, limit=10)
+    assert last.splitlines()[-1] == "7 | line 7"
+    assert workspace.read_file("a.py", offset=4, limit=10).endswith("use it.")
+
+
+def test_offset_zero_reads_from_the_first_line(tmp_path):
+    (tmp_path / "a.py").write_text("one\ntwo\n")
+    workspace = Workspace(tmp_path)
+    assert workspace.read_file("a.py", offset=0).splitlines()[:2] == [
+        "a.py: 2 lines; showing 1-2",
+        "1 | one",
+    ]
+    # Offsets 0 and 1 are the same range.
+    assert "unchanged" in workspace.read_file("a.py", offset=1)
 
 
 def test_stub_still_satisfies_read_before_edit(tmp_path):
@@ -87,3 +121,15 @@ async def test_turn_runs_without_ripgrep_and_says_so_once(tmp_path, monkeypatch)
     second = [e async for e in model_agent.run("And again")]
     assert not any(e.type == "repo_map_unavailable" for e in second)
     assert second[-1].data["reason"] == "complete"
+
+
+async def test_the_read_tool_accepts_offset_zero_and_rejects_negative_offsets(tmp_path):
+    (tmp_path / "a.py").write_text("one\ntwo\n")
+    tools = ToolRegistry(Workspace(tmp_path))
+    try:
+        call = ToolCall("first", "read_file", json.dumps({"path": "a.py", "offset": 0}))
+        assert "1 | one" in await tools.execute(tools.prepare(call), approved=True)
+        with pytest.raises(ToolError, match="Invalid arguments"):
+            tools.prepare(ToolCall("bad", "read_file", json.dumps({"path": "a.py", "offset": -1})))
+    finally:
+        await tools.close()

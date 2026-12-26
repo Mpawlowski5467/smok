@@ -90,7 +90,7 @@ def test_binary_and_large_reads_rejected(tmp_path):
         ("missing", "{}"),
         ("read_file", "{"),
         ("read_file", "[]"),
-        ("read_file", '{"path":"a","offset":0}'),
+        ("read_file", '{"path":"a","offset":-1}'),
         ("run_shell", '{"command":"hi","timeout_seconds":999}'),
         ("list_dir", '{"unknown":true}'),
     ],

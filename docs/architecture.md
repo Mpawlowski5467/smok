@@ -373,6 +373,9 @@ Re-reading a file range that was already returned, while the file bytes and its 
 record are unchanged, returns a one-line "unchanged" note in place of the content.
 The note still satisfies read-before-edit. Compaction, pruning of that read, context
 drops, undo, a write, and resume all cause the next read to return the content.
+A read that stops before the end of the file ends with the lines left and the offset
+to continue from, and so does the note for such a range. Lines are numbered from 1; an
+offset of 0 is read as 1 instead of being rejected.
 
 These four behaviors are covered by scripted-model tests
 (`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,

@@ -83,10 +83,20 @@ class Workspace:
         return raw
 
     def read_file(self, path: str, offset: int = 1, limit: int = 200) -> str:
+        offset = max(1, offset)
         resolved = self.resolve(path)
         raw = self._read(resolved)
         text = raw.decode("utf-8")
         digest = hashlib.sha256(raw).hexdigest()
+        lines = text.splitlines()
+        end = min(offset - 1 + limit, len(lines))
+        # Said last, where it is hardest to miss: a model that needs code past the range
+        # otherwise tends to ask for the same lines again.
+        rest = (
+            f"Lines {end + 1}-{len(lines)} are not shown. Continue with read_file offset={end + 1}."
+            if end < len(lines)
+            else ""
+        )
         # read_hashes is cleared whenever earlier results may have left the context
         # (compaction, drops, undo), which also invalidates these served ranges.
         served_digest, ranges = self.read_views.get(resolved, (None, set()))
@@ -95,14 +105,16 @@ class Workspace:
             return (
                 f"{path}: unchanged since your earlier read_file of this range (offset "
                 f"{offset}, limit {limit}). That result above is still current; use it."
+                + (" " + rest if rest else "")
             )
         self.read_hashes[resolved] = digest
         self.read_views[resolved] = (digest, (ranges if current else set()) | {(offset, limit)})
-        lines = text.splitlines()
         selected = lines[offset - 1 : offset - 1 + limit]
         output = "\n".join(f"{i} | {line}" for i, line in enumerate(selected, start=offset))
-        end = min(offset - 1 + limit, len(lines))
-        return self.output(f"{path}: {len(lines)} lines; showing {offset}-{end}\n{output}")
+        return self.output(
+            f"{path}: {len(lines)} lines; showing {offset}-{end}\n{output}"
+            + (f"\n[{rest}]" if rest else "")
+        )
 
     def list_dir(self, path: str = ".") -> str:
         resolved = self.resolve(path)
