@@ -29,7 +29,7 @@ function limits(overrides: Record<string, unknown> = {}) {
 async function start(page: Page) {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toHaveCount(1);
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.getByLabel('Active model', { exact: true })).toBeEnabled();
 }
 

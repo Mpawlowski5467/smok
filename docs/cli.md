@@ -14,7 +14,7 @@ Python and opens a workspace picker. The native build is currently verified on A
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), Git, ripgrep (`rg`), and a
 tool-capable model endpoint. The optional `lsp` extra installs the Python language server.
 
-Use **Check setup** on the desktop welcome screen, or `smok --doctor --model
+Use **See setup** on the start page of the desktop app, or `smok --doctor --model
 ollama/YOUR_INSTALLED_MODEL` in the CLI. Local checks create no session and make no
 network request. Add `--probe-model` to request the endpoint's model list; generation
 and tool support remain a separate check. Add `--smoke-model` for an explicit generation

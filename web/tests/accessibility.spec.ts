@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { liveSession, releaseIdleSessions } from './support/live-session';
-import { openReview } from './support/review';
+import { closeReview, openReview } from './support/review';
 
 test.afterEach(async ({ page }) => releaseIdleSessions(page));
 
@@ -18,7 +18,7 @@ test('the transcript is a polite log that holds back a paragraph still being wri
   await expect(log.locator('.assistant-message')).toContainText('The project has one file.');
   // The working indicator announces its state politely.
   await expect(page.getByLabel('Run activity', { exact: true }).getByRole('status')).toHaveText(
-    'Writing a response',
+    'Writing the answer',
   );
   session.finish();
   await expect(log).toHaveAttribute('aria-busy', 'false');
@@ -31,7 +31,7 @@ test('mode buttons report their pressed state and the context meter its value', 
   page,
 }) => {
   await liveSession(page);
-  const mode = page.getByRole('group', { name: 'Agent mode' });
+  const mode = page.getByRole('group', { name: 'How Smok works' });
   const build = mode.getByRole('button', { name: 'Build', exact: true });
   const plan = mode.getByRole('button', { name: 'Plan', exact: true });
   await expect(build).toHaveAttribute('aria-pressed', 'true');
@@ -61,27 +61,34 @@ test('keyboard focus shows a ring on buttons and returns to the opener when a di
     });
   const review = page.getByRole('button', { name: 'Review', exact: true });
   // A pointer click leaves no ring; reaching the button by keyboard draws one.
-  await page.getByRole('button', { name: 'Share session', exact: true }).focus();
+  const search = page.getByRole('button', { name: 'Search or jump to…', exact: true });
+  await openReview(page, 'Changes');
+  await closeReview(page);
+  await search.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await review.focus();
   await page.keyboard.press('Tab');
-  await expect(review).toBeFocused();
-  expect(await ring('Review')).toBe('solid 2px');
-  expect(await ring('Share session')).not.toBe('solid 2px');
-  for (const label of ['New session', 'Settings', 'Tasks and notes']) {
+  await expect(page.getByRole('button', { name: 'More about this task' })).toBeFocused();
+  expect(await ring('More about this task')).toBe('solid 2px');
+  expect(await ring('Review')).not.toBe('solid 2px');
+  for (const label of ['New task', 'Search or jump to…', 'Trash', 'Settings', 'Plans and notes']) {
     await page.getByRole('button', { name: label, exact: true }).focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     expect(await ring(label), label).toBe('solid 2px');
   }
 
-  // A page over the chat takes focus to its title and gives it back to what opened it.
-  const tasks = page.getByRole('button', { name: 'Tasks and notes', exact: true });
+  // A page over the conversation takes focus to its title and gives it back to what opened it.
+  const tasks = page.getByRole('button', { name: 'Plans and notes', exact: true });
   await tasks.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'Tasks and notes' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans and notes' })).toBeFocused();
   await expect(page.getByRole('main')).toHaveCount(1);
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { level: 1, name: 'Tasks and notes' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans and notes' })).toHaveCount(0);
   await expect(tasks).toBeFocused();
 
   // Settings has sections, and still returns to the control that opened it.
@@ -95,7 +102,7 @@ test('keyboard focus shows a ring on buttons and returns to the opener when a di
   await page.getByRole('button', { name: 'Permissions', exact: true }).click();
   await expect(title).toHaveText('Permissions');
   await expect(title).toBeFocused();
-  // The chat behind it is out of reach until Settings closes.
+  // The conversation behind it is out of reach until Settings closes.
   await expect(page.getByRole('main')).toHaveCount(1);
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveCount(0);
   await page.keyboard.press('Escape');

@@ -15,9 +15,9 @@ export function SharedSession({ id }: { id: string }) {
   return (
     <div className="shared-page">
       <header>
-        <img src="/brand/dragon_cli.png" alt="" />
-        <strong>smok</strong>
-        <span className="pill">READ ONLY</span>
+        <img src="/brand/dragon_mascot_512.png" alt="" />
+        <strong>Smok</strong>
+        <span className="pill">Read only</span>
       </header>
       {error ? (
         <div role="alert">{error}</div>
@@ -25,12 +25,12 @@ export function SharedSession({ id }: { id: string }) {
         <>
           <h1>{data.title}</h1>
           <p className="muted">
-            Frozen session snapshot · Images and workspace controls are omitted.
+            A copy of a task as it was when it was shared. Pictures are left out.
           </p>
           <ShareMessages messages={data.messages} />
         </>
       ) : (
-        <p>Loading shared session…</p>
+        <p>Loading the shared task…</p>
       )}
     </div>
   );
@@ -41,14 +41,14 @@ function ShareMessages({ messages }: { messages: Data[] }) {
       {messages.map((m, i) => (
         <article key={i} className="share-message">
           <div className="message-label">
-            {m.role === 'assistant' ? 'Smok' : 'You / tool results'}
+            {m.role === 'assistant' ? 'Smok' : 'You and the results of steps'}
           </div>
           {m.content.map((b: Data, j: number) =>
             b.type === 'text' ? (
               <Prose key={j} text={b.text} />
             ) : (
               <details key={j}>
-                <summary>{b.name || 'Tool result'}</summary>
+                <summary>{b.name || 'Result of a step'}</summary>
                 <pre>{b.content || b.arguments}</pre>
               </details>
             ),
@@ -122,22 +122,22 @@ export function ShareDialog({
     try {
       await navigator.clipboard.writeText(created);
     } catch {
-      report('Copy the displayed link manually.');
+      report('The link could not be copied. Select it and copy it yourself.');
     }
   };
   return (
     <Dialog
       open
       onOpenChange={onClose}
-      title="Share a session"
-      description="Read-only links work on this computer while Smok is running, and expire after 7 days."
+      title="Share a read-only copy"
+      description="The link works on this computer while Smok runs, for 7 days."
       wide
     >
       <div className="settings-body">
         {issue && <div role="alert">{issue}</div>}
         <p className="muted">
-          Review the exact transcript before sharing. Messages can contain project details or
-          secrets. Images, settings, and permission grants are omitted.
+          Read the exact text before you share it. Messages can contain details of your project or
+          secrets. Pictures, settings and permissions are left out.
         </p>
         <label className="check">
           <input
@@ -148,10 +148,10 @@ export function ShareDialog({
               setPreview(undefined);
             }}
           />
-          Include tool calls and outputs
+          Include the steps and what they returned
         </label>
         <Button variant="outline" onClick={inspect} disabled={busy}>
-          Preview transcript
+          Show me the text
         </Button>
         {preview && (
           <>
@@ -159,8 +159,8 @@ export function ShareDialog({
               <ShareMessages messages={preview.snapshot.messages} />
             </div>
             <Button disabled={busy} onClick={create}>
-              <Link size={15} />
-              Create link for this transcript
+              <Link size={18} />
+              Create the link
             </Button>
           </>
         )}
@@ -169,20 +169,21 @@ export function ShareDialog({
             <a href={created} target="_blank" rel="noreferrer">
               {created}
             </a>
-            <Button aria-label="Copy share link" variant="ghost" size="icon" onClick={copy}>
-              <Copy size={16} />
+            <Button aria-label="Copy the link" variant="ghost" size="icon" onClick={copy}>
+              <Copy size={18} />
             </Button>
           </div>
         )}
-        <h3>Existing links</h3>
-        {shares.length === 0 && <p className="muted">No shared sessions yet.</p>}
+        <h3>Links that still work</h3>
+        {shares.length === 0 && <p className="muted">None.</p>}
         {shares.map((s) => (
           <div className="rule-row" key={s.id}>
             <a href={s.url} target="_blank" rel="noreferrer">
               {s.title}
             </a>
             <Button
-              aria-label="Revoke share"
+              aria-label={'Remove the link to ' + s.title}
+              title="Remove this link"
               variant="ghost"
               size="icon"
               onClick={() =>
@@ -191,7 +192,7 @@ export function ShareDialog({
                   .catch((e) => report(String(e)))
               }
             >
-              <Trash2 size={16} />
+              <Trash2 size={18} />
             </Button>
           </div>
         ))}

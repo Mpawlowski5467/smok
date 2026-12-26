@@ -1,4 +1,5 @@
 import type { Data, SmokEvent } from './api';
+import { stepWords } from './steps';
 
 export type ActivityPhase =
   | 'waiting'
@@ -10,52 +11,6 @@ export type ActivityPhase =
   | 'stopped'
   | 'error'
   | 'reconnecting';
-
-/** Tool arguments arrive as JSON text that may be partial, empty, or not an object. */
-export function toolArguments(value: unknown): Data {
-  let parsed = value;
-  if (typeof value === 'string') {
-    try {
-      parsed = JSON.parse(value);
-    } catch {
-      return {};
-    }
-  }
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Data) : {};
-}
-
-/** The one argument that tells a person what a tool call is about. */
-export function toolDetail(data: Data): string {
-  const args = toolArguments(data.arguments);
-  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-  const path = text(args.path) || text(args.file_path);
-  const command = text(args.command) || text(args.cmd);
-  const pattern = text(args.pattern) || text(args.query);
-  const detail = command
-    ? command.split('\n')[0] + (command.includes('\n') ? ' …' : '')
-    : pattern
-      ? pattern + (path ? ' in ' + path : '')
-      : path || text(args.url);
-  return detail.length > 180 ? detail.slice(0, 179) + '…' : detail;
-}
-
-export function toolActivity(data: Data) {
-  const name = String(data.name || data.tool || 'Tool');
-  const labels: Record<string, string> = {
-    read_file: 'Reading a file',
-    file_read: 'Reading a file',
-    list_dir: 'Exploring files',
-    grep: 'Searching the code',
-    glob: 'Finding files',
-    search: 'Searching the code',
-    run_shell: 'Running a command',
-    shell: 'Running a command',
-    edit_file: 'Editing a file',
-    write_file: 'Writing a file',
-    apply_patch: 'Applying changes',
-  };
-  return { label: labels[name] || name.replaceAll('_', ' '), detail: toolDetail(data) };
-}
 
 /** A second opinion that you asked for yourself, not one the model asked for in its turn. */
 function alone(events: SmokEvent[], index: number) {
@@ -108,7 +63,7 @@ export function turnActivity(
   );
   let phase: ActivityPhase = 'waiting';
   let label = 'Waiting for the model';
-  let detail = 'Activity will appear as Smok works.';
+  let detail = '';
   const comparing = start?.type === 'council_started';
   const asking = start?.type === 'worker_started';
   const answer = asking && reverse.find((event) => event.type === 'worker_finished');
@@ -132,26 +87,24 @@ export function turnActivity(
           ? 'error'
           : 'stopped';
     label =
-      phase === 'complete' ? 'Finished' : phase === 'error' ? 'Needs attention' : 'Turn ended';
-    detail =
       phase === 'complete'
-        ? `${calls.length} tool ${calls.length === 1 ? 'action' : 'actions'} recorded`
-        : String(error?.data.message || finish?.data.reason || 'No active run').replaceAll(
-            '_',
-            ' ',
-          );
+        ? 'Finished'
+        : phase === 'stopped'
+          ? 'Stopped'
+          : finish?.data.reason === 'checks_unmet'
+            ? 'Finished, but a check did not pass'
+            : 'Ended with an error';
   } else if (!connected) {
     phase = 'reconnecting';
     label = 'Reconnecting';
-    detail = 'Waiting for live updates to resume.';
+    detail = 'What happens meanwhile appears once it is back.';
   } else if (pending.length) {
     phase = 'approval';
-    label = 'Your decision is needed';
-    detail = `${pending.length} ${pending.length === 1 ? 'action is' : 'actions are'} waiting for permission.`;
+    label = 'Waiting for your answer';
   } else if (error) {
     phase = 'error';
-    label = 'Needs attention';
-    detail = String(error.data.message || 'The run reported an error.');
+    label = 'Something went wrong';
+    detail = String(error.data.message || '');
   } else if (asking) {
     phase = 'working';
     label = 'Getting a second opinion';
@@ -162,20 +115,16 @@ export function turnActivity(
     detail = 'Each one works in its own copy.';
   } else if (activeCalls.length) {
     phase = 'working';
-    ({ label, detail } = toolActivity(activeCalls.at(-1)!.data));
+    ({ verb: label, detail } = stepWords(activeCalls.at(-1)!.data, 'now'));
   } else if (latest?.type === 'reasoning_delta') {
     phase = 'thinking';
     label = 'Thinking';
-    detail = 'Model notes are arriving.';
   } else if (latest?.type === 'text_delta') {
     phase = 'writing';
-    label = 'Writing a response';
-    detail = 'The answer is arriving above.';
+    label = 'Writing the answer';
   } else if (latest?.type === 'model_retry') {
-    label = 'Retrying the model';
-    detail = String(latest.data.message || 'Starting another attempt.');
-  } else if (calls.length) {
-    detail = `${results.size} of ${calls.length} tool actions returned.`;
+    label = 'Asking the model again';
+    detail = String(latest.data.message || '');
   }
   const notes = turn.filter(
     (event) => event.type === 'reasoning_delta' && typeof event.data.text === 'string',

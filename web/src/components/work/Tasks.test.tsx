@@ -89,7 +89,7 @@ const page = (events: SmokEvent[], value = work) => (
   </WorkContext.Provider>
 );
 
-describe('Tasks and notes', () => {
+describe('Plans and notes', () => {
   it('tells the last result from the checks that are still needed', async () => {
     await show(page([]));
     const text = host.textContent;

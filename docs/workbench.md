@@ -5,12 +5,12 @@ used, and they still share the project records in `.smok/workbench`:
 
 - **+** beside the message box starts something: **Compare two models**, **Get a second
   opinion**, **Run an experiment** or **Hand off**. Each opens a page over the chat.
-- **Tasks and notes**, in the sidebar, holds the project's tasks, questions, rules and notes.
+- **Plans and notes**, at the bottom of the task list, holds the project's tasks, questions, rules and notes.
 - **Review → Checks** holds the checks the project keeps, and what the current work should do.
 - A question or a permission request appears above the message box, or on the page that is open.
 
 A page covers only the chat, so Review stays usable beside it; on a phone it fills the
-screen. **Back to chat** or Escape returns to the conversation, which keeps running and
+screen. **Back to the task** or Escape returns to the conversation, which keeps running and
 keeps its draft. What you typed on a page is there when you come back, until the app
 reloads. Command/Ctrl+K lists every page, and still finds them by the word "workbench".
 
@@ -27,20 +27,20 @@ than implying autonomous correctness or general model qualification.
 | Consult a frontier model with a small example | + → Get a second opinion → Only what I send shows the exact text, with the files you named, and sends it to the chosen model after you confirm that you read it. **This project** instead lets the model read files and the last answer. | "Only what I send" has no tools, implicit repository reads or chat history. API/provider billing applies. Filtering cannot prove text is secret-free. |
 | Evidence that ages with the project | Kept checks and undo previews include source/environment fingerprints. Review recomputes freshness after source changes and says **Out of date**. | Only recorded paths and observed environment are covered; dependencies, remote services and secret values are excluded. |
 | Point at the running UI | The picture from Try it in a browser can be clicked to find a part of the page, with its selector, bounded DOM context, errors and an optional source hint. Save a note about it for Smok. | Separate fresh local-browser contexts; hints are unverified. The app must already be running. |
-| Choose the size of a change | Tasks and notes → How far Smok should go stores one of three levels plus rules to keep. Model context refreshes this guidance each iteration. | It is prompt guidance; permission controls remain the enforcement mechanism. |
-| See task dependencies and progress | Tasks and notes shows durable tasks, what they wait for, their steps, what was done, check results and links back to chats. | This is an explicit dependency graph; it does not infer an entire plan from arbitrary project history. |
+| Choose the size of a change | Plans and notes → How far Smok should go stores one of three levels plus rules to keep. Model context refreshes this guidance each iteration. | It is prompt guidance; permission controls remain the enforcement mechanism. |
+| See task dependencies and progress | Plans and notes shows durable tasks, what they wait for, their steps, what was done, check results and links back to chats. | This is an explicit dependency graph; it does not infer an entire plan from arbitrary project history. |
 | Review by behavioral outcome | Review → Checks → What this work should do groups named outcomes with their files and recorded check evidence; the model can propose outcomes as it works. | Outcome labels are proposals. Recorded commands alone do not establish final-file correctness. |
-| Resolve decisions without losing other work | A question from the model appears above the message box once its turn is over. Every question and answer is under Tasks and notes → Questions for you. The model reads current answers with your next message. | Open questions appear in guidance; they do not silently grant tool permission. |
+| Resolve decisions without losing other work | A question from the model appears above the message box once its turn is over. Every question and answer is under Plans and notes → Questions for you. The model reads current answers with your next message. | Open questions appear in guidance; they do not silently grant tool permission. |
 | Resume durable work after interruption | Tasks retain completed steps and uncertain actions. Exact owner leases distinguish a crash from another live Smok instance. | Interrupted work requires inspection and explicit continuation; commands are never automatically replayed. |
 | Continue across Smok, Codex and Claude Code | + → Hand off prepares an inspectable message and starts the chosen app while retaining task identity, approvals and evidence. | Codex and Claude Code access the selected main workspace under their displayed permissions. This is context transfer, not migration of proprietary engine state. |
 | Detect a run that is going in circles | Repeated tool failures, repeated commands and edit oscillation produce suggestions that are recorded with the task. | Suggestions are conservative; the watchdog does not invent a repair or silently spend on another model. |
 | Rehearse compatibility with consumers | + → Run an experiment → Check what depends on this tries a change in baseline and patched copies of registered folders, with their own checks. | Up to five explicitly registered folders. Patch paths are relative to each one; no discovery of unrelated repositories. |
 | Rehearse failures | + → Run an experiment → Rehearse a failure runs owned disposable failed-command, timeout and server-exit fixtures. | It does not kill the real Smok server or prove recovery of arbitrary external applications. |
-| Give the dragon a useful role | The activity card in the chat reflects work, approvals and failures. After 90 seconds without anything new it says so, next to **Stop turn**. | Inactivity is an observation, not proof that a model is stuck. |
+| Give the dragon a useful role | The line below the response reflects work, approvals and failures. After 90 seconds without anything new it says so. The moving dragon of earlier versions is gone; the logo is still. | Inactivity is an observation, not proof that a model is stuck. |
 
 ## A practical first pass
 
-1. In **Tasks and notes**, add the task, choose how far Smok should go and list rules to
+1. In **Plans and notes**, add the task, choose how far Smok should go and list rules to
    keep. Let a task wait for another when it must. **Continue here** starts an eligible
    task in the current chat.
 2. Use **Run an experiment** to settle a disagreement, or **Compare two models** when two

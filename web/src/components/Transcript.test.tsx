@@ -12,17 +12,16 @@ vi.mock('react-markdown', () => ({
     return <p>{children}</p>;
   },
 }));
-vi.mock('lucide-react', async (original) => ({
-  ...(await original<typeof import('lucide-react')>()),
-  User: () => {
-    renders.user++;
-    return <svg />;
-  },
-  Terminal: () => {
-    renders.tool++;
-    return <svg />;
-  },
-}));
+vi.mock('@/lib/steps', async (original) => {
+  const steps = await original<typeof import('@/lib/steps')>();
+  return {
+    ...steps,
+    stepWords: (...args: Parameters<typeof steps.stepWords>) => {
+      renders.tool++;
+      return steps.stepWords(...args);
+    },
+  };
+});
 import { Transcript } from './Transcript';
 
 let host: HTMLElement;
@@ -42,7 +41,18 @@ afterEach(() => {
 
 const pending: never[] = [];
 const turn: SmokEvent[] = [
-  { type: 'turn_started', data: { prompt: 'Rename the helper.' }, uiKey: 1 },
+  {
+    type: 'turn_started',
+    data: {
+      prompt: 'Rename the helper.',
+      // Only the row of the message itself looks at its pictures.
+      get images() {
+        renders.user++;
+        return undefined;
+      },
+    },
+    uiKey: 1,
+  },
   { type: 'text_delta', data: { text: 'I will read the file first.' }, uiKey: 2 },
   {
     type: 'tool_call',
@@ -103,12 +113,34 @@ describe('Transcript', () => {
       summary.querySelector('.tool-detail')?.textContent,
     ]);
     expect(summaries).toEqual([
-      ['read_file', 'a.py'],
-      ['run_shell', 'ls'],
-      ['grep', undefined],
-      ['todo', undefined],
+      ['Read', 'a.py'],
+      ['Run', 'ls'],
+      ['Search for', 'something'],
+      ['Use todo', undefined],
     ]);
     expect(host.querySelectorAll('.tool-body pre')[3].textContent).toBe('{\n  "items": []\n}');
+  });
+
+  it('folds several steps into one line that opens into all of them', async () => {
+    const call = (id: string, path: string): SmokEvent => ({
+      type: 'tool_call',
+      data: { id, name: 'read_file', arguments: JSON.stringify({ path }) },
+    });
+    const result = (id: string): SmokEvent => ({ type: 'tool_result', data: { id, content: '' } });
+    const summary = () => host.querySelector<HTMLElement>('.step-summary');
+    const hidden = () => host.querySelector('.step-rows')?.hasAttribute('hidden');
+    const one = [call('a', 'a.py'), result('a')];
+    await show(<Transcript events={one} pending={pending} busy />);
+    expect(summary()).toBeNull();
+    expect(hidden()).toBe(false);
+    const two = [...one, call('b', 'b.py')];
+    await show(<Transcript events={two} pending={pending} busy />);
+    expect(summary()?.textContent).toBe('Read 1 file');
+    expect(hidden()).toBe(true);
+    await show(<Transcript events={[...two, result('b')]} pending={pending} />);
+    expect(summary()?.textContent).toBe('Read 2 files');
+    act(() => summary()!.click());
+    expect(hidden()).toBe(false);
   });
 
   it('offers to copy a finished answer but not one still being written', async () => {

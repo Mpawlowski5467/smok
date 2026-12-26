@@ -4,7 +4,7 @@ import { Button } from './ui/button';
 
 type Notes = Pick<SavedNotes, 'items' | 'remaining'>;
 
-// The panel can be closed, or another chat opened, while a save is running or after one
+// The panel can be closed, or another task opened, while a save is running or after one
 // failed. The text is kept here until it is saved or discarded, and shown again.
 const unsaved = new Map<string, { notes: Notes; revision: number }>();
 const saving = new Map<string, Promise<boolean>>();
@@ -155,10 +155,10 @@ export function AcceptanceNotes({ id }: { id: string }) {
   }, [notes, notesLoaded, flushNotes]);
   return (
     <section className="acceptance-notes">
-      <h3>Your acceptance checklist</h3>
+      <h3>Your own list</h3>
       <p className="muted small">
-        These are your assessments, separate from recorded command evidence. Notes are saved in this
-        project for this session, across app restarts and browser connections.
+        What you want to see yourself before this counts as done. Smok keeps it with this task and
+        does not tick anything off.
       </p>
       <p role="status" className="muted small">
         {notesStatus}
@@ -173,7 +173,7 @@ export function AcceptanceNotes({ id }: { id: string }) {
             }}
             disabled={!notesLoaded}
           >
-            Retry saving notes
+            Try to save again
           </Button>
           <Button
             variant="ghost"
@@ -182,7 +182,7 @@ export function AcceptanceNotes({ id }: { id: string }) {
               void loadNotes();
             }}
           >
-            Discard unsaved notes and reload
+            Drop what is not saved
           </Button>
         </div>
       )}

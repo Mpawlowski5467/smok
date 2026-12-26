@@ -78,7 +78,7 @@ export function SettingsPermissions() {
             {value === 'full-auto' && confirming && (
               <div className="setting-confirm" role="group" aria-label="Stop asking?">
                 <span>
-                  Smok will edit files and run commands in every chat of this project without asking
+                  Smok will edit files and run commands in every task of this project without asking
                   {sandbox.backend === 'docker' ? '.' : ', directly on this computer.'}
                 </span>
                 <Button
@@ -99,7 +99,7 @@ export function SettingsPermissions() {
       </fieldset>
       <Issue>{mode.issue}</Issue>
       <p className="setting-hint">
-        This applies to new and open chats here. One chat can still have its own choice, under its
+        This applies to new and open tasks here. One task can still have its own choice, under its
         message box.
       </p>
       <section aria-labelledby="always-allowed">

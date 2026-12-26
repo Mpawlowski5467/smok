@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
+import { lookForModels, newTask } from './support/frame';
 import { openReview } from './support/review';
 import { backToChat, startFrom } from './support/work';
 import { closeSettings, openModelSettings, settingsPage, settingsSaved } from './support/settings';
@@ -151,9 +152,7 @@ async function pickerFixture(page: Page) {
   await expect(page.locator('.session-row.selected')).toHaveCount(1);
   await waitForIdleSessions(page);
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  if ((page.viewportSize()?.width || 1280) < 680)
-    await page.getByRole('button', { name: 'Open sessions', exact: true }).click();
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await newTask(page);
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
@@ -161,7 +160,8 @@ async function pickerFixture(page: Page) {
   fixture.id = (await page.locator('.session-row.selected').getAttribute('data-session-id'))!;
   await expect(page.getByLabel('Active model', { exact: true })).toBeEnabled();
   await expect(page.getByLabel('Active model', { exact: true }).locator('option')).toHaveCount(
-    models.length,
+    // The last two look for models again, and add one.
+    models.length + 2,
   );
   return fixture;
 }
@@ -187,7 +187,7 @@ test('the picker lists every local model and account without warning about unuse
 }) => {
   const fixture = await pickerFixture(page);
   const picker = page.getByLabel('Active model', { exact: true });
-  for (const label of ['Local models', 'Connected accounts', 'API models'])
+  for (const label of ['On this computer', 'Your accounts', 'With an API key', 'More'])
     await expect(picker.locator(`optgroup[label="${label}"]`)).toHaveCount(1);
   for (const model of fixture.catalog.models)
     await expect(picker.locator('option').filter({ hasText: model.label })).toHaveCount(1);
@@ -226,7 +226,7 @@ test('picker distinguishes advertised capabilities from actual runtime tool resu
       selectable: false,
     }),
   );
-  await page.getByRole('button', { name: 'Refresh models', exact: true }).click();
+  await lookForModels(page);
   const picker = page.getByLabel('Active model', { exact: true });
   await expect(picker.locator('option[value="ollama/text-only"]')).toBeDisabled();
   await expect(picker.locator('option[value="ollama/text-only"]')).toContainText(
@@ -236,18 +236,22 @@ test('picker distinguishes advertised capabilities from actual runtime tool resu
     'not installed',
   );
   await picker.selectOption(model.selector);
+  // Only a problem is shown beside the model; a new task says what is known about it.
   const readiness = page.getByLabel('Model readiness', { exact: true });
-  await expect(readiness).toHaveText('Access unverified');
-  await readiness.click();
-  await expect(page.getByText('Images enabled for this model.', { exact: true })).toBeVisible();
-  await expect(page.locator('.model-readiness')).toContainText('confirmed only when you use it');
+  const ready = page.locator('.model-ready');
+  const chosen = picker.locator(`option[value="${model.selector}"]`);
+  await expect(readiness).toHaveCount(0);
+  await expect(ready).toContainText('GPT fixture has not been tried yet.');
+  await expect(chosen).toContainText('access unverified · images');
+  await expect(chosen).toHaveAttribute('title', /confirmed only when you use it/);
   Object.assign(model, { runtime: { status: 'tools_tested', checked_at: '2026-11-29T10:00:00Z' } });
-  await page.getByRole('button', { name: 'Refresh models', exact: true }).click();
-  await expect(readiness).toHaveText('Tools exercised');
-  await expect(page.locator('.model-readiness')).toContainText('does not certify the accuracy');
+  await lookForModels(page);
+  await expect(ready).toContainText('Ready. GPT fixture answers and can use tools.');
+  await expect(readiness).toHaveCount(0);
   Object.assign(model, { runtime: { status: 'unavailable', checked_at: '2026-11-29T11:00:00Z' } });
-  await page.getByRole('button', { name: 'Refresh models', exact: true }).click();
+  await lookForModels(page);
   await expect(readiness).toHaveText('Access unavailable');
+  await expect(ready).toContainText('GPT fixture: access unavailable.');
   await expect(picker.locator(`option[value="${model.selector}"]`)).toBeEnabled();
   await expect(picker).toHaveValue(model.selector);
   // Refreshing readiness is metadata-only; the user chooses when to spend a request.
@@ -265,9 +269,9 @@ for (const selector of ['native:codex:gpt-fixture', 'native:claude-code:sonnet']
       'data-session-id',
       fixture.id,
     );
-    for (const name of ['More ways to start', 'Review', 'Share session', 'Tools'])
+    for (const name of ['More ways to start', 'More about this task', 'Plan'])
       await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
-    await expect(page.getByLabel('Session permission mode', { exact: true })).toBeEnabled();
+    await expect(page.getByLabel('Permissions for this task', { exact: true })).toBeEnabled();
     await openReview(page, 'Context');
     await expect(page.getByRole('textbox', { name: 'Pin file path', exact: true })).toBeEnabled();
     const prompt = 'Explain the fixture project without changing files.';
@@ -328,7 +332,7 @@ test('switching providers preserves transcript and draft and offers account mode
     await expect(answers.locator(`option[value="${selector}"]`)).toHaveCount(1);
   await expect(answers.locator('option[value="ollama/embedding-fixture:latest"]')).toHaveCount(0);
   // The model that is already answering here is offered last, and says so.
-  await expect(answers.locator('option').last()).toContainText('the one this chat uses');
+  await expect(answers.locator('option').last()).toContainText('the one this task uses');
   await page.getByRole('radio', { name: /^Only what I send/ }).check();
   await page
     .getByLabel('What do you want to know?', { exact: true })
@@ -349,17 +353,17 @@ test('refresh discovers local models and exposes a real discovery failure withou
 }) => {
   const fixture = await pickerFixture(page);
   fixture.catalog.models.push(choice('ollama/newly-installed:latest'));
-  await page.getByRole('button', { name: 'Refresh models', exact: true }).click();
+  await lookForModels(page);
   const picker = page.getByLabel('Active model', { exact: true });
   await expect(picker.locator('option[value="ollama/newly-installed:latest"]')).toHaveCount(1);
   await picker.selectOption('native:codex:gpt-fixture');
   fixture.refreshFailure = 'Model discovery temporarily unavailable.';
-  await page.getByRole('button', { name: 'Refresh models', exact: true }).click();
+  await lookForModels(page);
   await page.getByLabel('Model discovery status', { exact: true }).click();
   await expect(page.getByText(fixture.refreshFailure, { exact: true })).toBeVisible();
   await expect(picker).toHaveValue('native:codex:gpt-fixture');
   fixture.refreshFailure = '';
-  await page.getByRole('button', { name: 'Refresh models', exact: true }).click();
+  await lookForModels(page);
   await expect(page.getByLabel('Model discovery status', { exact: true })).toHaveCount(0);
 });
 
@@ -391,7 +395,7 @@ test('account chat tools use normal Smok approval and stop controls', async ({ p
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Accept change', exact: true })).toBeVisible();
   await expect(page.getByLabel('Active model', { exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Stop turn', exact: true }).click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Accept change', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Active model', { exact: true })).toBeEnabled();
   const view = await page.request
@@ -428,7 +432,7 @@ test('mobile unified chat preserves a newer draft while a previous request start
   );
   await expect(composer).toHaveValue('Keep my next request.');
   await expect(composer).toBeInViewport();
-  await expect(page.getByLabel('Session permission mode', { exact: true })).toBeInViewport();
+  await expect(page.getByLabel('Permissions for this task', { exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
     path: test.info().outputPath('unified-account-mobile.png'),

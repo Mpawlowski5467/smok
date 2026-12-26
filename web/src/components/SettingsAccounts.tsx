@@ -197,7 +197,7 @@ export function SettingsAccounts({
     if (row.authenticated)
       return {
         connected: false,
-        note: 'Signed in with an API account, which bills separately. Sign in with your plan to use it in chats',
+        note: 'Signed in with an API account, which bills separately. Sign in with your plan to use it for tasks',
       };
     return { connected: false, note: 'Installed, not signed in', error: row.error };
   };
@@ -263,14 +263,14 @@ export function SettingsAccounts({
                     <Button
                       variant="outline"
                       disabled={busy}
-                      aria-label={'Use in this chat: ' + account.title}
+                      aria-label={'Use in this task: ' + account.title}
                       onClick={() =>
                         void perform(account.provider, 'Choosing a model', async () => {
                           await onUseAccount(account.native!);
                         })
                       }
                     >
-                      Use in this chat
+                      Use in this task
                     </Button>
                   )
                 : !waiting(here) &&
@@ -756,7 +756,7 @@ function ProviderForm({
         </Button>
         {saved && (
           <Button type="button" variant="outline" onClick={() => onUseModel(saved)}>
-            Use in this chat
+            Use in this task
           </Button>
         )}
         {saved === '' && (

@@ -21,6 +21,11 @@ def excerpt(value, limit=320):
     return text[:limit] + ("…" if len(text) > limit else "")
 
 
+def asked(task):
+    """What was asked of several models, without the project's notes added for them."""
+    return str(task or "").split("\n\nProject workbench")[0]
+
+
 def session_projection(root, identifier):
     """Small sidebar projection without loading private image blobs or model calls."""
     if not re.fullmatch(ID_PATTERN, identifier):
@@ -28,7 +33,7 @@ def session_projection(root, identifier):
     path = state_path(root, "sessions", identifier + ".jsonl")
     header, state, title = None, {}, "New session"
     request, reply, completion, turn_seen = "", "", None, False
-    internal_seen = False
+    internal_seen, versions = False, 0
     outcomes = deque(maxlen=3)
     for segment in Journal.history_paths(path):
         first = True
@@ -60,8 +65,22 @@ def session_projection(root, identifier):
                     True,
                 )
                 outcomes.clear()
+                versions = 0
                 if title == "New session":
                     title = request
+            elif kind == "council_started":
+                request, reply, completion = excerpt(asked(data.get("task"))), "", "running"
+                outcomes.clear()
+                turn_seen, versions = True, 0
+                if title == "New session":
+                    title = request
+            elif kind == "council_finished":
+                candidates = [row for row in data.get("candidates", []) if isinstance(row, dict)]
+                # Something to pick from, as long as one of them passed the check.
+                if any((row.get("check") or {}).get("ok") for row in candidates):
+                    versions = len(candidates)
+            elif kind == "candidate_accepted":
+                versions = 0
             elif kind == "text_delta":
                 reply = (reply + str(data.get("text", "")))[:1280]
             elif kind == "tool_call":
@@ -104,6 +123,8 @@ def session_projection(root, identifier):
         "model": state.get("model"),
         "resumable": header.get("schema_version") in {2, 3} and bool(state),
         "turns": state.get("turns", 0),
+        # From a comparison that nobody has picked from yet.
+        "versions": versions,
         "updated": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(),
         # A team worker's own session holds only internal turns; it is not a user chat.
         "worker": internal_seen and not turn_seen,

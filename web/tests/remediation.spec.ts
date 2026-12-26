@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { runFromSearch } from './support/frame';
 import { openReview } from './support/review';
 import { startFrom } from './support/work';
 import { closeSettings, openSettings } from './support/settings';
@@ -7,7 +8,7 @@ async function freshSession(page: Page) {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
@@ -158,15 +159,14 @@ test('Git prerequisite applies to edit workers without blocking exploration or p
     reads += 1;
     await route.fulfill({ json: missingGit });
   });
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  await page.getByLabel('Workflow', { exact: false }).selectOption('delegate');
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeEnabled();
+  await runFromSearch(page, 'Give a helper a task');
+  await expect(page.getByRole('button', { name: 'Start it', exact: true })).toBeEnabled();
   expect(reads).toBe(0);
   await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('edit');
   await expect(page.getByRole('status')).toContainText(missingGit.message);
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Start it', exact: true })).toBeDisabled();
   await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('plan');
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Start it', exact: true })).toBeEnabled();
   await expect(
     page.getByRole('button', { name: 'Initialize Git for this project', exact: true }),
   ).toHaveCount(0);
@@ -245,16 +245,15 @@ test('rechecking Git clears the earlier lookup error when readiness recovers', a
       });
     return route.fulfill({ json: readyGit });
   });
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  await page.getByLabel('Workflow', { exact: false }).selectOption('delegate');
+  await runFromSearch(page, 'Give a helper a task');
   await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('edit');
   await expect(page.getByRole('alert')).toContainText('Git status temporarily unavailable.');
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Start it', exact: true })).toBeDisabled();
   await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('explore');
   await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('edit');
   await expect(page.getByRole('status')).toContainText('Git is ready.');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Start it', exact: true })).toBeEnabled();
   expect(reads).toBe(2);
 });
 
@@ -294,11 +293,17 @@ test('explicit generation checks immediately refresh picker readiness for succes
     });
   });
   await freshSession(page);
-  await expect(page.getByLabel('Model readiness', { exact: true })).toHaveText('Tools untested');
+  const known = page.locator('.model-ready');
+  await expect(known).toContainText('has not been tried yet.');
   expect(generations).toBe(0);
   for (const [generation, label, before, after] of [
-    [1, 'Tools exercised', 'isn’t tested yet. It takes up to 45 seconds', 'tested just now'],
-    [2, 'Tool check failed', 'already used in this project', 'Completed explicit check 2.'],
+    [
+      1,
+      'answers and can use tools.',
+      'isn’t tested yet. It takes up to 45 seconds',
+      'tested just now',
+    ],
+    [2, 'tool check failed.', 'already used in this project', 'Completed explicit check 2.'],
   ] as const) {
     await openSettings(page, 'Setup');
     const results = page.getByLabel('Setup results', { exact: true });
@@ -306,7 +311,7 @@ test('explicit generation checks immediately refresh picker readiness for succes
     await page.getByRole('button', { name: /^Test (it|again): / }).click();
     await expect(results).toContainText(after);
     await closeSettings(page);
-    await expect(page.getByLabel('Model readiness', { exact: true })).toHaveText(label);
+    await expect(known).toContainText(label);
     expect(
       catalogReads.some(
         (read) => read.generation === generation && read.path === '/api/model-catalog',
@@ -376,7 +381,6 @@ test('verification distinguishes successful commands from current file attributi
   // A helper that only read worked in the project itself, so it has no copy to show.
   await review.getByRole('tab', { name: /^Changes/ }).click();
   await expect(review.getByText('/fixture/copy', { exact: true })).toBeVisible();
-  // Earlier tests can have left checkpoints, which have a section of their own.
-  const copies = review.locator('section').filter({ hasText: '/fixture/copy' });
+  const copies = review.locator('section').filter({ hasText: 'Copies made by helpers' });
   await expect(copies.locator('.review-fold')).toHaveCount(1);
 });

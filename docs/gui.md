@@ -10,7 +10,7 @@ the same core events and approval policy as the CLI.
 
 ![An edit waiting for approval, with its changes in the Review panel](screenshots/approval-desktop.png)
 
-The browser checks also capture the [desktop welcome screen](screenshots/workspace-desktop.png)
+The browser checks also capture a [new task](screenshots/workspace-desktop.png)
 and [mobile layout](screenshots/workspace-mobile.png).
 
 ## Start the app
@@ -24,11 +24,11 @@ uv run smok --gui -C /path/to/project --no-browser --port 8765
 
 The tested local model is an existing installation on this machine; choose your own
 installed model name. Smok does not download models. `smok-gui` without a workspace
-opens the project welcome screen; `smok --gui` opens the current directory.
+opens the start page; `smok --gui` opens the current directory.
 `--port 0` chooses an available port. The Python wheel already contains
 the built frontend; Node is needed only when changing the frontend or rebuilding it.
 
-For a first task, choose **Check setup** on the welcome screen or open **Settings →
+For a first task, choose **See setup** on the start page or open **Settings →
 Setup**. Opening it runs the local checks, which inspect dependencies, configuration, and
 credential presence. **Check**, beside **Connection to the model**, requests a model list
 with the configured credentials; it does not generate tokens or verify tool support.
@@ -52,7 +52,7 @@ The native build is at:
 desktop/src-tauri/target/release/bundle/macos/Smok.app
 ```
 
-Open it to see **Projects**, with recent folders and a guided new-project setup.
+Open it to see the start page, with recent folders and a guided new-project setup.
 The guide asks about the name, location, goal, audience, and preferred technology,
 then saves a project brief in a new folder. The app bundles Python, the
 server, and the frontend. Git and ripgrep must still be installed on the computer;
@@ -68,20 +68,57 @@ process and shuts down if it disappears. See [projects](projects.md) for switchi
 in the current browser tab, recent-project storage, and recovery. This local build is ad-hoc signed, not notarized for
 external distribution. Apple Silicon macOS is the verified native target.
 
-## Chat, approvals, and sessions
+## Tasks, approvals, and sessions
+
+The window has three parts: your tasks on the left, the conversation in the middle, and
+**Review** on the right. On a phone they are three tabs at the bottom: **Tasks**,
+**Conversation** and **Review**. Colors follow the light or dark setting of your computer.
+
+### The task list
+
+Every conversation is a task. Its state is one short phrase, the same in the list and at
+the top of the conversation, and the list is grouped by what matters first:
+
+| Group | States |
+| --- | --- |
+| Needs you | **Waiting for you**, **Has a question for you**, **Versions to pick from** |
+| Working | **Working** |
+| Not started | **Not started** |
+| Done | **Checked**, **Answered**, **Done, not checked**, **Check out of date**, **Check not passed**, **Undone**, **Stopped**, **Not finished**, **Ended with an error** |
+
+- **Checked** means that every required check passed and that the project's files are
+  still the ones it passed on. When a file changes afterwards the task says **Check out of
+  date**. A task that changed files without a required check is **Done, not checked**, also
+  when the model says it is finished.
+- The list includes sessions started in the terminal. Opening one shows it without taking
+  it from the terminal. **Continue here** works once the other owner has released it. For
+  the other direction, choose **Continue in the terminal** in the **…** menu at the top: it
+  keeps the history, stops the task's background commands, and shows the command to run.
+- The **…** menu also holds **Share a read-only copy**, **Go back to a checkpoint** and
+  **Move to Trash**.
+- Hover or focus a task for a short local preview. Its Trash button removes it from the
+  list; **Undo** or **Trash → Restore** brings it back with its history. Tasks that are
+  working or open in another program are protected. See [previews and Trash](sessions.md).
+- **Search or jump to…**, or Command/Ctrl+K, finds tasks by name, what was said in them,
+  every action, and each section of Settings. Message search covers this project's tasks,
+  excluding Trash and tool output, and says when it stopped early.
+- **Plans and notes**, **Trash** and **Settings** are at the bottom of the list.
+
+### Writing a message
 
 - Choose **Plan** for investigation or **Build** for changes. Core enforcement stays
   in place even when a client sends a guessed or stale action.
-- In **Build**, select **Checks** in the composer to require up to eight shell
-  commands for this message. Enter one command per line, such as `npm test`.
-  **Clear** removes the list. The model sees these commands and must request
-  them through normal approvals. Keep secrets out of the list. Queued messages,
-  Retry and Edit and branch keep their own checks. A new prompt starts without them.
-- Choose a model in the toolbar. **Active model** includes connected OpenAI/Anthropic
-  accounts, installed local models, configured API catalogs, and saved profiles.
-  Use **Refresh models** after installing models or changing a connection.
-  Embedding models remain visible but cannot be selected for chat. Every chat model
-  uses the same composer and conversation. Switching between local, API, and connected
+- In **Build**, **Add a check** requires up to eight shell commands for this message.
+  Enter one command per line, such as `npm test`. **Remove** clears the list. The model
+  sees these commands and must request them through normal approvals. Keep secrets out of
+  the list. Waiting messages, **Try again** and **Edit in a copy** keep their own checks.
+  A new message starts without them.
+- The model's name opens the list of models. **Active model** includes connected
+  OpenAI/Anthropic accounts, installed local models, configured API catalogs, and saved
+  profiles. Use **Look for models again**, at the end of the list, after installing
+  models or changing a connection.
+  Embedding models remain visible but cannot be selected. Every model uses the same
+  message box and conversation. Switching between local, API, and connected
   subscription models retains history, draft text, context, tools, permissions,
   checkpoints, tasks, and notes. Account model responses appear after each
   structured call completes; they do not stream individual tokens.
@@ -89,7 +126,7 @@ external distribution. Apple Silicon macOS is the verified native target.
   are editable in **Settings → Models**.
 - When the current model's settings turn tools off, a notice above the message box names
   them. **Use all tools** saves **Tool set** `full` for that model in this project and
-  applies it to open chats; its other settings stay the same. It waits while a turn is
+  applies it to open tasks; its other settings stay the same. It waits while a turn is
   running. Dismissing the notice hides it for that model until the app reopens. See
   [the default model](cli.md#default-model) for why Gemma starts this way.
 - **Advanced** under a model also holds **Instructions from Smok** (prompt style),
@@ -103,30 +140,52 @@ external distribution. Apple Silicon macOS is the verified native target.
   endpoint defaults; zero remains an explicit value. These settings are recorded in
   evaluation profiles. See the
   [sampling audit](phase12-parser-resolution.md#sampling-audit).
-- Submit text with Enter; Shift+Enter adds a line. Command/Ctrl+Enter creates a new
-  session, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
-  or disconnects. **Stop turn** cancels the active work and settles reserved usage.
+- Submit text with Enter; Shift+Enter adds a line. Command/Ctrl+Enter starts a new
+  task, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
+  or disconnects. **Stop** cancels the active work and settles reserved usage.
 - **+** beside the message box adds an image or mentions a file, and opens the bigger ways
   to get something done: compare two models, get a second opinion, run an experiment, or
-  hand off to Codex or Claude Code. Each opens a page over the chat; see
+  hand off to Codex or Claude Code. Each opens a page over the conversation; see
   [tasks, comparisons, experiments and hand-offs](workbench.md).
-- A question from Smok appears above the message box once its turn is over. Answer it,
-  or choose **Not now** and find it later under **Tasks and notes** in the sidebar.
-- Escape stops the running turn when no dialog or menu is open. In Settings and on the
-  pages over the chat it goes back to the chat instead. Command/Ctrl+K opens
-  a command palette with the existing actions (new chat, stop, plan/build mode,
-  each section of Settings, each page, compact context, focus the composer, recent chats).
-- While a turn is running you can submit one follow-up. It waits as a chip above the
-  composer and is sent when the turn finishes normally; after an error, a stop, or a
-  pending approval it stays queued with **Send now** and a cancel button.
-- Typing `@` in the composer suggests workspace files (ignore rules apply) and inserts
+- Typing `/` at the start of a message lists the tools: reviewing a change, helpers,
+  skills, recipes, your own commands, MCP servers, replays and background commands.
+- Typing `@` suggests workspace files (ignore rules apply) and inserts
   the chosen path as plain text. It does not pin the file.
-- Error and interrupted-turn notices offer **Retry**, which resends the last prompt,
-  and **Change model**. A past message offers **Edit and branch**, which branches at
-  the previous checkpoint of that chat and puts the prompt back in the composer.
-- Tool calls expand to show arguments, outputs, diffs, and approval results; the row
-  shows the file path or command, and code blocks have syntax highlighting and a copy
-  button.
+- The line under the message box says when Smok asks before it acts, and changes it.
+- While a turn is running you can write one more message and choose **Send next**. It
+  waits above the message box and is sent when the turn finishes normally; after an error,
+  a stop, or a pending approval it stays there with **Send now** and a cancel button.
+- Escape stops the running turn when no dialog or menu is open. In Settings and on the
+  pages over the conversation it goes back to the task instead.
+
+### Following the work
+
+- Finished steps are told in one line, such as **Read 2 files, changed 1 file and ran 1
+  command**. Open it to see each step with its arguments, output, diff, and approval
+  result. Steps that failed are counted in the line. Code blocks have syntax highlighting
+  and a copy button.
+- The line below the current response shows model, tool, approval, and connection states
+  with elapsed time. Open it for the observed action timeline and provider-shared
+  reasoning notes. Compatible endpoints and Ollama can expose plaintext reasoning;
+  Responses models can expose summaries when a supported reasoning effort is configured.
+  Connected CLI models show their observed activity without a reasoning stream. Notes
+  remain separate from the answer and shared transcripts; encrypted continuation data and
+  signatures are never displayed.
+- When the work ends, a box says what came of it: how many files changed, whether the
+  checks passed on the files as they are now, and what you can do next, such as **See the
+  change**, **Add a check** or **Undo it…**. A check that was never run is called that, not
+  failed.
+- Errors and interrupted turns offer **Try again**, which resends the last message, and
+  **Change the model**. A past message offers **Edit in a copy**, which starts a copy of
+  the project at the checkpoint before that message and puts the text back in the message
+  box.
+- **Load earlier messages** fetches a longer window of the conversation (1,200, then
+  3,600, then 6,000 events) and keeps your place.
+- Small movements, such as the turning mark of a working task, stop when your computer is
+  set to reduce motion.
+
+### Answering Smok
+
 - A request for permission appears in a card above the message box and stays there
   until you answer it, however far you scroll. For a file change the choices are
   **Accept change**, **Always allow this file**, and **Turn it down**; for a command,
@@ -138,35 +197,15 @@ external distribution. Apple Silicon macOS is the verified native target.
   or more separate edits, each has a checkbox and only the ticked ones are written. The
   model is told which were applied and must re-read the file before editing it again. A
   diff longer than 100,000 characters is reviewed as one piece.
-- **Load earlier messages** fetches a longer window of the chat (1,200, then 3,600,
-  then 6,000 events). The search box in the chat list also searches message text
-  across this project's chats, excluding Trash and tool output, and says when the
-  scan stopped early.
 - Always allow saves the core's exact action/file scope, including hook/server context
   where applicable. Shell grants also bind backend, image, and network settings;
   legacy unscoped shell rules need renewed approval. Approvals use unique live request
   IDs; stale IDs cannot grant a later action. Pending approvals survive reconnects and
   deny after ten minutes.
-- The session list includes CLI journals. Selecting a session watches it without
-  acquiring the CLI's writer lock. **Resume here** succeeds only after the other
-  owner releases it. Use **Release session** in the header to keep history while
-  releasing GUI ownership and stopping that session's background processes.
-- Hover or focus a chat for a short local preview. Its Trash button removes it from
-  the list; **Undo** or **Trash → Restore** brings it back with history intact. Busy
-  chats and external writers are protected. See [chat previews and Trash](sessions.md).
-- The activity card below the current response shows model, tool, approval, and
-  connection states with elapsed time. Expand **Details** for the observed action
-  timeline and provider-shared reasoning notes. Compatible endpoints and Ollama can
-  expose plaintext reasoning; Responses models can expose summaries when a supported
-  reasoning effort is configured. Connected CLI models show their observed activity
-  without a reasoning stream. Notes remain separate from the answer and shared
-  transcripts; encrypted continuation data and signatures are never displayed.
-- The dragon breathes during active work, tilts while awaiting your decision, and
-  bounces on successful live completion. Tool rows show running and finished states,
-  and the current streamed answer has a small cursor. New chats, panels, buttons,
-  and model switches have brief transitions. Saved history, stopped
-  turns, and errors do not replay completion animations. Motion follows the system's
-  reduced-motion preference.
+- A question from Smok appears above the message box once its turn is over. Answer it,
+  or choose **Not now** and find it later under **Plans and notes**.
+
+### Limits
 
 Up to 12 sessions can be open in one server, with one active GUI action per workspace.
 There can be separate active workspaces for branches. Shared checkpoint locks also
@@ -230,33 +269,34 @@ available. API-authenticated native CLIs do not silently replace subscription ac
 use a provider API connection for API billing. The advanced **Native agent runs**
 panel remains a separate workflow with its own permissions and transient output.
 
-**Set run budget** also offers an optional **Turn time limit in seconds**. It covers
+**Set limits**, in **Review → Context**, also offers an optional **Seconds for one message**. It covers
 routing, approval waits, and active work. Expiry retains completed edits, checkpoints,
 and usage and marks the turn incomplete. The limit is saved with the session; reopen
 the dialog to change it or leave it blank to clear it. See [reliability](reliability.md).
 
 Pin a relative file path to retain its fresh contents. Drop a pin or a complete
-history group to remove it from the model context. **Compact context** uses the core's
+history group to remove it from the model context. **Shorten the conversation** uses the core's
 validated summary workflow. Vision bytes are not included in text summaries; an explicit
 marker tells the next turn to ask for the image again when necessary.
 Compaction clears earlier file-read records and adds a notice requiring fresh
 `read_file` calls before editing existing files. Saved summaries do not grant edits.
 
-**Restore** returns files to the end of a completed checkpoint. It checks later file
+**Go back to a checkpoint**, in **Review → Changes**, lists the earlier checkpoints.
+**Restore** returns files to the end of a completed one. It checks later file
 changes first and records the restoration as a new checkpoint, so it can be undone.
 Background processes in the same GUI workspace must be stopped first. Changes made
 outside Smok can prevent automatic restoration.
 
-**Review**, at the top right, opens a panel beside the chat. In windows wider than
-1,000 pixels it appears by itself once a chat has messages; in smaller ones it lies
-over the chat until you close it. It has three tabs:
+**Review**, at the top right, opens a panel beside the conversation. In windows wider
+than 1,000 pixels it appears by itself once a task has messages; in smaller ones it lies
+over the conversation until you close it, and on a phone it is a tab. It has three tabs:
 
 - **Changes** shows an edit that is waiting for you, then the files the latest task
   changed, **Undo latest changes…**, worker workspaces, and earlier checkpoints with
-  **Restore** and **Branch**.
+  **Restore** and **In a copy**.
 - **Checks** shows whether the required checks still hold for the files as they are
-  now, the recorded commands, and your acceptance checklist.
-- **Context** shows the working context, pinned files, model routing, and usage.
+  now, the recorded commands, and your own list.
+- **Context** shows the working context, pinned files, model routing, usage and cost.
 
 Checkpoint comparisons include shell-written files and applied worker patches within
 the checkpoint's capture limits. Isolated worker changes have their own workspace labels; they do not imply that a
@@ -264,7 +304,7 @@ patch was applied to your project. The latest completed receipt is saved with th
 workspace and remains available after restarting or resuming a session. Older
 sessions may have no saved receipt.
 
-For a prompt with **Checks**, the transcript shows each result at the time of the
+For a message with checks, the conversation shows each result at the time of the
 turn. **Review → Checks** compares the latest receipt against the files now: when the
 panel opens, when a turn ends, when you return to the window, and when you choose
 **Compare with the files now**. **Ask Smok to run it again** starts a new turn with the
@@ -276,7 +316,7 @@ Unresolved checks leave the task open for review. See the
 
 Matching observations cannot establish test coverage or account for external
 effects, ignored dependencies or changes reverted between observations.
-**Your acceptance checklist** and **Remaining work** are user assessments saved per
+**Your own list** and **Remaining work** are user assessments saved per
 session under `.smok/gui/acceptance`, independent of the browser port. Concurrent
 edits are checked before saving. If notes from an older version are visible in the
 current browser, the panel imports them only into a never-saved checklist and removes
@@ -284,27 +324,30 @@ the browser copy only after the workspace save succeeds.
 Browser notes from an inaccessible old origin cannot be recovered automatically.
 Acceptance notes are not automated validation or shared transcript data.
 
-**Branch** exports a completed checkpoint and its saved conversation state into
+**In a copy** exports a completed checkpoint and its saved conversation state into
 `.smok/branches/<id>`. The branch has its own files, sessions, and checkpoints. It does
 not change the source workspace or its real Git HEAD/index. This is an independent
 folder, not a Git branch; it does not copy ignored dependencies or external effects,
 and it has no automatic merge-back. Branch lineage and session mapping persist.
 
-**Tools** exposes review, compaction, handoff, skill/recipe/custom-command parameters,
-MCP connection, extension reload, delegate, replay, and background commands. Comparing
+Typing `/` in the message box, or Command/Ctrl+K, reaches review, shortening the
+conversation, summaries, skills, recipes, custom commands, MCP connection, extension
+reload, helpers, replay, and background commands. Comparing
 models (a council), using one of the versions, and asking for a second opinion (the oracle)
 are under **+** beside the message box. Core approvals still apply. Team configuration
-continues to use the Phase 5 settings described in [teamwork](teamwork.md). The left
-panel shows worker progress, saved team runs, and background jobs. **Output** reads
-a bounded page of process output; **Refresh latest output** reads the current tail.
+continues to use the Phase 5 settings described in [teamwork](teamwork.md). Helpers
+and background commands that are running fold into one line above the message box.
+**Output** reads a bounded page of process output; **Refresh latest output** reads the
+current tail. A helper's answer is in the conversation, and its changes are under
+**Review → Changes** until you accept them.
 The versions of a comparison are lettered in the order the models were chosen.
 Approvals appear even when the workflow is the first action in an empty session.
 
 ## Settings and credentials
 
-Settings is a page of its own, opened from the sidebar or with Command/Ctrl+,. The chat
-stays as it was underneath, and a running turn continues. **Back to chat** or Escape
-returns to it. The page has five sections:
+Settings is a page of its own, opened from the bottom of the task list or with
+Command/Ctrl+,. The task stays as it was underneath, and a running turn continues. **Back
+to the task** or Escape returns to it. The page has five sections:
 
 | Section | What it holds |
 | --- | --- |
@@ -317,14 +360,14 @@ returns to it. The page has five sections:
 There is no Save button. A choice saves when you make it, and typed text when you press
 Enter or leave the field; Escape brings the saved text back. Changes are saved one at a
 time, in order. While a turn is running the page says that the change waits, and saves it
-when the turn ends, also after you go back to the chat. Closing Smok before then drops
+when the turn ends, also after you go back to the task. Closing Smok before then drops
 it. A value that cannot be saved stays in its field with the reason. Things with several
 parts, such as a new MCP server or a key, have their own button.
 
 An MCP server is a local executable with one argument per line, or a Streamable HTTP
 URL. Environment variable names and read-only tool lists are separate fields. HTTP
 header values refer to environment variables. Saving never starts a server; a task asks
-for a connection when it needs one, and the Tools menu can connect one by hand. **Turn
+for a connection when it needs one, and **Connect an MCP server**, after typing `/`, connects one by hand. **Turn
 off** keeps a server's settings and stops offering it, as `"enabled": false` does in
 `.smok/settings.json`. Web search is on once its key is saved, and **Turn off** removes
 the key.
@@ -383,8 +426,8 @@ billing formulas. Text handoffs and oracle evidence omit image bytes with a mark
 New image input skips text-only shadow comparisons. Images are not silently forwarded
 to delegated text-only workers or reconstructed by session replay.
 
-**Voice input** starts only after the user chooses **Start dictation**. Speech
-recognition fills the composer and never submits automatically. The browser may use
+**Voice input** starts only after the user chooses **+ → Dictate**. Speech
+recognition fills the message box and never submits automatically. The browser may use
 an online speech service; the UI discloses this before starting. Support and microphone
 permission vary by browser/webview. If unavailable, use the operating system's dictation
 shortcut. Smok's server receives the submitted text, not raw microphone audio. Browser
@@ -424,8 +467,8 @@ each; it does not compare two revisions unless you start those revisions separat
 
 ## Read-only sharing
 
-**Share session → Preview transcript** shows the exact text projection before a link
-is created. Tool calls/outputs are optional. Images, settings, pins, permission grants,
+**… → Share a read-only copy → Show me the text** shows the exact text before **Create
+the link**. The steps and what they returned are optional. Images, settings, pins, permission grants,
 and artifact URLs are omitted; configured key values are redacted. Review other project
 secrets yourself—automatic redaction is not a general secret detector. The server checks
 that the preview digest still matches before creating the immutable snapshot.

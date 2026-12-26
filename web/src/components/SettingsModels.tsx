@@ -141,7 +141,7 @@ export function SettingsModels({
                   </button>
                   <div>
                     {modelPlace(model)}
-                    {model.selector === active ? ' · Used in this chat' : ''}
+                    {model.selector === active ? ' · Used in this task' : ''}
                   </div>
                 </div>
                 <div className="setting-actions">

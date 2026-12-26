@@ -88,9 +88,9 @@ test('a file change with several edits can be accepted in part', async ({ page }
     source: 'user, 2 of 3 changes',
   });
   const tool = page.locator('.tool-call').first();
-  await expect(tool.locator('.tool-partial')).toHaveText('2 of 3 changes');
+  await expect(tool.locator('.tool-partial')).toHaveText('2 of 3 edits');
   await tool.locator('summary').click();
-  await expect(tool.locator('.tool-permission')).toHaveText('Approved · user, 2 of 3 changes');
+  await expect(tool.locator('.tool-permission')).toHaveText('Allowed · user, 2 of 3 changes');
 });
 
 test('accepting every ticked edit is an ordinary acceptance, and none cannot be sent', async ({
@@ -202,8 +202,9 @@ test('a waiting edit brings its changes up, and on a phone it can be answered th
   await expect(panel(page).getByRole('tab', { name: /^Changes/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(panel(page)).toHaveCount(0);
+  // Back on the tab that opens it again.
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   await button(page, 'See the edits').click();
   await panel(page)
     .getByRole('checkbox', { name: /^Edit 3 of 3/ })
@@ -304,19 +305,19 @@ test('checkpoint and context notices appear as compact rows', async ({ page }, t
 
   const notices = page.locator('.event-notice');
   await expect(notices).toHaveCount(4);
-  await expect(notices.nth(0)).toContainText('Undo is unavailable for this turn.');
+  await expect(notices.nth(0)).toContainText('This message can’t be undone.');
   await expect(notices.nth(0)).toContainText('The workspace is too large to snapshot.');
   await expect(notices.nth(1)).toHaveText(
-    'Cleared 7 older tool outputs from context · 61.2K → 20.5K tokens',
+    'Made room: 7 older results left out from now on (61.2K → 20.5K tokens).',
   );
   await expect(notices.nth(2)).toHaveText(
-    'Cleared 1 older tool output from context · 900 → 400 tokens',
+    'Made room: 1 older result left out from now on (900 → 400 tokens).',
   );
-  await expect(notices.nth(3)).toContainText('Checkpoint 4 cannot restore every file.');
+  await expect(notices.nth(3)).toContainText('Some files can’t be put back by an undo.');
   await expect(notices.nth(3).locator('code')).toHaveText(['data/big.bin', 'dev/socket']);
-  const restored = page.locator('.event-banner').filter({ hasText: 'Restored files' });
+  const restored = page.locator('.event-banner').filter({ hasText: 'Went back to checkpoint' });
   await expect(restored).toHaveCount(2);
-  await expect(restored.nth(0)).toContainText('Checkpoint 4');
+  await expect(restored.nth(0)).toContainText('checkpoint 4');
   await expect(restored.nth(0)).toContainText('Not restored');
   await expect(restored.nth(0).locator('code')).toHaveText(['data/big.bin']);
   await expect(restored.nth(1)).not.toContainText('Not restored');

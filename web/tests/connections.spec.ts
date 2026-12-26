@@ -228,7 +228,7 @@ const signIn = (page: Page, title: string) =>
 const cancelButton = (page: Page) =>
   page.getByRole('button', { name: 'Cancel sign-in', exact: true });
 const useAccount = (page: Page, title: string) =>
-  page.getByRole('button', { name: 'Use in this chat: ' + title, exact: true });
+  page.getByRole('button', { name: 'Use in this task: ' + title, exact: true });
 const keyList = (page: Page) => page.getByRole('list', { name: 'API keys', exact: true });
 async function addKey(page: Page, provider?: string) {
   await page.getByRole('button', { name: 'Add a key', exact: true }).click();
@@ -352,7 +352,7 @@ test('an account without usable models says so in the chat', async ({ page }) =>
   await useAccount(page, 'Codex').click();
   await expect(settingsPage(page)).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('This account returned no usable models.');
-  await expect(page.getByRole('button', { name: 'Refresh models', exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Active model', { exact: true })).toBeEnabled();
   await expect(picker).toHaveValue(initial);
   expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
@@ -378,7 +378,7 @@ test('a key is saved on its own or together with a model, replaced and removed',
   // With a model it becomes a connection, and the saved key is not asked for again.
   await form.getByLabel('Model, if you want one now', { exact: true }).fill('fixture-gemini');
   await form.getByRole('button', { name: 'Save connection', exact: true }).click();
-  await expect(form.getByRole('button', { name: 'Use in this chat', exact: true })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Use in this task', exact: true })).toBeVisible();
   const connected = fixture.calls.find((call) => call.path.endsWith('/gemini/connect'))?.body;
   expect(connected).toMatchObject({ model: 'fixture-gemini', make_default: false });
   expect(connected).not.toHaveProperty('api_key');

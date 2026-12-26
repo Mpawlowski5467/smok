@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 test('accepting two of three proposed changes writes only those two', async ({ page }) => {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await page
     .getByRole('textbox', { name: 'Message Smok' })
     .fill('Apply the three-part tidy to notes.txt.');
@@ -20,9 +20,11 @@ test('accepting two of three proposed changes writes only those two', async ({ p
   await card.getByRole('button', { name: 'Accept 2 of 3 edits', exact: true }).click();
 
   await expect(page.getByText('Tidy applied as approved.', { exact: true }).last()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
   const tool = page.locator('.tool-call').filter({ hasText: 'write_file' }).last();
-  await expect(tool.locator('.tool-partial')).toHaveText('2 of 3 changes');
+  await expect(tool.locator('.tool-partial')).toHaveText('2 of 3 edits');
+  // It is one of several steps, which are told in one line.
+  await page.locator('.step-group').filter({ has: tool }).locator('.step-summary').click();
   await tool.locator('summary').click();
   await expect(tool).toContainText('applied only 2 of your 3 proposed changes');
 

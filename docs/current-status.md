@@ -79,11 +79,24 @@ one made while a turn is running waits and is saved when the turn ends. Choosing
 provider no longer opens its website by itself. An MCP server can be turned off without
 deleting it, and saving an unrelated setting no longer disconnects running ones.
 
+## Task list and overall look — 26 December 2026
+
+The app now has three plain parts: tasks on the left, the conversation in the middle, and
+Review on the right; on a phone they are three tabs. Every conversation is a task with a
+[state in words](gui.md#the-task-list), and the list is grouped into Needs you, Working,
+Not started and Done. **Checked** is shown only while the files are the ones the required
+checks passed on. Finished steps fold into one line, and a box at the end says what came
+of the work. One search finds tasks, messages and actions. The **Tools** menu is gone: type
+`/` in the message box. Colors follow the light or dark setting of the computer, and the
+moving dragon and the raw list of saved helper runs were removed. No core behavior,
+command or saved format changed; the list of sessions in the local API gained `state` and
+`versions`. See [the guide](gui.md#tasks-approvals-and-sessions).
+
 ## Workbench moved to where it is used — 26 December 2026
 
 The Workbench window is gone. Its features are now where they are used: a **+** beside the
 message box opens a comparison of two models, a second opinion, an experiment or a
-hand-off; **Tasks and notes** in the sidebar holds tasks, questions, rules and notes; and
+hand-off; **Plans and notes** in the task list holds tasks, questions, rules and notes; and
 **Review → Checks** holds the project's kept checks and what the work should do. Comparing
 models and asking for a second opinion moved there from **Tools** as well. A comparison
 shows both versions side by side, applies one with a click, and takes it out again with

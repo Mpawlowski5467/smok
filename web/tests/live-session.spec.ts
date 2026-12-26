@@ -17,7 +17,7 @@ test('a slow session refresh cannot mark a scripted turn idle', async ({ page })
   const chip = page.getByRole('group', { name: 'Queued message' });
   session.start('First attempt.');
   await composer.fill('Follow-up after an error.');
-  await page.getByRole('button', { name: 'Queue message', exact: true }).click();
+  await page.getByRole('button', { name: 'Send next', exact: true }).click();
   session.emit('error', { message: 'Fixture provider disconnected.' });
   session.finish('error');
   await chip.getByRole('button', { name: 'Send now', exact: true }).click();
@@ -25,11 +25,11 @@ test('a slow session refresh cannot mark a scripted turn idle', async ({ page })
   // The refresh from "Send now" is still in flight when the next turn starts.
   session.start('Second attempt.');
   await composer.fill('Follow-up after a stop.');
-  await page.getByRole('button', { name: 'Queue message', exact: true }).click();
+  await page.getByRole('button', { name: 'Send next', exact: true }).click();
   await expect(chip).toContainText('Follow-up after a stop.');
   // After the slow refresh lands, the turn is still shown as running.
   await page.waitForTimeout(1200);
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 });
 
 test('a reply read before a turn started cannot mark it idle when it lands late', async ({
@@ -40,7 +40,7 @@ test('a reply read before a turn started cannot mark it idle when it lands late'
     route.fulfill({ json: { ok: true } }),
   );
   const composer = page.getByRole('textbox', { name: 'Message Smok' });
-  const stop = page.getByRole('button', { name: 'Stop turn', exact: true });
+  const stop = page.getByRole('button', { name: 'Stop', exact: true });
   const reply = session.holdReplies();
   await composer.fill('First attempt.');
   await composer.press('Enter');
@@ -55,5 +55,5 @@ test('a reply read before a turn started cannot mark it idle when it lands late'
   await page.waitForTimeout(250);
   await expect(stop).toBeVisible();
   await composer.fill('Then run the tests.');
-  await expect(page.getByRole('button', { name: 'Queue message', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Send next', exact: true })).toBeEnabled();
 });

@@ -1,8 +1,7 @@
-import { ChevronDown, RefreshCw } from 'lucide-react';
-import { useEffect, useRef, useState, type Ref } from 'react';
-import { Button } from './ui/button';
+import { Check, ChevronDown, Circle, CircleAlert, LoaderCircle } from 'lucide-react';
+import type { Ref } from 'react';
 import type { ContextLimitsData, Data } from '@/lib/api';
-import { contextDescription, ContextLimits } from './ContextLimits';
+import { contextDescription } from './ContextLimits';
 import './model-picker.css';
 
 export type ModelChoice = {
@@ -33,16 +32,16 @@ export type ModelChoice = {
   };
 };
 
-function readiness(model?: ModelChoice) {
-  if (!model) return { label: 'Choose a model', detail: 'Select a model to start chatting.' };
+export function readiness(model?: ModelChoice) {
+  if (!model) return { label: 'Choose a model', detail: 'Pick one to start.' };
   if (model.kind === 'embedding')
-    return { label: 'Embedding only', detail: 'This model cannot run coding chats.' };
+    return { label: 'Embedding only', detail: 'This model can’t work on code.' };
   if (model.availability === 'missing')
     return { label: 'Not installed', detail: model.reason || 'Choose an installed model.' };
   if (model.tools === false)
     return {
       label: 'Tools unsupported',
-      detail: 'This model does not advertise tool support, which Smok coding chat requires.',
+      detail: 'This model says it can’t use tools, and Smok needs them to read and change files.',
     };
   const status = model.runtime?.status;
   if (status === 'unavailable')
@@ -59,22 +58,21 @@ function readiness(model?: ModelChoice) {
     };
   if (status === 'failed')
     return {
-      label: model.runtime?.source === 'setup_check' ? 'Tool check failed' : 'Last turn failed',
+      label: model.runtime?.source === 'setup_check' ? 'Tool check failed' : 'Last message failed',
       detail:
         model.runtime?.source === 'setup_check'
           ? 'The explicit setup check did not successfully read its fixture and return the expected result. Check setup for details or choose another model.'
-          : 'The last turn did not finish successfully. Check the chat for details. This does not establish whether the model supports tools.',
+          : 'The last message did not get an answer. The conversation says why. Whether the model can use tools is still open.',
     };
   if (status === 'tools_tested' || model.runtime?.tools_tested_at)
     return {
       label: 'Tools exercised',
-      detail:
-        'A real chat successfully executed a Smok tool with this model and route. This does not certify the accuracy of its work.',
+      detail: 'It has used a tool in real work. That says nothing about how good its work is.',
     };
   if (status === 'responded')
     return {
       label: 'Tools untested',
-      detail: 'The model responded in a real chat. Tool execution has not been confirmed.',
+      detail: 'It has answered in real work, but has not used a tool yet.',
     };
   if (model.source === 'native')
     return {
@@ -92,11 +90,58 @@ function readiness(model?: ModelChoice) {
 }
 
 const groups = [
-  ['native', 'Connected accounts'],
-  ['local', 'Local models'],
-  ['api', 'API models'],
-  ['saved', 'Saved profiles'],
+  ['native', 'Your accounts'],
+  ['local', 'On this computer'],
+  ['api', 'With an API key'],
+  ['saved', 'Saved'],
 ] as const;
+
+const answered = (model?: ModelChoice) =>
+  ['responded', 'tools_tested'].includes(model?.runtime?.status || '');
+/** Something to do about it. That nobody could ask a saved model's server is not a problem yet. */
+export const problem = (model?: ModelChoice) =>
+  model?.selectable === false ||
+  ['failed', 'unavailable', 'unsupported'].includes(model?.runtime?.status || '') ||
+  (model?.available === false && model.availability !== 'unverified' && !answered(model));
+
+/** On the page for a new task: whether the chosen model is known to work. */
+export function ModelReady({
+  model,
+  name,
+  onSetup,
+}: {
+  model?: ModelChoice;
+  name: string;
+  onSetup: () => void;
+}) {
+  const works = !!model && !problem(model);
+  const tools = model?.runtime?.status === 'tools_tested' || !!model?.runtime?.tools_tested_at;
+  const answers = tools || model?.runtime?.status === 'responded';
+  const Icon = !model || (works && !answers) ? Circle : works ? Check : CircleAlert;
+  return (
+    <p className={'model-ready' + (model && !works ? ' has-problem' : '')}>
+      <Icon size={18} className={works && answers ? 'text-good' : undefined} aria-hidden="true" />
+      <span>
+        {!model
+          ? 'Choose a model to start.'
+          : !works
+            ? `${name}: ${readiness(model).label.toLowerCase()}. ${readiness(model).detail}`
+            : tools
+              ? `Ready. ${name} answers and can use tools.`
+              : answers
+                ? `${name} answers. It has not used a tool yet.`
+                : `${name} has not been tried yet.`}{' '}
+        <button type="button" className="link-button" onClick={onSetup}>
+          See setup
+        </button>
+      </span>
+    </p>
+  );
+}
+
+/** What picking these does, instead of choosing a model. */
+const lookAgain = ':look';
+const addModel = ':add';
 
 export function ModelPicker({
   models,
@@ -108,6 +153,7 @@ export function ModelPicker({
   issue,
   onSelect,
   onRefresh,
+  onAdd,
   selectRef,
 }: {
   models: ModelChoice[];
@@ -119,33 +165,13 @@ export function ModelPicker({
   issue: string;
   onSelect: (choice: ModelChoice) => void;
   onRefresh: () => void;
+  onAdd: () => void;
   /** Lets the surrounding screen move focus here, for example after a failed turn. */
   selectRef?: Ref<HTMLSelectElement>;
 }) {
-  const requestedModel = useRef<string | null>(null);
-  const previousModel = useRef(value);
-  const [changed, setChanged] = useState(false);
-  useEffect(() => {
-    // Only celebrate a confirmed selection, not loading a session or refreshing
-    // discovery. A failed selection must not flash the previous model.
-    if (previousModel.current !== value) {
-      setChanged(requestedModel.current === value);
-      previousModel.current = value;
-      requestedModel.current = null;
-    }
-    if (!disabled && requestedModel.current !== value) requestedModel.current = null;
-  }, [value, disabled]);
-  useEffect(() => {
-    if (!changed) return;
-    const timer = setTimeout(() => setChanged(false), 850);
-    return () => clearTimeout(timer);
-  }, [changed]);
   const active = models.find((row) => row.selector === value);
   const activeReadiness = readiness(active);
-  const needsAttention =
-    active?.available === false ||
-    active?.selectable === false ||
-    ['failed', 'unavailable', 'unsupported'].includes(active?.runtime?.status || '');
+  const needsAttention = problem(active);
   const warnings = sources.filter(
     (source) =>
       (source.status === 'error' && (source.id === 'native' || source.id?.startsWith('native:'))) ||
@@ -155,20 +181,27 @@ export function ModelPicker({
   );
   return (
     <>
-      <div className={'model-picker' + (changed ? ' model-just-changed' : '')}>
-        <span className={needsAttention ? 'offline-dot' : 'local-dot'} />
+      <div className="model-picker">
+        <span className="model-picker-name" aria-hidden="true">
+          {active?.label || active?.name || value}
+        </span>
+        {refreshing ? (
+          <LoaderCircle size={16} className="model-refreshing" aria-hidden="true" />
+        ) : (
+          <ChevronDown size={16} aria-hidden="true" />
+        )}
+        {/* The list is the system's own; the name above it stays short. */}
         <select
           ref={selectRef}
           aria-label="Active model"
+          title={activeReadiness.detail}
           disabled={disabled}
           value={value}
           onChange={(event) => {
+            if (event.target.value === lookAgain) return onRefresh();
+            if (event.target.value === addModel) return onAdd();
             const choice = models.find((row) => row.selector === event.target.value);
-            if (choice) {
-              requestedModel.current = choice.selector;
-              setChanged(false);
-              onSelect(choice);
-            }
+            if (choice) onSelect(choice);
           }}
         >
           {!models.some((row) => row.selector === value) && <option value={value}>{value}</option>}
@@ -194,41 +227,41 @@ export function ModelPicker({
               </optgroup>
             ) : null;
           })}
+          <optgroup label="More">
+            <option value={lookAgain} disabled={refreshing}>
+              Look for models again
+            </option>
+            <option value={addModel}>Add a model…</option>
+          </optgroup>
         </select>
-        <ChevronDown size={13} />
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Refresh models"
-        title="Refresh connected accounts and installed local models"
-        disabled={refreshing || disabled}
-        onClick={onRefresh}
-      >
-        <RefreshCw size={13} className={refreshing ? 'model-refreshing' : ''} />
-      </Button>
-      {(active?.runtime || active?.availability) && (
-        <details className={`model-readiness ${needsAttention ? 'needs-attention' : ''}`}>
-          <summary aria-label="Model readiness">{activeReadiness.label}</summary>
+      {needsAttention && (
+        <details className="model-readiness needs-attention">
+          <summary aria-label="Model readiness">
+            <CircleAlert size={18} aria-hidden="true" />
+            {activeReadiness.label}
+          </summary>
           <div role="status">
             <p>{activeReadiness.detail}</p>
-            <p>{active?.vision ? 'Images enabled for this model.' : 'Text input only.'}</p>
             {active?.runtime?.checked_at && (
-              <p>Last observed: {new Date(active.runtime.checked_at).toLocaleString()}</p>
+              <p>Last tried: {new Date(active.runtime.checked_at).toLocaleString()}</p>
             )}
-            {active?.context_limits && <ContextLimits limits={active.context_limits} />}
           </div>
         </details>
       )}
       {(issue || warnings.length > 0) && (
         <details className="model-catalog-issues">
-          <summary aria-label="Model discovery status">Check model connection</summary>
+          <summary aria-label="Model discovery status">
+            <CircleAlert size={18} aria-hidden="true" />
+            Check the connection
+          </summary>
           <div role="status">
             {issue && <p>{issue}</p>}
             {warnings.map((source) => (
               <p key={source.id}>
                 <strong>{source.label}:</strong>{' '}
-                {source.error || 'Not responding. Start the model server, then refresh.'}
+                {source.error ||
+                  'Not responding. Start the model server, then look for models again.'}
               </p>
             ))}
           </div>

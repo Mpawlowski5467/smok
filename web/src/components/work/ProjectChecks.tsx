@@ -206,7 +206,7 @@ export function KeptChecks({
                 aria-label="What has to stay true?"
                 value={draft.title}
                 onChange={(event) => set({ title: event.target.value })}
-                placeholder="Sessions survive a restart"
+                placeholder="The cart survives a restart"
               />
             </label>
             <label>
@@ -267,7 +267,7 @@ function Goal({
         <strong>{item.title}</strong>
         {proposed && <span className="muted">Suggested by Smok</span>}
       </div>
-      <p className="muted">{task ? `For the task “${task}”` : 'For this chat'}</p>
+      <p className="muted">{task ? `For “${task}”` : 'For this task'}</p>
       {item.checks.map((command) => {
         const found = evidence.filter(
           (check) => check.command === command && (!item.task_id || check.taskId === item.task_id),
@@ -306,7 +306,7 @@ function Goal({
       )}
       {!diff.length && item.paths.length > 0 && (
         <p className="muted">
-          Not changed in the last task: {item.paths.map((path) => path).join(', ')}
+          Not changed since your last message: {item.paths.map((path) => path).join(', ')}
         </p>
       )}
       <div className="button-row">
@@ -418,7 +418,7 @@ export function Goals({
                 aria-label="What should it do?"
                 value={draft.title}
                 onChange={(event) => set({ title: event.target.value })}
-                placeholder="A chat is still there after a restart"
+                placeholder="The cart is still full after a restart"
               />
             </label>
             <label>
@@ -448,7 +448,7 @@ export function Goals({
                 value={draft.task}
                 onChange={(event) => set({ task: event.target.value })}
               >
-                <option value="">Any task in this chat</option>
+                <option value="">Anything in this task</option>
                 {[...snapshot.tasks].reverse().map((task) => (
                   <option key={task.id} value={task.id}>
                     {task.title.slice(0, 120)}

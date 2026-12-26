@@ -7,7 +7,7 @@ async function freshSession(page: Page) {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
@@ -82,7 +82,7 @@ test('tasks and rules are kept, a task waits for another, and drafts survive lea
   await page.getByText('It has to wait for another task', { exact: true }).click();
   await page.getByRole('checkbox', { name: first, exact: true }).check();
   await page.getByRole('button', { name: 'Add task', exact: true }).click();
-  const go = page.getByRole('button', { name: `Continue ${second} in this chat`, exact: true });
+  const go = page.getByRole('button', { name: `Continue ${second} in the open task`, exact: true });
   await expect(go).toBeDisabled();
   await expect(taskRow(page, second)).toContainText(`Waits for ${first}`);
   await page.getByLabel(`State of ${first}`, { exact: true }).selectOption('completed');
@@ -92,7 +92,7 @@ test('tasks and rules are kept, a task waits for another, and drafts survive lea
   // What was typed is still there after a look at the chat; only saving changes the project.
   await rules.fill('Keep this unsaved draft');
   await backToChat(page);
-  await expect(page.getByRole('button', { name: 'Tasks and notes', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Plans and notes', exact: true })).toBeFocused();
   await openTasks(page);
   await expect(rules).toHaveValue('Keep this unsaved draft');
   expect((await saved(page)).scope.constraints).toEqual(['Preserve the public API']);
@@ -145,7 +145,7 @@ test('an experiment asks before it runs, says which explanation fits, and backs 
   await expect(ask).toContainText('printf smok-observed-evidence');
   await expect(start).toBeDisabled();
   await ask.getByRole('button', { name: 'Run it', exact: true }).click();
-  const results = work.getByRole('region', { name: 'Results in this chat' });
+  const results = work.getByRole('region', { name: 'Results in this task' });
   await expect(results).toContainText('Result recorded');
   await expect(results).toContainText(
     'The result fits explanation A: The command prints the expected marker',
@@ -196,7 +196,7 @@ test('an experiment that was not allowed says so and keeps the tasks behind it w
   const ask = page.getByRole('region', { name: 'Permission requested' });
   await ask.getByRole('button', { name: 'Don’t run it', exact: true }).click();
   await startFrom(page, 'Run an experiment');
-  const results = workPage(page).getByRole('region', { name: 'Results in this chat' });
+  const results = workPage(page).getByRole('region', { name: 'Results in this task' });
   await expect(results).toContainText('Not allowed');
   await expect(page.locator(`#run-${run.id}`)).toContainText(
     'It was not allowed, so the command did not run.',
@@ -207,7 +207,7 @@ test('an experiment that was not allowed says so and keeps the tasks behind it w
   await backToChat(page);
   await openTasks(page);
   await expect(
-    page.getByRole('button', { name: `Continue ${title} in this chat`, exact: true }),
+    page.getByRole('button', { name: `Continue ${title} in the open task`, exact: true }),
   ).toBeDisabled();
   await expect(taskRow(page, title)).toContainText('Waits for');
 });
@@ -320,7 +320,7 @@ test('a hand-off names where it goes, and changing the form means reading it aga
   expect(requests[0].packet_digest).toBeTruthy();
 });
 
-test('another app asks in the chat, can be stopped, and its pictures stay readable', async ({
+test('another app asks in the task, can be stopped, and its pictures stay readable', async ({
   page,
 }) => {
   const id = await freshSession(page);
@@ -365,7 +365,7 @@ test('another app asks in the chat, can be stopped, and its pictures stay readab
   const work = workPage(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Hand off' })).toBeVisible();
   await work.getByRole('button', { name: 'Stop it', exact: true }).click();
-  await expect(work.getByRole('region', { name: 'Handed off from this chat' })).toContainText(
+  await expect(work.getByRole('region', { name: 'Handed off from this task' })).toContainText(
     'Stopped',
   );
   await backToChat(page);
@@ -410,7 +410,7 @@ test('another app asks in the chat, can be stopped, and its pictures stay readab
     .getByLabel('What should change here?', { exact: true })
     .fill('Keep this button visible after saving.');
   await page.getByRole('button', { name: 'Save note', exact: true }).click();
-  await expect(work.getByText('Saved under Tasks and notes.', { exact: true })).toBeVisible();
+  await expect(work.getByText('Saved under Plans and notes.', { exact: true })).toBeVisible();
   expect(annotation.operation).toBe('add_annotation');
   expect(annotation.data.text).toContain('Selector: #save');
   expect(annotation.data.text).toContain('Keep this button visible after saving.');
@@ -432,7 +432,9 @@ test('a long silence is mentioned while Smok works, and never before', async ({ 
   await page.clock.fastForward(60_000);
   await expect(page.getByText(/^Nothing new for/)).toHaveCount(0);
   await page.clock.fastForward(35_000);
-  await expect(activity).toContainText('Nothing new for over a minute. It may still be working');
+  await expect(page.locator('.activity-silent')).toContainText(
+    'Nothing new for over a minute. It may still be working',
+  );
   session.emit('text_delta', { text: 'Here it is.' });
   await page.clock.fastForward(2_000);
   await expect(page.getByText(/^Nothing new for/)).toHaveCount(0);
@@ -483,7 +485,7 @@ test('a goal shows only its own files and its own task’s results, also on a ph
   await own.getByText('printf inspect-state', { exact: true }).click();
   await expect(own).toContainText('Recorded check output');
   const other = goal('Requires its own task evidence');
-  await expect(other).toContainText(`For the task “${taskTitle}”`);
+  await expect(other).toContainText(`For “${taskTitle}”`);
   await expect(other).toContainText('Not run');
   await other.getByText('printf inspect-state', { exact: true }).click();
   await expect(other).toContainText('It has not been run for this yet.');
@@ -588,7 +590,7 @@ test('the + menu works by keyboard, mentions a file and leaves a running turn al
   await composer.fill('');
 
   session.start('Count the files.');
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   await plus.click();
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');

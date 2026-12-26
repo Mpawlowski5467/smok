@@ -1,52 +1,41 @@
-/* Fenced code: a quiet label bar, a copy button, and ember-toned syntax colours. */
+/* Fenced code: a quiet label bar, a copy button and colours that hold in both themes. */
 .copy-button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 3px 6px;
-  border: 1px solid transparent;
+  gap: 6px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 3px 7px;
+  border: 0;
   border-radius: 6px;
-  background: transparent;
-  color: #a8958a;
-  font: 10px system-ui;
-  cursor: pointer;
-  transition:
-    opacity 0.14s ease,
-    background 0.14s ease;
+  background: none;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.4;
 }
-.copy-button:hover {
-  background: #3a2c25;
-  color: #f0d2bc;
-}
-.copy-button:focus-visible {
-  outline: 2px solid var(--ember, #ed794d);
-  outline-offset: 1px;
+.copy-button:hover:not(:disabled) {
+  background: var(--raise);
+  color: var(--ink);
 }
 .copy-button > span:empty {
   display: none;
 }
 .prose .code-block {
   margin: 12px 0;
-  border: 1px solid #343038;
-  border-radius: 8px;
-  background: #16151a;
   overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
 }
 .code-block-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 5px 3px 14px;
-  border-bottom: 1px solid #2b2830;
-  font:
-    9px 'SFMono-Regular',
-    Consolas,
-    monospace;
-  letter-spacing: 0.6px;
-  color: #948690;
+  padding: 2px 4px 2px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--soft);
 }
 .prose .code-block pre {
   margin: 0;
@@ -56,49 +45,40 @@
 }
 .code-block .hljs-comment,
 .code-block .hljs-quote {
-  color: #8d8088;
+  color: var(--soft);
   font-style: italic;
 }
 .code-block .hljs-keyword,
 .code-block .hljs-selector-tag,
 .code-block .hljs-literal,
-.code-block .hljs-doctag {
-  color: #ee9b72;
+.code-block .hljs-doctag,
+.code-block .hljs-meta,
+.code-block .hljs-tag,
+.code-block .hljs-name {
+  color: var(--code-word);
 }
 .code-block .hljs-string,
 .code-block .hljs-regexp,
 .code-block .hljs-addition {
-  color: #b9d2a6;
+  color: var(--code-text);
 }
 .code-block .hljs-number,
 .code-block .hljs-symbol,
-.code-block .hljs-bullet {
-  color: #e8c48d;
+.code-block .hljs-bullet,
+.code-block .hljs-attr,
+.code-block .hljs-attribute {
+  color: var(--code-number);
 }
 .code-block .hljs-title,
-.code-block .hljs-section {
-  color: #f1d7a8;
-}
+.code-block .hljs-section,
 .code-block .hljs-type,
-.code-block .hljs-built_in {
-  color: #c6b3e0;
-}
-.code-block .hljs-attr,
-.code-block .hljs-attribute,
-.code-block .hljs-variable,
-.code-block .hljs-template-variable,
-.code-block .hljs-property {
-  color: #dcb69b;
-}
-.code-block .hljs-meta,
-.code-block .hljs-tag,
-.code-block .hljs-name,
+.code-block .hljs-built_in,
 .code-block .hljs-selector-id,
 .code-block .hljs-selector-class {
-  color: #c9a6b4;
+  color: var(--code-name);
 }
 .code-block .hljs-deletion {
-  color: #e7a8a5;
+  color: var(--bad);
 }
 .code-block .hljs-emphasis {
   font-style: italic;

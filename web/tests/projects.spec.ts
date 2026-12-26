@@ -124,7 +124,7 @@ test('welcome opens recent projects without creating a chat or sending a prompt'
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await arrive(page);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('little spark');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Which project?');
   await expect(
     page.getByRole('button', { name: 'Open Archived project', exact: true }),
   ).toBeDisabled();
@@ -159,7 +159,7 @@ test('guided creation validates names, retains the brief on failure, and never s
   await expect(page.getByRole('alert')).toContainText('without slashes');
   await page.getByLabel('Project name', { exact: true }).fill('Quiet garden');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tell us about the idea.' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'What is it for?' })).toBeFocused();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByLabel('What are you building?', { exact: true })).toBeFocused();
   await page.getByLabel('What are you building?', { exact: true }).fill('A small garden journal.');
@@ -209,7 +209,7 @@ test('created project can retry opening without recreating or losing its brief',
   await startBrief(page);
   await page.getByRole('button', { name: 'Create project', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Project created, but it could not open.');
-  await page.getByRole('button', { name: 'Retry open', exact: true }).click();
+  await page.getByRole('button', { name: 'Open it again', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Quiet garden is open.' })).toBeVisible();
   expect(fixture.calls.filter((call) => call.path === '/api/projects/create')).toHaveLength(1);
   expect(fixture.calls.filter((call) => call.path === '/api/projects/open').at(-1)?.body).toEqual({
@@ -244,7 +244,7 @@ test('project loading retries and native folder cancellation preserves the enter
   await page.goto('/#token=browser-test');
   await expect(page.getByRole('alert')).toContainText(fixture.listFailure);
   fixture.listFailure = '';
-  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await page.getByRole('button', { name: 'Open folder', exact: true }).click();
   await page.getByLabel('Project folder', { exact: true }).fill('/Users/fixture/Work');
   await page.getByRole('button', { name: 'Browse…', exact: true }).click();
@@ -328,7 +328,7 @@ test('mobile hub and guided fields fit the viewport and support keyboard navigat
   await page.getByLabel('Parent folder', { exact: true }).fill('/Users/fixture/Projects');
   await page.getByRole('button', { name: 'Continue', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Tell us about the idea.' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'What is it for?' })).toBeFocused();
   await page.getByLabel('What are you building?', { exact: true }).fill('A small and useful tool.');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByLabel('Project type', { exact: true })).toBeVisible();

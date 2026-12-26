@@ -57,7 +57,7 @@ export const HandOff = memo(function HandOff({
               [
                 ['codex', 'Codex'],
                 ['claude-code', 'Claude Code'],
-                ['smok', 'This chat in Smok'],
+                ['smok', 'This task in Smok'],
               ] as const
             ).map(([value, label]) => (
               <label key={value}>
@@ -127,7 +127,7 @@ export const HandOff = memo(function HandOff({
         }}
       />
       <RunList
-        title="Handed off from this chat"
+        title="Handed off from this task"
         runs={snapshot.runs.filter(
           (run) => run.session_id === chat.view.id && run.kind === 'handoff',
         )}

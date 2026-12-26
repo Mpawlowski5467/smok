@@ -26,7 +26,7 @@ export async function liveSession(page: Page) {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,

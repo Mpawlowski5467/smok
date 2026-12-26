@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { runFromSearch } from './support/frame';
 import { openReview } from './support/review';
 import {
   closeSettings,
@@ -12,12 +13,12 @@ async function freshSession(page: Page) {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
   );
-  await expect(page.getByRole('heading', { name: 'Give your next idea a spark.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toBeVisible();
   return (await page.locator('.session-row.selected').getAttribute('data-session-id'))!;
 }
 
@@ -30,14 +31,17 @@ test('a workflow before the first message exposes its approval and completes aft
     data: { permissions: 'ask', mode: 'build' },
   });
   expect(configured.ok()).toBe(true);
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  await page.getByLabel('Workflow', { exact: false }).selectOption('start_process');
+  await runFromSearch(page, 'Start a background command');
   await page.getByLabel('Command', { exact: true }).fill('printf smok-workflow-approval');
-  await page.getByRole('button', { name: 'Run workflow', exact: true }).click();
+  await page.getByRole('button', { name: 'Start it', exact: true }).click();
   await expect(page.getByLabel('Permission requested', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Give your next idea a spark.' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Run it', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+  await page
+    .getByText(/background/, { exact: false })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Output', exact: true }).click();
   await expect(page.getByRole('dialog').locator('pre')).toContainText('smok-workflow-approval');
   const view = await page.request.get(`/api/sessions/${id}`).then((response) => response.json());
@@ -48,8 +52,8 @@ test('a workflow before the first message exposes its approval and completes aft
 test('run budget stays open until its saved values are available', async ({ page }) => {
   const id = await freshSession(page);
   await openReview(page, 'Context');
-  await page.getByRole('button', { name: 'Set run budget', exact: true }).click();
-  const timeout = page.getByLabel('Turn time limit in seconds', { exact: true });
+  await page.getByRole('button', { name: 'Set limits', exact: true }).click();
+  const timeout = page.getByLabel('Seconds for one message', { exact: true });
   await timeout.fill('180');
   let release!: () => void;
   let entered!: () => void;
@@ -65,14 +69,14 @@ test('run budget stays open until its saved values are available', async ({ page
   try {
     await page.getByRole('button', { name: 'Set limits', exact: true }).click();
     await captured;
-    await expect(page.getByRole('dialog', { name: 'Run budget' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Limits for this task' })).toBeVisible();
     await expect(timeout).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Set limits', exact: true })).toBeDisabled();
   } finally {
     release();
   }
-  await expect(page.getByRole('dialog', { name: 'Run budget' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Set run budget', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Limits for this task' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Set limits', exact: true }).click();
   await expect(timeout).toHaveValue('180');
 });
 

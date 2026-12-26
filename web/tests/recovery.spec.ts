@@ -13,7 +13,7 @@ async function capturePrompts(page: Page, id: string) {
   return bodies;
 }
 
-test('a failed turn offers Retry, which resends the last prompt once', async ({
+test('a failed task offers to try again, which resends the last prompt once', async ({
   page,
 }, testInfo) => {
   const session = await liveSession(page);
@@ -21,23 +21,23 @@ test('a failed turn offers Retry, which resends the last prompt once', async ({
   session.start('Summarise the fixture project.');
   session.emit('text_delta', { text: 'Reading the project…' });
   // While the turn is still running there is nothing to retry.
-  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
   session.emit('error', { message: 'Fixture provider disconnected.' });
   session.finish('error');
 
   const banner = page.getByRole('alert').filter({ hasText: 'Fixture provider disconnected.' });
-  const retry = banner.getByRole('button', { name: 'Retry', exact: true });
+  const retry = banner.getByRole('button', { name: 'Try again', exact: true });
   await expect(retry).toBeEnabled();
-  // Only the banner carries the actions; the "Turn ended" line below it does not repeat them.
-  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(1);
-  await expect(page.locator('.turn-end')).toContainText('Turn ended · error');
+  // The banner has said it, so no second line repeats how it ended.
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(1);
+  await expect(page.locator('.turn-end')).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath('retry-desktop.png'),
     fullPage: true,
     animations: 'disabled',
   });
 
-  await banner.getByRole('button', { name: 'Change model', exact: true }).click();
+  await banner.getByRole('button', { name: 'Change the model', exact: true }).click();
   await expect(page.getByLabel('Active model', { exact: true })).toBeFocused();
   expect(prompts).toEqual([]);
 
@@ -52,11 +52,11 @@ test('a failed turn offers Retry, which resends the last prompt once', async ({
 
   // The retried turn starts: the old banner stays as history but no longer offers actions.
   session.start('Summarise the fixture project.');
-  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
   session.emit('text_delta', { text: 'The project has one file.' });
   session.finish();
-  await expect(page.locator('.chat-complete')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  await expect(page.locator('.task-state')).toHaveText('Answered');
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
   expect(prompts).toHaveLength(1);
 });
 
@@ -67,8 +67,8 @@ test('stopped and limited turns can be retried from the line that ended them', a
   session.emit('tool_call', { id: 'r1', name: 'read_file', arguments: '{"path":"parser.py"}' });
   session.finish('cancelled');
   const ending = page.locator('.turn-end');
-  await expect(ending).toContainText('Turn ended · cancelled');
-  await ending.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(ending).toContainText('Stopped here.');
+  await ending.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect.poll(() => prompts.length).toBe(1);
   expect(prompts[0].data.prompt).toBe('Refactor the parser.');
 
@@ -76,16 +76,16 @@ test('stopped and limited turns can be retried from the line that ended them', a
   session.emit('budget_exhausted', { message: 'The run budget was reached.' });
   session.finish('budget_limit');
   const budget = page.getByRole('alert').filter({ hasText: 'The run budget was reached.' });
-  await expect(budget.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
+  await expect(budget.getByRole('button', { name: 'Try again', exact: true })).toBeEnabled();
   // Earlier endings keep their text but only the latest turn can be retried.
-  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(1);
 
   session.start('Refactor the parser.');
   session.emit('turn_time_limit', { message: 'The turn reached its time limit.' });
   session.finish('time_limit');
   const limit = page.getByRole('alert').filter({ hasText: 'The turn reached its time limit.' });
-  await expect(limit.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(1);
+  await expect(limit.getByRole('button', { name: 'Try again', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(1);
 });
 
 test('retry reports a rejected request and stays available', async ({ page }) => {
@@ -98,7 +98,7 @@ test('retry reports a rejected request and stays available', async ({ page }) =>
   session.start('Try again later.');
   session.emit('error', { message: 'Fixture provider disconnected.' });
   session.finish('error');
-  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  const retry = page.getByRole('button', { name: 'Try again', exact: true });
   await retry.click();
   await expect(page.locator('.toast-error')).toContainText('The session is still finishing.');
   await expect(retry).toBeEnabled();
@@ -117,8 +117,10 @@ test('recovery actions fit a phone screen and saved read-only sessions offer non
   });
   session.finish('error');
   const banner = page.getByRole('alert').filter({ hasText: 'did not answer' });
-  await expect(banner.getByRole('button', { name: 'Retry', exact: true })).toBeInViewport();
-  await expect(banner.getByRole('button', { name: 'Change model', exact: true })).toBeInViewport();
+  await expect(banner.getByRole('button', { name: 'Try again', exact: true })).toBeInViewport();
+  await expect(
+    banner.getByRole('button', { name: 'Change the model', exact: true }),
+  ).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
@@ -129,5 +131,5 @@ test('recovery actions fit a phone screen and saved read-only sessions offer non
   });
   // A session this page does not own is watched, not driven.
   session.emit('metadata', { id: session.id, owned: false });
-  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
 });

@@ -9,10 +9,10 @@ const command = (id: string, label: string, group = 'Actions', keywords = ''): P
   run: () => {},
 });
 const commands = [
-  command('new', 'New chat', 'Actions', 'session create'),
-  command('plan', 'Switch to Plan mode', 'Actions', 'agent mode'),
-  command('build', 'Switch to Build mode', 'Actions', 'agent mode'),
-  command('s1', 'Fix the parser', 'Recent sessions', 'switch go open chat'),
+  command('new', 'New task', 'Actions', 'chat session create'),
+  command('plan', 'Work in Plan mode', 'Actions', 'agent mode'),
+  command('build', 'Work in Build mode', 'Actions', 'agent mode'),
+  command('s1', 'Fix the parser', 'Tasks', 'switch go open chat'),
 ];
 const ids = (query: string) => matchCommands(commands, query).map((item) => item.id);
 
@@ -27,14 +27,14 @@ describe('matchCommands', () => {
   });
 
   it('requires every word, in any order', () => {
-    expect(ids('mode switch')).toEqual(['plan', 'build']);
+    expect(ids('mode work')).toEqual(['plan', 'build']);
     expect(ids('mode build')).toEqual(['build']);
     expect(ids('mode parser')).toEqual([]);
   });
 
   it('also matches keywords and the group name', () => {
     expect(ids('create')).toEqual(['new']);
-    expect(ids('recent')).toEqual(['s1']);
+    expect(ids('tasks')).toEqual(['s1']);
     expect(ids('chat')).toEqual(['new', 's1']);
   });
 });

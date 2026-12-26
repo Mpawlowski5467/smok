@@ -20,8 +20,8 @@ or incomplete; the [results below](#model-evaluation-results) include those fail
 See the [current engineering status](docs/current-status.md) for the unreleased
 reliability update, validation evidence, and remaining release gates.
 
-The desktop welcome screen supports [multiple projects and guided setup](docs/projects.md).
-Chats include [local previews and reversible Trash](docs/sessions.md).
+The start page supports [multiple projects and guided setup](docs/projects.md).
+Tasks include [local previews and reversible Trash](docs/sessions.md).
 
 ![Smok asking to change a file, with the proposed edit in the Review panel](docs/screenshots/approval-desktop.png)
 
@@ -92,7 +92,7 @@ See the [CLI reference](docs/cli.md) for permissions, exit codes, budgets, and s
 
 ### Require a passing check
 
-In Build mode, choose **Checks** in the composer or enter the following in the
+In Build mode, choose **Add a check** under the message box or enter the following in the
 interactive CLI, one line at a time. Substitute a real check for your project.
 
 ```text

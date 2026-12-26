@@ -595,7 +595,7 @@ function ExperimentForm({
             {kind === 'undo' ? 'Show me the result' : 'Run it'}
           </Button>
           {chat.view.busy && !step.pending && (
-            <span className="setting-hint">Something is running in this chat.</span>
+            <span className="setting-hint">Something is running in this task.</span>
           )}
         </div>
         <StepStatus step={step} />
@@ -680,7 +680,7 @@ export const Experiments = memo(function Experiments({
         <RunList
           runs={runs}
           chat={chat}
-          title="Results in this chat"
+          title="Results in this task"
           empty="What you run here stays listed, with its command and what it printed."
         />
       </div>

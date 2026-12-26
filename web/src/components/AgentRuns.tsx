@@ -119,7 +119,7 @@ export function AgentRuns({
       <summary>Run a task inside Codex or Claude Code</summary>
       <div className="settings-advanced-body">
         <p>
-          The official app does the work with its own tools, apart from Smok’s chats. It uses your
+          The official app does the work with its own tools, apart from Smok’s tasks. It uses your
           account’s limits. Smok’s budgets don’t apply, and the cost isn’t known here.
         </p>
         <Issue>{issue}</Issue>

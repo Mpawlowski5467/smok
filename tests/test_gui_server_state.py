@@ -14,10 +14,10 @@ def test_listing_scans_in_a_thread_from_a_snapshot_of_live_state(tmp_path):
     seen = {}
     original = service._scan_sessions
 
-    def scan(branches, sessions, trashed):
+    def scan(branches, sessions, waiting, trashed):
         seen["thread"] = threading.current_thread()
         seen["shared"] = branches is service.branches or sessions is service.sessions
-        return original(branches, sessions, trashed)
+        return original(branches, sessions, waiting, trashed)
 
     service._scan_sessions = scan
     with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:

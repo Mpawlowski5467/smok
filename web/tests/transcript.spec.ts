@@ -108,27 +108,32 @@ test('tool rows name their file, command or search beside the tool', async ({ pa
   session.emit('tool_call', { id: 't4', name: 'edit_file', arguments: '{"path":"src/app/ma' });
   const rows = page.locator('.tool-call > summary');
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(0).locator('.tool-name')).toHaveText('read_file');
+  // Several steps are told in one line, which opens into all of them.
+  await expect(rows.nth(0)).toBeHidden();
+  await page.locator('.step-summary').click();
+  await expect(rows.nth(0)).toBeVisible();
+  await expect(rows.nth(0).locator('.tool-name')).toHaveText('Read');
   await expect(rows.nth(0).locator('.tool-detail')).toHaveText('src/app/main.py');
   await expect(rows.nth(0).locator('.tool-status')).toContainText('Done');
   await expect(rows.nth(1).locator('.tool-detail')).toHaveText('pytest -q tests/test_main.py …');
   await expect(rows.nth(2).locator('.tool-detail')).toHaveText('TODO in src');
-  // Arguments that are not complete JSON show the tool name alone.
-  await expect(rows.nth(3).locator('.tool-name')).toHaveText('edit_file');
-  await expect(rows.nth(3).locator('.tool-detail')).toHaveCount(0);
+  // Arguments that are not complete JSON say only what kind of step it is.
+  await expect(rows.nth(3).locator('.tool-name')).toHaveText('Changing');
+  await expect(rows.nth(3).locator('.tool-detail')).toHaveText('a file');
   await page.screenshot({
     path: testInfo.outputPath('tool-summaries-desktop.png'),
     fullPage: true,
     animations: 'disabled',
   });
-  // A long path is cut with an ellipsis instead of pushing the status off a phone screen.
+  // A long path is cut with an ellipsis instead of pushing the rest off a phone screen.
   session.emit('tool_call', {
     id: 't5',
     name: 'read_file',
     arguments: JSON.stringify({ path: 'src/' + 'deeply/nested/'.repeat(12) + 'module.py' }),
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(rows.nth(4).locator('.tool-status')).toBeInViewport();
+  await expect(rows.nth(4).locator('.tool-state-icon')).toBeInViewport();
+  await expect(rows.nth(4).locator('.tool-chevron')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );

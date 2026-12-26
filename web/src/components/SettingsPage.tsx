@@ -1,4 +1,5 @@
-import { Activity, ArrowLeft, Cpu, KeyRound, Menu, Plug, Shield } from 'lucide-react';
+import { Activity, ArrowLeft, Cpu, KeyRound, Plug, Shield } from 'lucide-react';
+import { version } from '../../package.json';
 import { useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import { SettingsContext } from '@/hooks/useSettings';
 import type { Data } from '@/lib/api';
@@ -56,7 +57,6 @@ export function SettingsPage({
   section,
   onSection,
   onBack,
-  onSessions,
   settings,
   status,
   queue,
@@ -71,13 +71,12 @@ export function SettingsPage({
   section: SettingsSection;
   onSection: (section: SettingsSection) => void;
   onBack: () => void;
-  onSessions: () => void;
   settings: Data;
   status: SettingsStatus;
   queue: SettingsQueue;
   report: (error: unknown) => void;
   notice: ReactNode;
-  /** The chat behind this page needs an answer. */
+  /** The task behind this page needs an answer. */
   waiting: boolean;
   models: ComponentProps<typeof SettingsModels>;
   accounts: ComponentProps<typeof SettingsAccounts>;
@@ -107,18 +106,9 @@ export function SettingsPage({
       <main className="settings-page" aria-labelledby="settings-title">
         <nav className="settings-nav" aria-label="Settings">
           <div className="settings-back">
-            <Button
-              className="mobile-only"
-              variant="ghost"
-              size="icon"
-              aria-label="Open sessions"
-              onClick={onSessions}
-            >
-              <Menu size={18} />
-            </Button>
             <Button variant="ghost" onClick={onBack}>
               <ArrowLeft size={16} />
-              Back to chat
+              Back to the task
             </Button>
           </div>
           {sections.map(({ id, Icon, title }) => (
@@ -132,13 +122,14 @@ export function SettingsPage({
               {title}
             </Button>
           ))}
+          <p className="settings-version">Smok {version}</p>
         </nav>
         <div className="settings-scroll" ref={body}>
           <div className="settings-content">
             {notice}
             {waiting && (
               <div className="settings-waiting" role="status">
-                <span>Smok is waiting for your answer in the chat.</span>
+                <span>Smok is waiting for your answer.</span>
                 <Button onClick={onBack}>Answer it</Button>
               </div>
             )}

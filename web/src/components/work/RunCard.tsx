@@ -136,7 +136,7 @@ function Capture({ capture, index }: { capture: Data; index: number }) {
                   text,
                   ...(path.trim() ? { path: path.trim() } : {}),
                 }),
-              'Saved under Tasks and notes.',
+              'Saved under Plans and notes.',
             );
             if (saved) setNote('');
           }}

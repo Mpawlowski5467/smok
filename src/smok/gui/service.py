@@ -12,17 +12,20 @@ from pathlib import Path
 from uuid import uuid4
 
 from smok.checkpoints import Checkpoints
+from smok.evidence import file_signature
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, run_extension, run_review
 from smok.gui.config import Configuration
 from smok.gui.history import (
     SessionTrash,
     append_event,
+    asked,
     inactive_journal,
     journal_view,
     session_projection,
 )
 from smok.gui.lookup import search_sessions
+from smok.gui.task_state import needs_signature, receipt_facts, task_state
 from smok.gui.verification import (
     VerificationRecorder,
     empty_report,
@@ -171,8 +174,11 @@ class Session:
         if self.verification_recorder is not None:
             self.verification_recorder.observe(event)
         append_event(self.events, event)
-        if event.type == "turn_started" and self.title == "New session":
-            self.title = event.data.get("prompt", "New session")[:90]
+        if self.title == "New session":
+            if event.type == "turn_started":
+                self.title = event.data.get("prompt", "New session")[:90]
+            elif event.type == "council_started":
+                self.title = asked(event.data.get("task"))[:90] or self.title
         if event.type == "turn_finished":
             self.verification["completion"] = event.data.get("reason")
         elif event.type == "error":
@@ -608,6 +614,8 @@ class Session:
                     self.workbench_active = False
                     self.verification_recorder = None
                     self.task = None
+                    # The files may have changed, so the list has to compare them again.
+                    self.service.signatures = {}
                     self.invalidate_previews()
                     self._finish_event(Event("idle"))
 
@@ -674,6 +682,8 @@ class Service:
         self.branches = Configuration.read(self.branch_path)
         self.trash = SessionTrash(self.root)
         self.history_cache = {}
+        self.receipt_cache = {}
+        self.signatures = {}
         # Listings run in worker threads; this guards the cache they share.
         self.listing_lock = threading.Lock()
         self.checkpoint_cache = {}
@@ -996,12 +1006,57 @@ class Service:
         return await asyncio.to_thread(self._listing, self._listing_state(), trashed)
 
     def _listing_state(self):
-        return dict(self.branches), {key: s.busy for key, s in self.sessions.items()}
+        waiting = {key for key, session in self.sessions.items() if session.pending}
+        # Codex or Claude Code asks through its own run, not through the session.
+        runtime = getattr(self, "workbench_runtime", None)
+        for identifier in tuple(runtime.tasks) if runtime else ():
+            run = runtime.runs.get(identifier) or {}
+            native = self.connections.runs.get(run.get("native_id"))
+            if native and native.approvals:
+                waiting.add(run.get("session_id"))
+        return (
+            dict(self.branches),
+            {key: s.busy for key, s in self.sessions.items()},
+            waiting,
+        )
 
     def _listing(self, state, trashed):
-        branches, sessions = state
         with self.listing_lock:
-            return self._scan_sessions(branches, sessions, trashed)
+            return self._scan_sessions(*state, trashed)
+
+    def _open_questions(self):
+        """Sessions in which Smok wrote down a question that has no answer yet."""
+        try:
+            state = self.workbench.snapshot()
+        except (OSError, ValueError):
+            return set()
+        owners = {task["id"]: task.get("session_id") for task in state["tasks"]}
+        return {
+            owners.get(item.get("task_id"))
+            for item in state["decisions"]
+            if item.get("source") == "model" and not item.get("resolution")
+        }
+
+    def _receipt_facts(self, root, identifier):
+        try:
+            info = state_path(root, "gui", "verification", identifier + ".json").stat()
+            stamp = (info.st_ino, info.st_size, info.st_mtime_ns)
+        except OSError:
+            stamp = None
+        cached = self.receipt_cache.get(identifier)
+        if not cached or cached[0] != stamp:
+            cached = self.receipt_cache[identifier] = (stamp, receipt_facts(root, identifier))
+        return cached[1]
+
+    def _signature(self, root):
+        """The files as they are now, read again at most twice a minute for the list."""
+        known = self.signatures
+        saved = known.get(root)
+        if not saved or time.monotonic() - saved[0] > 30:
+            value = file_signature(root, self.project_settings(root)).get("signature")
+            # An action that ended meanwhile started a new set; this belongs to the old one.
+            saved = known[root] = (time.monotonic(), value)
+        return saved[1]
 
     @staticmethod
     def _saved_projection(path, stamp):
@@ -1014,6 +1069,8 @@ class Service:
             saved = json.loads(sidecar.read_text())
             if saved.get("stamp") != list(stamp) or not isinstance(saved.get("row"), dict):
                 return None
+            if "versions" not in saved["row"]:
+                return None  # written before comparisons were part of a row
             return saved["row"] if saved["row"].get("id") == path.stem else None
         except (OSError, ValueError, AttributeError):
             return None
@@ -1061,8 +1118,9 @@ class Service:
             "more": view["truncated_events"] and len(view["events"]) >= limit,
         }
 
-    def _scan_sessions(self, branches, sessions, trashed):
+    def _scan_sessions(self, branches, sessions, waiting, trashed):
         hidden = self.trash.read()
+        questions = set() if trashed else self._open_questions()
         paths = [path for _, path in self._session_paths(branches)]
         candidates = []
         for path in paths:
@@ -1092,11 +1150,21 @@ class Service:
                     self.history_cache[identifier] = (stamp, projection)
                 if projection.get("worker") and identifier not in sessions:
                     continue  # kept on disk and reachable by ID, but not listed as a chat
+                root = self.root_for(identifier, branches)
+                facts = self._receipt_facts(root, identifier)
                 rows.append(
                     {
                         **projection,
                         "owned": identifier in sessions,
                         "busy": sessions.get(identifier, False),
+                        "state": task_state(
+                            projection,
+                            facts,
+                            self._signature(root) if needs_signature(facts) else None,
+                            waiting=identifier in waiting,
+                            busy=sessions.get(identifier, False),
+                            question=identifier in questions,
+                        ),
                         "branch": identifier in branches,
                         "trashed": trashed,
                         "trashed_at": hidden.get(identifier),
@@ -1108,6 +1176,7 @@ class Service:
                 break
         if len(self.history_cache) > 300:
             self.history_cache = {row["id"]: self.history_cache[row["id"]] for row in rows}
+            self.receipt_cache = {row["id"]: self.receipt_cache[row["id"]] for row in rows}
         return rows
 
     async def trash_session(self, identifier):

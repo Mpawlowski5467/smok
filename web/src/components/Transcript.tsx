@@ -1,31 +1,33 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   Check,
   ChevronRight,
   CircleAlert,
+  CircleX,
   Columns2,
   GitBranch,
   History,
+  LoaderCircle,
   Minus,
   Pause,
   Pencil,
   RotateCcw,
   Scissors,
   SlidersHorizontal,
-  Terminal,
-  User,
   Zap,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { CodeBlock, CopyButton } from './CodeBlock';
 import { RequiredChecks } from './RequiredChecks';
-import { toolArguments, toolDetail } from '@/lib/activity';
 import { number, type Data, type SmokEvent } from '@/lib/api';
 import { asked, letter } from '@/lib/comparison';
 import { partialAcceptance } from '@/lib/diff';
+import { stepsSummary, stepWords, toolArguments } from '@/lib/steps';
+import { endingWords } from '@/lib/task-state';
 import { recoveryRow } from '@/lib/turns';
+import { plural } from '@/lib/work';
 import './transcript-motion.css';
 
 const proseComponents: Components = {
@@ -88,16 +90,33 @@ export function Diff({ diff }: { diff: string }) {
   );
 }
 const toolStatus = {
-  error: 'Needs attention',
-  denied: 'Denied',
+  error: 'Failed',
+  denied: 'Not allowed',
   done: 'Done',
-  waiting: 'Awaiting approval',
+  waiting: 'Waiting for you',
   working: 'Working',
   stopped: 'Stopped',
   interrupted: 'Interrupted',
   unknown: 'No result',
 } as const;
 type ToolState = keyof typeof toolStatus;
+
+const stateIcons: Record<ToolState, typeof Check> = {
+  error: CircleX,
+  denied: Minus,
+  done: Check,
+  waiting: Pause,
+  working: LoaderCircle,
+  stopped: Minus,
+  interrupted: CircleAlert,
+  unknown: Minus,
+};
+const resultNames: Record<string, string> = {
+  action_result: 'Result',
+  shadow_finished: 'Result of the trial run',
+  replay_finished: 'Result of the replay',
+  handoff_exported: 'Summary written',
+};
 
 const streamEvents = new Set([
   'turn_started',
@@ -157,19 +176,19 @@ function RecoveryActions({
         title="Send your last message again"
         onClick={onRetry}
       >
-        <RotateCcw size={12} />
-        Retry
+        <RotateCcw size={16} aria-hidden="true" />
+        Try again
       </Button>
       {onChooseModel && (
         <Button
           variant="ghost"
           size="sm"
           disabled={disabled}
-          title="Go to the model picker"
+          title="Go to the list of models"
           onClick={onChooseModel}
         >
-          <SlidersHorizontal size={12} />
-          Change model
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          Change the model
         </Button>
       )}
     </span>
@@ -230,15 +249,12 @@ const Row = memo(function Row({
   if (e.type === 'turn_started' && !e.data.internal)
     return (
       <article className={'message user-message' + entrance}>
-        <div className="avatar user-avatar">
-          <User size={16} />
-        </div>
         <div className="message-body">
-          <div className="message-label">You</div>
+          <div className="screen-reader">You</div>
           <div className="user-text">{e.data.prompt}</div>
           {Array.isArray(e.data.required_checks) && e.data.required_checks.length > 0 && (
             <details className="small muted">
-              <summary>Required checks ({e.data.required_checks.length})</summary>
+              <summary>{plural(e.data.required_checks.length, 'check')}</summary>
               <pre>{e.data.required_checks.join('\n')}</pre>
             </details>
           )}
@@ -247,13 +263,13 @@ const Row = memo(function Row({
               type="button"
               className="copy-button message-copy"
               disabled={actionsDisabled}
-              title="Branch from the checkpoint before this message and edit it there"
+              title="Go back to before this message in a copy of the project, and change it there"
               onClick={() =>
                 onEditBranch(branchFrom, String(e.data.prompt ?? ''), e.data.required_checks)
               }
             >
-              <Pencil size={12} aria-hidden="true" />
-              <span>Edit and branch</span>
+              <Pencil size={14} aria-hidden="true" />
+              <span>Edit in a copy</span>
             </button>
           )}
           {e.data.images?.length > 0 && (
@@ -273,13 +289,8 @@ const Row = memo(function Row({
   if (e.type === 'text_delta')
     return (
       <article className={'message assistant-message' + entrance}>
-        <div className="avatar dragon-avatar">
-          <img src="/brand/dragon_logo.png" alt="Smok" />
-        </div>
         <div className="message-body">
-          <div className="message-label">
-            Smok <span>CODING COMPANION</span>
-          </div>
+          <div className="screen-reader">Smok</div>
           <Prose text={e.data.text} streaming={streaming} />
           {!streaming && (
             <CopyButton text={e.data.text} label="Copy message" className="message-copy" />
@@ -290,45 +301,43 @@ const Row = memo(function Row({
   if (e.type === 'tool_call') {
     const state = toolState || 'unknown';
     const result = resultEvent?.data;
-    const detail = toolDetail(e.data);
+    const { verb, detail } = stepWords(
+      e.data,
+      state === 'done' ? 'done' : state === 'working' ? 'now' : 'plan',
+    );
     const partial = partialAcceptance(permission?.source);
+    const Icon = stateIcons[state];
     return (
       <details className={'tool-call tool-motion tool-' + state + entrance}>
         <summary>
-          <ChevronRight size={14} className="tool-chevron" />
-          <Terminal size={14} />
-          <span className="tool-name">{e.data.name}</span>
+          <Icon size={18} className={'tool-state-icon tool-state-' + state} aria-hidden="true" />
+          <span className="tool-name">{verb}</span>
           {detail && (
             <span className="tool-detail" title={detail}>
               {detail}
             </span>
           )}
           {partial && (
-            <span className="tool-partial" title="Only some of the proposed changes were accepted">
-              {partial} changes
+            <span className="tool-partial" title="Only some of the proposed edits were accepted">
+              {partial} edits
             </span>
           )}
           <span
-            key={state}
             className={
-              'tool-status tool-state-' + state + (resultEvent?.live ? ' tool-status-live' : '')
+              'tool-status tool-state-' +
+              state +
+              // The icon and the words already say these.
+              (['done', 'working'].includes(state) ? ' screen-reader' : '')
             }
           >
-            {state === 'working' ? (
-              <span className="tool-running-mark" aria-hidden="true" />
-            ) : state === 'done' ? (
-              <Check size={12} className="tool-state-icon" aria-hidden="true" />
-            ) : state === 'waiting' ? (
-              <Pause size={11} aria-hidden="true" />
-            ) : state === 'error' || state === 'interrupted' ? (
-              <CircleAlert size={12} className="tool-state-icon" aria-hidden="true" />
-            ) : (
-              <Minus size={12} aria-hidden="true" />
-            )}
             {toolStatus[state]}
           </span>
+          <ChevronRight size={16} className="tool-chevron" aria-hidden="true" />
         </summary>
         <div className="tool-body">
+          <p className="tool-raw">
+            Tool: <code>{e.data.name}</code>
+          </p>
           <pre>
             {typeof e.data.arguments === 'string'
               ? e.data.arguments
@@ -342,7 +351,7 @@ const Row = memo(function Row({
           )}
           {permission && (
             <div className="small muted tool-permission">
-              {permission.approved ? 'Approved' : 'Denied'} · {permission.source}
+              {permission.approved ? 'Allowed' : 'Not allowed'} · {permission.source}
             </div>
           )}
           {result && <pre className={result.is_error ? 'text-danger' : ''}>{result.content}</pre>}
@@ -355,9 +364,10 @@ const Row = memo(function Row({
       <div className={'event-banner' + entrance}>
         <Zap size={16} />
         <div>
-          Escalating to <strong>{e.data.to}</strong>
+          Switched to <strong>{e.data.to}</strong>
           <div className="small muted">
-            {e.data.reason?.replaceAll('_', ' ')} · Prior evidence carried forward
+            Because of: {e.data.reason?.replaceAll('_', ' ')}. It goes on with what was found so
+            far.
           </div>
         </div>
       </div>
@@ -375,7 +385,7 @@ const Row = memo(function Row({
         {e.data.passed ? <Check size={16} /> : <CircleAlert size={16} />}
         <div className="check-summary">
           <RequiredChecks checks={e.data.checks} />
-          {e.data.retrying && <span>Asking the model to address the outstanding checks.</span>}
+          {e.data.retrying && <span>Smok is asking the model to fix what is left.</span>}
         </div>
       </div>
     );
@@ -391,7 +401,7 @@ const Row = memo(function Row({
   if (e.type === 'turn_finished' && !['complete', 'no_candidate'].includes(e.data.reason))
     return (
       <div className={'muted turn-end' + entrance}>
-        <span>Turn ended · {e.data.reason?.replaceAll('_', ' ')}</span>
+        <span>{endingWords(e.data.reason)}</span>
         {recovery}
       </div>
     );
@@ -407,9 +417,6 @@ const Row = memo(function Row({
   if (e.type === 'council_started')
     return (
       <article className={'message user-message' + entrance}>
-        <div className="avatar user-avatar">
-          <User size={16} />
-        </div>
         <div className="message-body">
           <div className="message-label">You asked {e.data.models?.length || 'several'} models</div>
           <div className="user-text">{asked(e.data.task) || 'Compare their versions.'}</div>
@@ -449,7 +456,7 @@ const Row = memo(function Row({
       <div className={'event-banner' + entrance}>
         <GitBranch size={16} />
         <div>
-          Restored files · Checkpoint {e.data.id}
+          Went back to checkpoint {e.data.id}.
           <Unrestorable paths={e.data.unrestorable} label="Not restored" />
         </div>
       </div>
@@ -459,7 +466,7 @@ const Row = memo(function Row({
       <div role="status" className={'event-notice' + entrance}>
         <History size={14} />
         <div>
-          Checkpoint {e.data.id} cannot restore every file.
+          Some files can’t be put back by an undo.
           <Unrestorable paths={e.data.unrestorable} label="Undo will not restore" />
         </div>
       </div>
@@ -469,7 +476,7 @@ const Row = memo(function Row({
       <div role="status" className={'event-notice' + entrance}>
         <History size={14} />
         <div>
-          <strong>Undo is unavailable for this turn.</strong> {e.data.message}
+          <strong>This message can’t be undone.</strong> {e.data.message}
         </div>
       </div>
     );
@@ -485,18 +492,19 @@ const Row = memo(function Row({
       <div role="status" className={'event-notice' + entrance}>
         <Scissors size={14} />
         <div>
-          Cleared {e.data.results} older tool {e.data.results === 1 ? 'output' : 'outputs'} from
-          context · {number(e.data.before_estimated_tokens)} →{' '}
-          {number(e.data.after_estimated_tokens)} tokens
+          Made room: {plural(e.data.results, 'older result')} left out from now on (
+          {number(e.data.before_estimated_tokens)} → {number(e.data.after_estimated_tokens)}{' '}
+          tokens).
         </div>
       </div>
     );
-  if (['action_result', 'shadow_finished', 'replay_finished', 'handoff_exported'].includes(e.type))
+  if (e.type in resultNames)
     return (
       <details className={'tool-call tool-motion' + entrance}>
         <summary>
-          <ChevronRight size={14} className="tool-chevron" />
-          {e.type.replaceAll('_', ' ')}
+          <Check size={18} className="tool-state-icon" aria-hidden="true" />
+          <span className="tool-name">{resultNames[e.type]}</span>
+          <ChevronRight size={16} className="tool-chevron" aria-hidden="true" />
         </summary>
         <div className="tool-body">
           <pre>{e.data.content || JSON.stringify(e.data, null, 2)}</pre>
@@ -505,6 +513,96 @@ const Row = memo(function Row({
     );
   return null;
 });
+
+/** Events that are only heard of through the rows around them. */
+const shown = new Set([
+  'history_restored',
+  'escalation',
+  'model_retry',
+  'error',
+  'budget_exhausted',
+  'turn_time_limit',
+  'council_started',
+  'council_finished',
+  'candidate_accepted',
+  'checkpoint_restored',
+  'checkpoint_unavailable',
+  'repo_map_unavailable',
+  'context_pruned',
+  ...Object.keys(resultNames),
+]);
+const draws = ({ type, data }: SmokEvent) =>
+  type === 'text_delta'
+    ? !!String(data.text || '').trim()
+    : type === 'turn_started'
+      ? !data.internal
+      : type === 'turn_finished'
+        ? !['complete', 'no_candidate'].includes(data.reason)
+        : type === 'required_checks'
+          ? Array.isArray(data.checks)
+          : type === 'checkpoint_finished'
+            ? !!data.unrestorable?.length
+            : shown.has(type);
+
+/**
+ * Steps that follow each other, told in one line that opens into all of them. The rows
+ * stay in place while the group grows, so one that is open stays open.
+ */
+function Steps({
+  calls,
+  states,
+  children,
+}: {
+  calls: Data[];
+  states: ToolState[];
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const several = calls.length > 1;
+  const count = (...wanted: ToolState[]) => states.filter((state) => wanted.includes(state)).length;
+  const done = calls.filter((_, index) => states[index] === 'done');
+  const notes = [
+    [count('error', 'interrupted'), 'failed'],
+    [count('denied'), 'not allowed'],
+    [count('stopped', 'unknown'), 'not finished'],
+  ] as const;
+  const Mark = done.length || count('working', 'waiting') ? Check : CircleX;
+  return (
+    <div
+      className="step-group"
+      onClick={(event) => {
+        // Someone reading a step keeps it when the next ones join it.
+        if (!several && (event.target as Element).closest('summary')) setOpen(true);
+      }}
+    >
+      {several && (
+        <button
+          type="button"
+          className="step-summary"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <Mark size={18} aria-hidden="true" />
+          <span>
+            {done.length ? stepsSummary(done) : plural(calls.length, 'step')}
+            {notes.map(([number, words]) =>
+              number ? (
+                <span key={words} className={words === 'failed' ? 'text-danger' : 'muted'}>
+                  {' '}
+                  · {number} {words}
+                </span>
+              ) : null,
+            )}
+          </span>
+          <ChevronRight size={16} className="tool-chevron" aria-hidden="true" />
+        </button>
+      )}
+      <div className="step-rows" hidden={several && !open}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export const Transcript = memo(function Transcript({
   events,
@@ -589,31 +687,56 @@ export const Transcript = memo(function Transcript({
                 ? 'interrupted'
                 : 'unknown';
   };
-  return (
-    <>
-      {visible.map((e, i) => {
-        const tool = e.type === 'tool_call';
-        const recoverable = !!onRetry && !pending.length && i === recovery;
-        const branchFrom = onEditBranch ? before.get(i) : undefined;
-        const canBranch = branchFrom !== undefined && !!branchable?.has(branchFrom);
-        return (
-          <Row
-            key={e.uiKey ?? i}
-            event={e}
-            streaming={e.type === 'text_delta' && busy && !pending.length && latestActivity === e}
-            toolState={tool ? toolState(e, i) : undefined}
-            result={tool ? results.get(e.data.id) : undefined}
-            diff={tool ? diffs.get(e.data.id) : undefined}
-            permission={tool ? perms.get(e.data.id) : undefined}
-            onRetry={recoverable ? onRetry : undefined}
-            onChooseModel={recoverable ? onChooseModel : undefined}
-            branchFrom={canBranch ? branchFrom : undefined}
-            onEditBranch={canBranch ? onEditBranch : undefined}
-            actionsDisabled={(recoverable || canBranch) && actionsDisabled}
-            onOpenComparison={e.type === 'council_finished' ? onOpenComparison : undefined}
-          />
-        );
-      })}
-    </>
-  );
+  const row = (e: SmokEvent, i: number, state?: ToolState) => {
+    const recoverable = !!onRetry && !pending.length && i === recovery;
+    const branchFrom = onEditBranch ? before.get(i) : undefined;
+    const canBranch = branchFrom !== undefined && !!branchable?.has(branchFrom);
+    return (
+      <Row
+        key={e.uiKey ?? i}
+        event={e}
+        streaming={e.type === 'text_delta' && busy && !pending.length && latestActivity === e}
+        toolState={state}
+        result={state && results.get(e.data.id)}
+        diff={state && diffs.get(e.data.id)}
+        permission={state && perms.get(e.data.id)}
+        onRetry={recoverable ? onRetry : undefined}
+        onChooseModel={recoverable ? onChooseModel : undefined}
+        branchFrom={canBranch ? branchFrom : undefined}
+        onEditBranch={canBranch ? onEditBranch : undefined}
+        actionsDisabled={(recoverable || canBranch) && actionsDisabled}
+        onOpenComparison={e.type === 'council_finished' ? onOpenComparison : undefined}
+      />
+    );
+  };
+  const rows: ReactNode[] = [];
+  let steps: { event: SmokEvent; index: number; state: ToolState }[] = [];
+  const closeSteps = () => {
+    if (!steps.length) return;
+    const [{ event, index }] = steps;
+    rows.push(
+      <Steps
+        key={`steps-${event.uiKey ?? index}`}
+        calls={steps.map((step) => step.event.data)}
+        states={steps.map((step) => step.state)}
+      >
+        {steps.map((step) => row(step.event, step.index, step.state))}
+      </Steps>,
+    );
+    steps = [];
+  };
+  // A message that failed has said so already; how it ended adds nothing to that.
+  let failed = false;
+  visible.forEach((event, index) => {
+    if (event.type === 'turn_started') failed = false;
+    else if (['error', 'budget_exhausted', 'turn_time_limit'].includes(event.type)) failed = true;
+    if (event.type === 'turn_finished' && failed && index !== recovery) return;
+    if (event.type === 'tool_call') steps.push({ event, index, state: toolState(event, index) });
+    else if (draws(event)) {
+      closeSteps();
+      rows.push(row(event, index));
+    }
+  });
+  closeSteps();
+  return <>{rows}</>;
 });

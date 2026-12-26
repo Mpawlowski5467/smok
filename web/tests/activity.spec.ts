@@ -15,7 +15,7 @@ async function activityFixture(page: Page) {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
@@ -64,7 +64,7 @@ test('live activity follows reasoning, tool execution, and the response without 
   const panel = page.getByLabel('Run activity', { exact: true });
   fixture.start();
   await expect(panel).toHaveAttribute('data-phase', 'waiting');
-  await expect(panel.locator('.activity-track')).toBeVisible();
+  await expect(panel.locator('.activity-spinner')).toBeVisible();
   fixture.emit('reasoning_delta', {
     text: 'I will inspect the entry point first.',
     kind: 'summary',
@@ -97,12 +97,12 @@ test('live activity follows reasoning, tool execution, and the response without 
   await expect(page.locator('.assistant-message')).not.toContainText('I will inspect');
   fixture.finish();
   await expect(panel).toHaveAttribute('data-phase', 'complete');
-  await expect(page.locator('.chat-complete')).toBeVisible();
+  await expect(page.locator('.task-state')).toHaveText('Answered');
   await panel.locator('summary').first().click();
   await expect(panel.locator('.activity-notes')).toBeHidden();
 });
 
-test('approval pauses activity and cancellation never celebrates or leaves a tool working', async ({
+test('approval pauses activity and a stopped task says so and leaves no tool working', async ({
   page,
 }) => {
   const fixture = await activityFixture(page);
@@ -123,13 +123,10 @@ test('approval pauses activity and cancellation never celebrates or leaves a too
   fixture.emit('approval_closed', { request_id: 'approval-activity' });
   fixture.finish('cancelled');
   await expect(panel).toHaveAttribute('data-phase', 'stopped');
-  await expect(page.locator('.chat-complete')).toHaveCount(0);
   await expect(page.locator('.tool-call .tool-status')).not.toContainText('Working');
 });
 
-test('restored snapshots preserve activity without replaying entrances or completion celebrations', async ({
-  page,
-}) => {
+test('restored snapshots preserve activity without replaying entrances', async ({ page }) => {
   const fixture = await activityFixture(page);
   const startedAt = Date.now() / 1000 - 30;
   fixture.snapshot([
@@ -139,7 +136,6 @@ test('restored snapshots preserve activity without replaying entrances or comple
     { type: 'turn_finished', data: { reason: 'complete', finished_at: startedAt + 5, seconds: 5 } },
   ]);
   await expect(page.locator('.assistant-message')).toContainText('A saved answer.');
-  await expect(page.locator('.chat-complete')).toHaveCount(0);
   expect(
     await page
       .locator('.assistant-message')
@@ -193,8 +189,8 @@ test('reduced motion keeps live activity still and readable on mobile', async ({
   await expect(panel).toHaveAttribute('data-phase', 'thinking');
   await panel.locator('summary').first().click();
   await expect(panel.locator('.activity-notes')).toBeVisible();
-  const dragon = panel.locator('.activity-dragon img');
-  expect(await dragon.evaluate((node) => getComputedStyle(node).animationName)).toBe('none');
+  const spinner = panel.locator('.activity-spinner');
+  expect(await spinner.evaluate((node) => getComputedStyle(node).animationName)).toBe('none');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
@@ -204,13 +200,11 @@ test('reduced motion keeps live activity still and readable on mobile', async ({
     animations: 'disabled',
   });
   fixture.finish();
-  await expect(page.locator('.chat-complete')).toBeVisible();
-  expect(
-    await page.locator('.chat-complete').evaluate((node) => getComputedStyle(node).animationName),
-  ).toBe('none');
+  await expect(panel).toHaveAttribute('data-phase', 'complete');
+  await expect(panel.locator('.activity-spinner')).toHaveCount(0);
 });
 
-test('a failed run retains its error state without a success celebration', async ({ page }) => {
+test('a failed run keeps its error state', async ({ page }) => {
   const fixture = await activityFixture(page);
   fixture.start();
   fixture.emit('error', { message: 'Fixture provider disconnected.' });
@@ -219,6 +213,5 @@ test('a failed run retains its error state without a success celebration', async
     'data-phase',
     'error',
   );
-  await expect(page.locator('.chat-complete')).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('Fixture provider disconnected.');
 });

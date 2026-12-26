@@ -76,19 +76,19 @@ export const prepare = (
   });
 
 const destinations: Record<Engine, string> = {
-  smok: 'this chat',
+  smok: 'this task',
   codex: 'Codex',
   'claude-code': 'Claude Code',
   consultation: 'this model',
 };
 const consequences: Record<Engine, string> = {
-  smok: 'This continues the current chat, with everything that is already in it.',
+  smok: 'This continues the open task, with everything that is already in it.',
   codex:
     'Codex works in this project’s folder with its own tools and the permission you chose. Its provider receives the message.',
   'claude-code':
     'Claude Code works in this project’s folder with its own tools and the permission you chose. Its provider receives the message.',
   consultation:
-    'The model receives exactly this text. It gets no tools, no files and nothing else from this chat.',
+    'The model receives exactly this text. It gets no tools, no files and nothing else from this task.',
 };
 
 /** The exact text, where it goes and what may be done with it. It is sent only once it was read. */
@@ -218,7 +218,7 @@ export function OutgoingMessage({
                 onChange={(event) => change({ model: event.target.value })}
               >
                 <option value="">
-                  {engine === 'consultation' ? 'Choose a model' : 'The one this chat uses'}
+                  {engine === 'consultation' ? 'Choose a model' : 'The one this task uses'}
                 </option>
                 {chat.models.map((item) => (
                   <option key={item.name} value={item.name}>
@@ -288,13 +288,13 @@ export function OutgoingMessage({
             onClick={() => void send()}
           >
             {engine === 'smok'
-              ? 'Continue in this chat'
+              ? 'Continue in this task'
               : engine === 'consultation'
                 ? 'Ask'
                 : `Send to ${destinations[engine]}`}
           </Button>
           <span className="setting-hint">
-            {missing || (!chat.idle && chat.view.busy ? 'Something is running in this chat.' : '')}
+            {missing || (!chat.idle && chat.view.busy ? 'Something is running in this task.' : '')}
           </span>
         </div>
       </fieldset>

@@ -263,7 +263,7 @@ test('a second opinion is asked of the chosen model and answered in both places'
   };
   const opinion = { type: 'worker_started', data: { role: 'oracle', model: 'fixture/two' } };
   session.snapshot([call, opinion], true);
-  const answers = work.getByRole('region', { name: 'Answers in this chat' });
+  const answers = work.getByRole('region', { name: 'Answers in this task' });
   await expect(answers).toContainText('two is looking at it');
   const content = JSON.stringify({ model: 'fixture/two', summary: 'No. Write to a copy first.' });
   session.snapshot([

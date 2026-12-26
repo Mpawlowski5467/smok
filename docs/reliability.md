@@ -8,7 +8,7 @@ for multi-file work, as described below.
 
 ## Required checks for a Build prompt
 
-The [CLI](cli.md#required-checks) and [composer](gui.md#chat-approvals-and-sessions)
+The [CLI](cli.md#required-checks) and [composer](gui.md#writing-a-message)
 can require specific checks before the harness accepts an answer. The list travels
 with each task request, including after compaction and primary model escalation.
 Workers, hooks, background jobs and results from earlier prompts cannot satisfy it.
@@ -142,7 +142,7 @@ uv run smok --model ollama/qwen3.6:27b-mlx --turn-timeout 180
 uv run smok --continue --turn-timeout 0
 ```
 
-In the GUI, open **Set run budget**, enter **Turn time limit in seconds**, and save.
+In the GUI, open **Review → Context → Set limits**, enter **Seconds for one message**, and save.
 Leave the field blank to clear it. The dialog loads the current limits when reopened.
 The timeout is saved with the session and works across CLI/GUI continuation.
 

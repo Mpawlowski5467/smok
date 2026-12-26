@@ -173,7 +173,7 @@ test('Settings leaves the chat as it was and returns to the same place', async (
   await page.locator('.session-row.selected').click();
   await expect(settingsPage(page)).toHaveCount(0);
   await openSettings(page, 'Tools');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(settingsPage(page)).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Message Smok', exact: true })).toBeEnabled();
 });
@@ -191,7 +191,7 @@ test('Settings fills the window, also over an open Review panel', async ({ page 
     }
     const settings = await openSettings(page, 'Permissions');
     const box = (await settings.boundingBox())!;
-    expect(box.height, `${width} wide`).toBeGreaterThan(820);
+    expect(box.height, `${width} wide`).toBeGreaterThan(width < 680 ? 790 : 820);
     expect(box.x + box.width, `${width} wide`).toBeGreaterThan(width - 16);
     await expect(review).toHaveCount(0);
     await closeSettings(page);
@@ -200,12 +200,12 @@ test('Settings fills the window, also over an open Review panel', async ({ page 
   }
 });
 
-test('Settings says when the chat needs an answer, and Escape does not stop the task', async ({
+test('Settings says when the task needs an answer, and Escape does not stop the task', async ({
   page,
 }) => {
   const session = await liveSession(page);
   session.start('Tidy the notes.');
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   let cancelled = 0;
   await page.route('**/api/sessions/*/cancel', (route) => {
     cancelled += 1;
@@ -221,7 +221,7 @@ test('Settings says when the chat needs an answer, and Escape does not stop the 
     backend: 'host',
     hooks: [],
   });
-  await expect(settingsPage(page)).toContainText('Smok is waiting for your answer in the chat.');
+  await expect(settingsPage(page)).toContainText('Smok is waiting for your answer.');
   await page.keyboard.press('Escape');
   await expect(settingsPage(page)).toHaveCount(0);
   await openSettings(page, 'Setup');

@@ -22,7 +22,7 @@ checkout after `uv sync --locked --dev --extra lsp`.
 1. Choose the model you actually have installed or can access. In the desktop app,
    use **Settings → Models**; add a hosted provider key in **Settings → Accounts and
    keys**.
-2. Choose **Check setup** on the welcome screen or open **Settings → Setup**. Resolve
+2. Choose **See setup** on the start page or open **Settings → Setup**. Resolve
    any errors, then choose **Check** beside **Connection to the model**. Use **Test it**
    when ready to send a small model task; hosted API charges may apply.
 3. Start in **Plan** with “Inspect this project and explain its entry points.” Switch

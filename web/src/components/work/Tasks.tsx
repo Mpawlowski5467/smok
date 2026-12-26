@@ -112,7 +112,7 @@ function TaskRow({
           variant="outline"
           disabled={!chat.idle || !!step.pending || waiting.length > 0 || task.status === 'running'}
           title={waiting.length ? 'It waits for another task' : undefined}
-          aria-label={`Continue ${task.title} in this chat`}
+          aria-label={`Continue ${task.title} in the open task`}
           onClick={() =>
             void step.perform(
               'Starting',
@@ -123,7 +123,7 @@ function TaskRow({
                   prompt: task.title,
                   engine: 'smok',
                 }),
-              'Smok is working on it in the chat.',
+              'Smok is working on it now.',
             )
           }
         >
@@ -133,10 +133,10 @@ function TaskRow({
       {elsewhere && (
         <Button
           variant="ghost"
-          aria-label={`Open the chat of ${task.title}`}
+          aria-label={`Open the task of ${task.title}`}
           onClick={() => chat.select(task.session_id!)}
         >
-          Open its chat
+          Open its task
         </Button>
       )}
       <ConfirmButton
@@ -217,7 +217,7 @@ function AddTask({ snapshot }: { snapshot: WorkbenchSnapshot }) {
             aria-label="What needs doing?"
             value={draft.title}
             onChange={(event) => set({ title: event.target.value })}
-            placeholder="Make sessions survive a restart"
+            placeholder="Keep the cart after a restart"
           />
         </label>
         <label>
@@ -550,7 +550,7 @@ function Notes({ snapshot }: { snapshot: WorkbenchSnapshot }) {
               </label>
             </div>
             {draft.kind === 'budget' && (
-              <p>This only advises Smok. The limits of a chat are what stops it.</p>
+              <p>This only advises Smok. The limits you set for a task are what stops it.</p>
             )}
             <div className="settings-buttons">
               <Button variant="outline" disabled={!draft.text.trim()}>
@@ -579,7 +579,7 @@ export const Tasks = memo(function Tasks({
     <>
       <Questions snapshot={snapshot} />
       <section>
-        <h2>Tasks</h2>
+        <h2>Planned tasks</h2>
         <p>
           {open.length
             ? `${plural(open.length, 'task')} still open.`

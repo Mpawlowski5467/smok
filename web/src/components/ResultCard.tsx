@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import { ListChecks, RotateCcw, Undo2 } from 'lucide-react';
+import { Button } from './ui/button';
+import { TaskStateIcon } from './TaskStateIcon';
+import type { RequiredCheck, VerificationReport } from '@/lib/api';
+import type { TaskState } from '@/lib/task-state';
+import { plural } from '@/lib/work';
+import './result-card.css';
+
+const titles: Partial<Record<TaskState, string>> = {
+  checked: 'Done and checked',
+  unchecked: 'Done, not checked',
+  stale: 'Done, but the check is out of date',
+  failed: 'The check did not pass',
+  undone: 'Undone',
+  stopped: 'Stopped before it was done',
+  interrupted: 'Not finished',
+  error: 'Ended with an error',
+};
+
+/** Why the checks don't count. One the model never ran did not fail, so it isn't called that. */
+export const notPassed = (checks: Pick<RequiredCheck, 'status'>[]) => {
+  const has = (...statuses: RequiredCheck['status'][]) =>
+    checks.some(({ status }) => statuses.includes(status));
+  if (has('failed', 'denied')) return 'At least one check failed or was not allowed to run.';
+  if (has('missing'))
+    return `${checks.length === 1 ? 'The check' : 'At least one check'} was never run, so nothing shows yet that it works.`;
+  if (has('stale')) return 'A file changed after the check ran, so its result does not count.';
+  return 'The checks could not be confirmed on the files as they are now.';
+};
+
+/** What came of the task, and the next thing to do about it. */
+export function ResultCard({
+  state,
+  report,
+  canUndo,
+  editable,
+  onShown,
+  onSee,
+  onUndo,
+  onRunChecks,
+  onAddCheck,
+}: {
+  state: TaskState;
+  report: VerificationReport;
+  canUndo: boolean;
+  editable: boolean;
+  /** Called when the card has come up or changed, so that it can be kept in sight. */
+  onShown: () => void;
+  onSee: () => void;
+  onUndo: () => Promise<void>;
+  onRunChecks: (commands: string[]) => void;
+  /** Absent where a check can't be added now. */
+  onAddCheck?: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  useEffect(onShown, [onShown, state, report]);
+  const files = report.changed_files.length;
+  const checks = (report.required_checks || []).map((check) => check.command);
+  const title = titles[state];
+  // An unfinished task without changes has said so in the conversation already.
+  if (!title || (!files && !checks.length)) return null;
+  const changed = files ? `${plural(files, 'file')} changed` : 'No files changed';
+  const passed =
+    checks.length === 1 ? (
+      <>
+        <code>{checks[0]}</code> passed
+      </>
+    ) : (
+      `all ${checks.length} checks passed`
+    );
+  return (
+    <section className={'result-card result-' + state} aria-label="Result">
+      <h2>
+        <TaskStateIcon state={state} size={22} />
+        {title}
+      </h2>
+      <p>
+        {state === 'checked' ? (
+          <>
+            {changed}, and {passed} on the files as they are now.
+          </>
+        ) : state === 'stale' ? (
+          <>
+            {changed}, and {passed}. Then something changed, so that result no longer counts.
+          </>
+        ) : state === 'undone' ? (
+          `${plural(files, 'file')} ${files === 1 ? 'is' : 'are'} back to how ${files === 1 ? 'it was' : 'they were'} before.`
+        ) : state === 'failed' ? (
+          `${changed}. ${notPassed(report.required_checks || [])}`
+        ) : state === 'unchecked' ? (
+          checks.length ? (
+            `${changed}. Not every check has run yet.`
+          ) : (
+            `${changed}. Nothing has shown yet that it works.`
+          )
+        ) : (
+          `${changed} so far. Look at ${files === 1 ? 'it' : 'them'} before you go on.`
+        )}
+      </p>
+      {asking ? (
+        <div className="button-row" role="group" aria-label="Undo this change?">
+          <Button
+            disabled={!editable}
+            onClick={async () => {
+              setAsking(false);
+              await onUndo();
+            }}
+          >
+            Yes, undo it
+          </Button>
+          <Button variant="ghost" onClick={() => setAsking(false)}>
+            Keep it
+          </Button>
+        </div>
+      ) : (
+        <div className="button-row">
+          {!!checks.length && !['checked', 'undone'].includes(state) && (
+            <Button variant="outline" disabled={!editable} onClick={() => onRunChecks(checks)}>
+              <RotateCcw size={18} aria-hidden="true" />
+              {state === 'unchecked'
+                ? `Run the ${checks.length === 1 ? 'check' : 'checks'} now`
+                : `Run the ${checks.length === 1 ? 'check' : 'checks'} again`}
+            </Button>
+          )}
+          {!!files && state !== 'undone' && (
+            <Button variant="outline" onClick={onSee}>
+              See the {files === 1 ? 'change' : 'changes'}
+            </Button>
+          )}
+          {!checks.length && state === 'unchecked' && onAddCheck && (
+            <Button variant="outline" disabled={!editable} onClick={onAddCheck}>
+              <ListChecks size={18} aria-hidden="true" />
+              Add a check
+            </Button>
+          )}
+          {!!files && canUndo && state !== 'undone' && (
+            <Button variant="outline" disabled={!editable} onClick={() => setAsking(true)}>
+              <Undo2 size={18} aria-hidden="true" />
+              Undo it…
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

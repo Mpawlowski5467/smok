@@ -8,11 +8,9 @@ import {
   CircleAlert,
   Folder,
   FolderOpen,
-  Layers3,
   LoaderCircle,
   Plus,
   RefreshCw,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -57,7 +55,7 @@ type Brief = {
   stack: string;
 };
 
-const steps = ['A place to begin', 'The idea', 'Make it yours'];
+const steps = ['Name and place', 'What it is for', 'What you already know'];
 const kinds = ['Web app', 'Desktop app', 'Mobile app', 'API / service', 'Library / tool', 'Other'];
 const issueText = (error: unknown) => String(error).replace(/^Error: /, '');
 const folderName = (path: string) =>
@@ -91,7 +89,7 @@ export function ProjectDialog({
             <div>
               <DialogPrimitive.Title>Projects</DialogPrimitive.Title>
               <DialogPrimitive.Description>
-                Switch projects, open a folder, or start something new.
+                Go to another project, open a folder or create one.
               </DialogPrimitive.Description>
             </div>
             <DialogPrimitive.Close
@@ -299,7 +297,6 @@ export function ProjectHome({
       className={'project-home' + (compact ? ' project-home-compact' : '')}
       aria-label="Smok projects"
     >
-      <div className="ph-grain" aria-hidden="true" />
       <div className="ph-shell">
         <header className="ph-header">
           <button
@@ -309,15 +306,11 @@ export function ProjectHome({
             disabled={disabled}
             onClick={() => changeScreen('home')}
           >
-            <img src="/brand/dragon_logo.png" alt="" />
-            <span>
-              smok<span className="ph-brand-dot">.</span>
-            </span>
-            <span className="ph-brand-caption">A little fire. A lot of possibility.</span>
+            Smok
           </button>
           {current && onClose && !compact && (
             <Button className="ph-return" variant="ghost" disabled={disabled} onClick={onClose}>
-              <ArrowLeft size={15} />
+              <ArrowLeft size={16} />
               <span>Back to {folderName(current)}</span>
             </Button>
           )}
@@ -326,13 +319,13 @@ export function ProjectHome({
         <div className="ph-feedback" aria-live="polite">
           {data?.warning && data.warning !== issue && (
             <div className="ph-alert" role="alert">
-              <CircleAlert size={17} />
+              <CircleAlert size={18} />
               <span>{data.warning}</span>
             </div>
           )}
           {issue && (
             <div className="ph-alert" role="alert" ref={errorBox} tabIndex={-1}>
-              <CircleAlert size={17} />
+              <CircleAlert size={18} />
               <span>{issue}</span>
               {!data && (
                 <Button
@@ -344,14 +337,14 @@ export function ProjectHome({
                     })
                   }
                 >
-                  Retry
+                  Try again
                 </Button>
               )}
             </div>
           )}
           {(notice || launch) && (
             <div className="ph-notice" role="status">
-              <Check size={17} />
+              <Check size={18} />
               <span>{notice || `${launch?.project.name} is ready to open.`}</span>
               {launch?.opened === 'none' && (
                 <Button
@@ -359,14 +352,14 @@ export function ProjectHome({
                   disabled={disabled}
                   onClick={() => open(false, launch.project.path)}
                 >
-                  Retry open <ArrowRight size={13} />
+                  Open it again <ArrowRight size={16} />
                 </Button>
               )}
             </div>
           )}
           {pending && (
             <div className="ph-progress" role="status">
-              <LoaderCircle size={15} />
+              <LoaderCircle size={16} />
               {pending}…
             </div>
           )}
@@ -375,28 +368,10 @@ export function ProjectHome({
         {screen === 'home' ? (
           <>
             <section className="ph-hero">
-              <div className="ph-hero-copy">
-                <p className="ph-eyebrow">
-                  <span /> YOUR IDEAS, AT HOME
-                </p>
-                <h1 ref={heading} tabIndex={-1}>
-                  Good things start
-                  <br />
-                  with a little <em>spark.</em>
-                </h1>
-                <p className="ph-lede">
-                  Pick up where you left off, or give your next idea a place to grow.
-                </p>
-              </div>
-              <div className="ph-hearth" aria-hidden="true">
-                <div className="ph-orbit ph-orbit-outer" />
-                <div className="ph-orbit ph-orbit-inner" />
-                <span className="ph-spark ph-spark-one" />
-                <span className="ph-spark ph-spark-two" />
-                <span className="ph-spark ph-spark-three" />
-                <img src="/brand/dragon_mascot_512.png" alt="" />
-                <span className="ph-hearth-label">READY TO MAKE SOMETHING</span>
-              </div>
+              <img src="/brand/dragon_mascot_512.png" alt="" />
+              <h1 ref={heading} tabIndex={-1}>
+                Which project?
+              </h1>
             </section>
 
             <section className="ph-actions" aria-label="Start a project">
@@ -412,9 +387,9 @@ export function ProjectHome({
                 </span>
                 <span className="ph-action-copy">
                   <strong>Create a project</strong>
-                  <span>A fresh folder. A clear idea. Your next chapter.</span>
+                  <span>A new folder, with a few words about what it is for</span>
                 </span>
-                <ArrowRight size={19} />
+                <ArrowRight size={18} />
               </button>
               <button
                 type="button"
@@ -428,18 +403,15 @@ export function ProjectHome({
                 </span>
                 <span className="ph-action-copy">
                   <strong>Open folder</strong>
-                  <span>Bring an existing project into Smok.</span>
+                  <span>A project that is already on this computer</span>
                 </span>
-                <ArrowRight size={19} />
+                <ArrowRight size={18} />
               </button>
             </section>
 
             <section className="ph-recents" aria-labelledby="ph-recent-heading">
               <div className="ph-section-heading">
-                <div>
-                  <h2 id="ph-recent-heading">Your projects</h2>
-                  <p>Room for more than one good idea.</p>
-                </div>
+                <h2 id="ph-recent-heading">Your projects</h2>
                 <Button
                   variant="ghost"
                   aria-label="Refresh projects"
@@ -451,12 +423,12 @@ export function ProjectHome({
                     })
                   }
                 >
-                  <RefreshCw size={15} />
+                  <RefreshCw size={16} />
                 </Button>
               </div>
               {data?.recent.length ? (
                 <div className="ph-project-grid">
-                  {data.recent.map((project, index) => (
+                  {data.recent.map((project) => (
                     <article
                       className={
                         'ph-project' + (project.path === current ? ' ph-project-current' : '')
@@ -470,14 +442,12 @@ export function ProjectHome({
                         aria-label={`Open ${project.name}`}
                         onClick={() => open(false, project.path)}
                       >
-                        <span className={`ph-folder ph-folder-${index % 3}`}>
-                          <Folder size={21} />
-                        </span>
+                        <Folder size={20} aria-hidden="true" />
                         <span className="ph-project-info">
                           <span className="ph-project-title">
                             {project.name}
                             {project.path === current && (
-                              <span className="ph-current-badge">CURRENT</span>
+                              <span className="ph-current-badge">Open now</span>
                             )}
                           </span>
                           <span className="ph-project-path" title={project.path}>
@@ -510,7 +480,7 @@ export function ProjectHome({
                           })
                         }
                       >
-                        <X size={13} />
+                        <X size={16} />
                       </button>
                     </article>
                   ))}
@@ -521,13 +491,11 @@ export function ProjectHome({
                     <Folder size={22} />
                   </span>
                   <div>
-                    <strong>
-                      {data ? 'Your first project belongs here.' : 'Finding your projects…'}
-                    </strong>
+                    <strong>{data ? 'No projects yet' : 'Looking for your projects…'}</strong>
                     <p>
                       {data
-                        ? 'Create something new or open a folder. Smok will remember it for next time.'
-                        : 'Your recent work will appear in a moment.'}
+                        ? 'Create one or open a folder. It is listed here from then on.'
+                        : 'This takes a moment.'}
                     </p>
                   </div>
                 </div>
@@ -543,30 +511,13 @@ export function ProjectHome({
                 disabled={disabled}
                 onClick={() => changeScreen('home')}
               >
-                <ArrowLeft size={15} /> All projects
+                <ArrowLeft size={16} /> All projects
               </button>
-              <p className="ph-eyebrow">
-                {screen === 'create' ? 'FROM A SMALL BEGINNING' : 'WELCOME BACK'}
-              </p>
-              <h1>
-                {screen === 'create' ? (
-                  <>
-                    Every great project
-                    <br />
-                    starts <em>somewhere.</em>
-                  </>
-                ) : (
-                  <>
-                    Make yourself
-                    <br />
-                    <em>at home.</em>
-                  </>
-                )}
-              </h1>
+              <h1>{screen === 'create' ? 'Create a project' : 'Open a folder'}</h1>
               <p>
                 {screen === 'create'
-                  ? 'A few details now give Smok the context to help you build what you have in mind.'
-                  : 'Open a project folder to work with its files, conversations, and workspace tools.'}
+                  ? 'A few words now help Smok build what you have in mind.'
+                  : 'Smok works with the files in it and keeps its tasks and notes there.'}
               </p>
               {screen === 'create' && (
                 <ol className="ph-steps" aria-label="Project setup progress">
@@ -576,18 +527,12 @@ export function ProjectHome({
                       className={index === step ? 'is-current' : index < step ? 'is-complete' : ''}
                       aria-current={index === step ? 'step' : undefined}
                     >
-                      <span>
-                        {index < step ? <Check size={13} /> : String(index + 1).padStart(2, '0')}
-                      </span>
+                      <span>{index < step ? <Check size={16} /> : index + 1}</span>
                       {label}
                     </li>
                   ))}
                 </ol>
               )}
-              <div className="ph-flow-dragon" aria-hidden="true">
-                <img src="/brand/dragon_cli.png" alt="" />
-                <span>Small steps. Good company.</span>
-              </div>
             </aside>
 
             {screen === 'open' ? (
@@ -598,13 +543,9 @@ export function ProjectHome({
                   if (path.trim()) open();
                 }}
               >
-                <span className="ph-form-icon">
-                  <FolderOpen size={24} />
-                </span>
                 <h2 ref={heading} tabIndex={-1}>
-                  Open an existing project
+                  Which folder?
                 </h2>
-                <p className="ph-form-intro">Choose the folder you want to work in.</p>
                 <label>
                   Project folder
                   <div className="ph-path-field">
@@ -640,13 +581,6 @@ export function ProjectHome({
                     Enter the full path to a folder on the computer running Smok.
                   </p>
                 )}
-                <div className="ph-plain-note">
-                  <Layers3 size={17} />
-                  <span>
-                    Switch projects here whenever you need. Your other projects keep their
-                    conversations and work in progress.
-                  </span>
-                </div>
                 <div className="ph-form-footer">
                   <Button
                     type="button"
@@ -657,37 +591,26 @@ export function ProjectHome({
                     Cancel
                   </Button>
                   <Button type="submit" disabled={disabled || !path.trim()}>
-                    Open project <ArrowRight size={15} />
+                    Open project <ArrowRight size={16} />
                   </Button>
                 </div>
               </form>
             ) : (
               <form className="ph-form" onSubmit={submitBrief}>
-                <div className="ph-form-topline">
-                  <span className="ph-form-icon">
-                    {step === 0 ? (
-                      <Folder size={23} />
-                    ) : step === 1 ? (
-                      <Sparkles size={23} />
-                    ) : (
-                      <Layers3 size={23} />
-                    )}
-                  </span>
-                  <span>STEP {step + 1} OF 3</span>
-                </div>
+                <p className="ph-field-note">Step {step + 1} of 3</p>
                 <h2 ref={heading} tabIndex={-1}>
                   {step === 0
-                    ? 'Give it a home.'
+                    ? 'Name and place'
                     : step === 1
-                      ? 'Tell us about the idea.'
-                      : 'A little more direction.'}
+                      ? 'What is it for?'
+                      : 'Anything you already know'}
                 </h2>
                 <p className="ph-form-intro">
                   {step === 0
-                    ? 'Start with a name and a place for your files.'
+                    ? 'Smok makes a new folder for it.'
                     : step === 1
-                      ? 'Plain language is perfect. You can refine the details later.'
-                      : 'Share your preferences, or leave room to explore.'}
+                      ? 'Plain words are fine. You can change them later.'
+                      : 'You can leave both open.'}
                 </p>
                 {step === 0 && (
                   <>
@@ -696,7 +619,7 @@ export function ProjectHome({
                       <input
                         value={brief.name}
                         onChange={(event) => changeBrief('name', event.target.value)}
-                        placeholder="My next great idea"
+                        placeholder="My project"
                         maxLength={80}
                         required
                         autoComplete="off"
@@ -730,7 +653,7 @@ export function ProjectHome({
                       </div>
                     </label>
                     <div className="ph-destination">
-                      <span>YOUR NEW PROJECT FOLDER</span>
+                      <span>The new folder</span>
                       <code>{destination(brief)}</code>
                     </div>
                   </>
@@ -773,7 +696,7 @@ export function ProjectHome({
                         onChange={(event) => changeBrief('kind', event.target.value)}
                         disabled={disabled}
                       >
-                        <option value="">Still exploring</option>
+                        <option value="">Not decided yet</option>
                         {kinds.map((kind) => (
                           <option key={kind}>{kind}</option>
                         ))}
@@ -791,7 +714,6 @@ export function ProjectHome({
                       />
                     </label>
                     <div className="ph-brief-preview">
-                      <span className="ph-eyebrow">YOUR STARTING POINT</span>
                       <strong>{brief.name}</strong>
                       <p>{brief.goal}</p>
                       {brief.audience && (
@@ -800,8 +722,8 @@ export function ProjectHome({
                       <code>{destination(brief)}</code>
                     </div>
                     <p className="ph-field-note">
-                      Smok will create the folder and save your brief in PROJECT.md. You choose when
-                      to ask a model to start building.
+                      Smok makes the folder and saves this in PROJECT.md. No model starts until you
+                      ask for something.
                     </p>
                   </>
                 )}
@@ -818,7 +740,7 @@ export function ProjectHome({
                   >
                     {step > 0 ? (
                       <>
-                        <ArrowLeft size={14} /> Back
+                        <ArrowLeft size={16} /> Back
                       </>
                     ) : (
                       'Cancel'
@@ -826,19 +748,13 @@ export function ProjectHome({
                   </Button>
                   <Button type="submit" disabled={disabled}>
                     {step === 2 ? 'Create project' : 'Continue'}
-                    <ArrowRight size={15} />
+                    <ArrowRight size={16} />
                   </Button>
                 </div>
               </form>
             )}
           </section>
         )}
-        <footer className="ph-footer">
-          <span className="ph-footer-mark">
-            <span /> YOUR WORK. YOUR WORKSPACE.
-          </span>
-          <span>One place to start. Space to keep going.</span>
-        </footer>
       </div>
     </main>
   );

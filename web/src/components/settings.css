@@ -1,4 +1,4 @@
-/* The Settings page. It covers the chat, which keeps its place underneath. */
+/* The Settings page. It covers the task, which keeps its place underneath. */
 .settings-page {
   grid-row: 1;
   grid-column: 2 / -1;
@@ -7,12 +7,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid #3c322e;
-  border-radius: 16px;
-  background: #1c1b1a;
-  color: #f1e8df;
-  font-size: 15px;
-  line-height: 1.5;
+  background: var(--bg);
 }
 .settings-open > .main-panel,
 .settings-open > .review-panel {
@@ -38,20 +33,20 @@ main.main-panel:focus {
   width: 216px;
   padding: 14px 12px;
   overflow-y: auto;
-  border-right: 1px solid var(--review-line);
+  border-right: 1px solid var(--line);
 }
 .settings-nav .button {
   justify-content: flex-start;
   gap: 11px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 12px;
   font-size: 15px;
   text-align: left;
-  color: #ddd0c5;
+  color: var(--ink);
 }
 .settings-nav .button[aria-current] {
-  background: #37302b;
-  color: #fff6ee;
+  background: var(--raise);
+  color: var(--ink);
   font-weight: 600;
 }
 .settings-back {
@@ -59,13 +54,19 @@ main.main-panel:focus {
   gap: 4px;
   margin-bottom: 8px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--review-line);
+  border-bottom: 1px solid var(--line);
 }
 .settings-back .button {
   flex: 1;
 }
 .settings-back .button-icon {
   flex: none;
+}
+.settings-version {
+  margin-top: auto;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--soft);
 }
 .settings-scroll {
   position: relative;
@@ -92,7 +93,6 @@ main.main-panel:focus {
   font-size: 25px;
   font-weight: 600;
   line-height: 1.25;
-  letter-spacing: -0.3px;
 }
 .settings-content h1:focus,
 .settings-content h2:focus {
@@ -102,18 +102,18 @@ main.main-panel:focus {
   font-size: 18px;
   font-weight: 600;
   line-height: 1.35;
-  color: #f8ece1;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .settings-content h3 {
   font-size: 16px;
   font-weight: 600;
-  color: #f8ece1;
+  color: var(--ink);
 }
 .settings-content p,
 .settings-content > section {
   max-width: 100%;
-  color: var(--review-soft);
+  color: var(--soft);
   font-size: 15px;
 }
 .settings-content section {
@@ -126,7 +126,7 @@ main.main-panel:focus {
 }
 .settings-content code {
   font-size: 13px;
-  color: #e6d9cd;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .settings-content pre {
@@ -135,54 +135,34 @@ main.main-panel:focus {
   padding: 10px 12px;
   overflow: auto;
   border-radius: 8px;
-  background: #151312;
+  background: var(--bg);
   font-size: 13px;
   line-height: 1.6;
-  color: #e6d9cd;
+  color: var(--ink);
 }
 .settings-content a,
 .settings-content .text-button {
   padding: 0;
   border: 0;
   background: none;
-  color: #f3b28f;
+  color: var(--ink);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.settings-page .button {
-  font-size: 14px;
-  min-height: 38px;
-}
-.settings-content .button-primary {
-  background: #ed794d;
-  border-color: #ed794d;
-  color: #1d120c;
-  font-weight: 600;
-}
-.settings-content .button-primary:hover:not(:disabled) {
-  background: #f58d64;
-}
-.settings-content .button-outline {
-  color: #f1e8df;
-}
-.settings-content .button-ghost {
-  color: #d5c8bd;
-}
-
 /* Lists: a line for each thing, its state in words and in one mark. */
 .settings-list {
   margin: 0;
   padding: 0;
   list-style: none;
-  border-bottom: 1px solid var(--review-line);
+  border-bottom: 1px solid var(--line);
 }
 .setting-row {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 14px 0;
-  border-top: 1px solid var(--review-line);
+  border-top: 1px solid var(--line);
 }
 .setting-line {
   display: flex;
@@ -197,11 +177,11 @@ main.main-panel:focus {
 }
 .setting-text strong,
 .settings-card > strong {
-  color: #f1e8df;
+  color: var(--ink);
   font-weight: 600;
 }
 .setting-text > div {
-  color: var(--review-soft);
+  color: var(--soft);
   font-size: 14px;
 }
 .setting-actions {
@@ -212,7 +192,7 @@ main.main-panel:focus {
 }
 .setting-icon {
   flex-shrink: 0;
-  color: var(--review-soft);
+  color: var(--soft);
 }
 .setting-icon.state-none {
   margin: 0 4px;
@@ -227,19 +207,13 @@ main.main-panel:focus {
   color: var(--bad);
 }
 .setting-icon.state-busy {
-  animation: settings-spin 1s linear infinite;
+  animation: turn 1.1s linear infinite;
 }
 .setting-confirm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-@keyframes settings-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* Models */
@@ -257,11 +231,11 @@ main.main-panel:focus {
   text-underline-offset: 3px;
 }
 .setting-row[data-open] .model-name {
-  color: #ffcfb4;
+  color: var(--ink);
 }
 .model-state {
   font-size: 14px;
-  color: var(--review-soft);
+  color: var(--soft);
 }
 .model-state.good {
   color: var(--good);
@@ -292,18 +266,18 @@ main.main-panel:focus {
   width: 100%;
   min-height: 44px;
   padding: 9px 12px;
-  border-color: #50443c;
-  background: #151312;
-  color: #f1e8df;
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--ink);
   font-size: 15px;
 }
 .settings-content input::placeholder,
 .settings-content textarea::placeholder {
-  color: #a3958a;
+  color: var(--soft);
 }
 .settings-content label {
   font-size: 15px;
-  color: #f1e8df;
+  color: var(--ink);
 }
 .settings-content input[type='checkbox'],
 .settings-content input[type='radio'] {
@@ -311,7 +285,7 @@ main.main-panel:focus {
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
-  accent-color: #ed794d;
+  accent-color: var(--ink);
 }
 .settings-grid {
   display: grid;
@@ -336,7 +310,7 @@ main.main-panel:focus {
   bottom: 0;
   display: flex;
   align-items: center;
-  color: var(--review-soft);
+  color: var(--soft);
   font-size: 14px;
   pointer-events: none;
 }
@@ -367,7 +341,7 @@ main.main-panel:focus {
   gap: 8px;
 }
 .settings-progress {
-  color: var(--review-soft);
+  color: var(--soft);
   font-size: 14px;
 }
 .settings-inline {
@@ -383,9 +357,9 @@ main.main-panel:focus {
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  border: 1px solid var(--review-line);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #24201d;
+  background: var(--panel);
 }
 .settings-empty {
   display: flex;
@@ -407,7 +381,7 @@ main.main-panel:focus {
   padding: 4px 0;
   font-size: 15px;
   font-weight: 500;
-  color: #f1e8df;
+  color: var(--ink);
   cursor: pointer;
 }
 .settings-advanced-body {
@@ -425,7 +399,7 @@ main.main-panel:focus {
 .settings-content .context-limits dd,
 .settings-content .context-limits small {
   font-size: 14px;
-  color: var(--review-soft);
+  color: var(--soft);
 }
 
 /* Permissions */
@@ -438,12 +412,12 @@ main.main-panel:focus {
   border: 0;
 }
 .permission-mode {
-  border: 1px solid var(--review-line);
+  border: 1px solid var(--line);
   border-radius: 10px;
 }
 .permission-mode:has(input:checked) {
-  border-color: #8d624c;
-  background: #26201c;
+  border-color: var(--soft);
+  background: var(--panel);
 }
 .settings-content .permission-mode > label {
   display: flex;
@@ -458,7 +432,7 @@ main.main-panel:focus {
   font-weight: 600;
 }
 .permission-mode label > span > span {
-  color: var(--review-soft);
+  color: var(--soft);
 }
 .permission-mode > .setting-confirm {
   padding: 0 16px 14px 46px;
@@ -474,7 +448,7 @@ main.main-panel:focus {
   padding: 10px 14px;
   border: 2px solid var(--ember);
   border-radius: 12px;
-  background: #241f1c;
+  background: var(--panel);
 }
 .settings-content .toast-error {
   position: sticky;
@@ -492,12 +466,12 @@ main.main-panel:focus {
   align-self: flex-end;
   margin: auto 18px 14px 0;
   padding: 7px 14px;
-  border: 1px solid var(--review-line);
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: #2c2622;
-  color: #f1e8df;
+  background: var(--raise);
+  color: var(--ink);
   font-size: 14px;
-  box-shadow: 0 6px 20px #0006;
+  box-shadow: 0 6px 20px var(--shadow);
 }
 .settings-page .settings-status:empty {
   opacity: 0;
@@ -520,12 +494,15 @@ main.main-panel:focus {
     width: auto;
     padding: 8px 10px;
     border-right: 0;
-    border-bottom: 1px solid var(--review-line);
+    border-bottom: 1px solid var(--line);
   }
   .settings-nav .button {
     gap: 8px;
     padding: 8px 10px;
     font-size: 14px;
+  }
+  .settings-version {
+    display: none;
   }
   .settings-back {
     width: 100%;
@@ -541,17 +518,10 @@ main.main-panel:focus {
   }
 }
 @media (max-width: 680px) {
-  .settings-page {
-    position: fixed;
-    inset: 0;
-    border: 0;
-    border-radius: 0;
-  }
-  .settings-page .button {
-    min-height: 44px;
-  }
-  .settings-back .button-icon {
-    width: 44px;
+  .settings-page,
+  .settings-open > .main-panel,
+  .settings-open > .review-panel {
+    grid-column: 1;
   }
   .settings-content {
     padding: 18px 16px 34px;

@@ -149,7 +149,7 @@ function Versions({
         ) : running ? (
           <>
             <h2>{count} models are working on it</h2>
-            <p>Each one has its own copy. You can go back to the chat and they keep going.</p>
+            <p>Each one has its own copy. You can go back to the task and they keep going.</p>
           </>
         ) : state === 'stopped' ? (
           <>
@@ -285,7 +285,7 @@ function Earlier({ chat, known }: { chat: WorkChat; known?: string }) {
                     run: row.id,
                     candidate: Math.min(version, count - 1),
                   }),
-                'Sent. The chat shows whether it fitted.',
+                'Sent. The conversation shows whether it fitted.',
               )
             }
           >
@@ -377,7 +377,7 @@ export function CompareModels({
               rows={4}
               value={draft.task}
               onChange={(event) => setDraft({ task: event.target.value })}
-              placeholder="Say it as you would in the chat. They can’t see this chat’s messages."
+              placeholder="Say it as you would in a message. They can’t see the conversation so far."
             />
           </label>
           <fieldset className="work-choices">
@@ -426,15 +426,15 @@ export function CompareModels({
           </label>
           <p className="setting-hint">
             {chat.view.permissions === 'full-auto'
-              ? 'Edits and commands in the copies run without asking, as set for this chat.'
-              : 'Edits and commands in the copies ask you first, the same way as in the chat.'}
+              ? 'Edits and commands in the copies run without asking, as set for this task.'
+              : 'Edits and commands in the copies ask you first, the same way as always.'}
           </p>
           <div className="settings-buttons">
             <Button disabled={!ready || !git.ready || !chat.idle || !build || !!step.pending}>
               Compare them
             </Button>
             {chat.view.busy && !step.pending && (
-              <span className="setting-hint">Smok is working in this chat.</span>
+              <span className="setting-hint">Smok is working in this task.</span>
             )}
           </div>
           <StepStatus step={step} />

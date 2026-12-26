@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { showPart } from './frame';
 
 type Section = 'Models' | 'Accounts and keys' | 'Permissions' | 'Tools' | 'Setup';
 
@@ -7,8 +8,7 @@ export const settingsPage = (page: Page) => page.locator('.settings-page');
 /** Opens Settings if it is closed, and shows one of its sections. */
 export async function openSettings(page: Page, section: Section = 'Models') {
   if (!(await settingsPage(page).isVisible())) {
-    const phone = page.getByRole('button', { name: 'Open sessions', exact: true });
-    if (await phone.isVisible()) await phone.click();
+    await showPart(page, 'Tasks');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
   }
   await page
@@ -26,7 +26,7 @@ export const settingsSaved = (page: Page) =>
   );
 
 export async function closeSettings(page: Page) {
-  await page.getByRole('button', { name: 'Back to chat', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to the task', exact: true }).click();
   await expect(settingsPage(page)).toHaveCount(0);
 }
 

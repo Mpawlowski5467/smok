@@ -1,5 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, Clock, ListChecks, ListPlus, Mic, Sparkles, Square, X } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { ArrowUp, Clock, ListChecks, ListPlus, MicOff, Square, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { StartMenu } from './StartMenu';
 import type { WorkPageName } from './work/WorkPage';
@@ -7,6 +15,8 @@ import { api } from '@/lib/api';
 import { insertMention, mentionAt, type Mention } from '@/lib/mentions';
 import type { QueuedMessage } from '@/lib/project-navigation';
 import { requiredChecks } from '@/lib/required-checks';
+import { findTools, type Tool, type ToolChoice } from '@/lib/tools';
+import { plural } from '@/lib/work';
 import type { Attachment } from '@/hooks/useSessionWorkspace';
 import './composer.css';
 
@@ -43,8 +53,14 @@ function useFileMentions(mention: Mention | undefined) {
     : undefined;
 }
 
+type Suggestion = { key: string; title: string; note: string; pick: () => void };
+
 export function Composer({
   textareaRef,
+  fresh,
+  calm,
+  controls,
+  tools,
   prompt,
   checks,
   build,
@@ -66,12 +82,20 @@ export function Composer({
   onSubmit,
   onStop,
   onVoice,
-  onTools,
+  onTool,
   onOpen,
   onSendQueued,
   onCancelQueued,
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  /** Nothing has been asked in this task yet. */
+  fresh: boolean;
+  /** Something else is the next step, so Send does not call for attention. */
+  calm: boolean;
+  /** Plan or Build, and the model. */
+  controls: ReactNode;
+  /** What can be run after a "/". */
+  tools: Tool[];
   prompt: string;
   checks?: string;
   build: boolean;
@@ -95,7 +119,7 @@ export function Composer({
   onSubmit: () => void;
   onStop: () => void;
   onVoice: () => void;
-  onTools: () => void;
+  onTool: (choice: ToolChoice) => void;
   /** Opens one of the bigger ways to get something done. */
   onOpen: (page: WorkPageName) => void;
   onSendQueued: () => void;
@@ -113,10 +137,8 @@ export function Composer({
   const pendingCaret = useRef<number>(undefined);
   const mention = owned && focused ? mentionAt(prompt, caret) : undefined;
   const found = useFileMentions(mention);
-  const paths = found?.matches?.paths || [];
-  const mentionKey = mention ? `${mention.start}:${mention.query}` : '';
-  const open = !!mention && !!found && dismissed !== mentionKey;
-  const active = Math.min(chosen, Math.max(0, paths.length - 1));
+  // A "/" that starts the message names a tool instead of a file.
+  const command = owned && focused ? /^\/(\S*)$/.exec(prompt)?.[1] : undefined;
   // The caret is placed after React has written the new text into the field.
   useLayoutEffect(() => {
     if (pendingCaret.current === undefined) return;
@@ -131,6 +153,31 @@ export function Composer({
     setChosen(0);
     onPrompt(next.text);
   };
+  const suggestions: Suggestion[] =
+    command !== undefined
+      ? findTools(tools, command).map((tool) => ({
+          key: `${tool.action}:${tool.name || ''}`,
+          title: tool.title,
+          note: tool.note,
+          pick: () => {
+            onPrompt('');
+            onTool(tool);
+          },
+        }))
+      : (found?.matches?.paths || []).map((path) => {
+          const cut = path.lastIndexOf('/') + 1;
+          return {
+            key: path,
+            title: path.slice(cut),
+            note: path.slice(0, cut),
+            pick: () => choose(path),
+          };
+        });
+  const typed =
+    command !== undefined ? `/${command}` : mention ? `${mention.start}:${mention.query}` : '';
+  const open =
+    dismissed !== typed && (command !== undefined ? editable && !voice : !!mention && !!found);
+  const active = Math.min(chosen, Math.max(0, suggestions.length - 1));
   // Puts an @ where the caret is and lets the suggestions take over from there.
   const mentionFile = () => {
     const at = Math.min(caret, prompt.length);
@@ -142,23 +189,25 @@ export function Composer({
     onPrompt(start + prompt.slice(at));
     textareaRef.current?.focus();
   };
-  const { error: checkError } = requiredChecks(checks, build);
+  const { commands, error: checkError } = requiredChecks(checks, build);
+  const [checksOpen, setChecksOpen] = useState(true);
+  const showChecks = checks !== undefined && (checksOpen || !!checkError);
   const queuedChecks = requiredChecks(queued?.checks, build);
   const canQueue = owned && !selecting && !queued && !!prompt.trim() && !checkError;
   const queueHint =
     queuedChecks.error ||
     (awaitingApproval
-      ? 'Waiting for your decision above'
+      ? 'Waiting for your answer above'
       : busy
-        ? 'Sends when this turn finishes'
-        : 'Not sent — send it now or cancel');
+        ? 'Sent when Smok finishes'
+        : 'Not sent. Send it now, or remove it');
   return (
     <>
       {queued && (
         <div className="queued-message" role="group" aria-label="Queued message">
           <Clock size={13} aria-hidden="true" />
           <span className="queued-copy">
-            <strong>Queued</strong>
+            <strong>Next</strong>
             <span className="queued-text" title={queued.prompt}>
               {queued.prompt}
             </span>
@@ -169,8 +218,7 @@ export function Composer({
             )}
             {queuedChecks.commands.length > 0 && (
               <small title={queuedChecks.commands.join('\n')}>
-                {queuedChecks.commands.length} required{' '}
-                {queuedChecks.commands.length === 1 ? 'check' : 'checks'}
+                {plural(queuedChecks.commands.length, 'check')}
               </small>
             )}
           </span>
@@ -208,38 +256,48 @@ export function Composer({
       >
         {open && (
           <div className="mention-popup">
-            {paths.length > 0 ? (
-              <ul role="listbox" id={listId} aria-label="Matching files">
-                {paths.map((path, index) => {
-                  const cut = path.lastIndexOf('/') + 1;
-                  return (
-                    <li
-                      key={path}
-                      id={`${listId}-${index}`}
-                      role="option"
-                      aria-selected={index === active}
-                      title={path}
-                      // Keep the caret in the message while choosing with the mouse.
-                      onMouseDown={(e) => e.preventDefault()}
-                      onMouseMove={() => {
-                        if (index !== active) setChosen(index);
-                      }}
-                      onClick={() => choose(path)}
-                    >
-                      <strong>{path.slice(cut)}</strong>
-                      {cut > 0 && <span>{path.slice(0, cut)}</span>}
-                    </li>
-                  );
-                })}
+            {suggestions.length > 0 ? (
+              <ul
+                role="listbox"
+                id={listId}
+                aria-label={command !== undefined ? 'Matching tools' : 'Matching files'}
+              >
+                {suggestions.map((item, index) => (
+                  <li
+                    key={item.key}
+                    id={`${listId}-${index}`}
+                    className={command !== undefined ? 'mention-tool' : undefined}
+                    role="option"
+                    aria-selected={index === active}
+                    title={command !== undefined ? undefined : item.key}
+                    // Keep the caret in the message while choosing with the mouse.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseMove={() => {
+                      if (index !== active) setChosen(index);
+                    }}
+                    onClick={item.pick}
+                  >
+                    <strong>{item.title}</strong>
+                    {item.note && <span>{item.note}</span>}
+                  </li>
+                ))}
               </ul>
             ) : (
-              <p role="status">{found?.issue || `No files match “${found?.query}”.`}</p>
+              <p role="status">
+                {command !== undefined
+                  ? `No tool matches “/${command}”.`
+                  : found?.issue || `No files match “${found?.query}”.`}
+              </p>
             )}
-            {paths.length > 0 && (
+            {suggestions.length > 0 && (
               <p className="mention-note">
-                ↑ ↓ choose · ↵ or Tab insert · Esc close
-                {found?.matches?.more ? ' · more matches, keep typing' : ''}
-                {found?.matches?.incomplete ? ' · file list incomplete' : ''}
+                ↑ ↓ choose · ↵ or Tab {command !== undefined ? 'open' : 'insert'} · Esc close
+                {command === undefined && found?.matches?.more
+                  ? ' · more matches, keep typing'
+                  : ''}
+                {command === undefined && found?.matches?.incomplete
+                  ? ' · file list incomplete'
+                  : ''}
               </p>
             )}
           </div>
@@ -266,8 +324,8 @@ export function Composer({
           ref={textareaRef}
           aria-label="Message Smok"
           aria-autocomplete="list"
-          aria-controls={open && paths.length ? listId : undefined}
-          aria-activedescendant={open && paths.length ? `${listId}-${active}` : undefined}
+          aria-controls={open && suggestions.length ? listId : undefined}
+          aria-activedescendant={open && suggestions.length ? `${listId}-${active}` : undefined}
           value={prompt}
           disabled={!owned || selecting}
           onChange={(e) => {
@@ -282,9 +340,13 @@ export function Composer({
           }}
           onBlur={() => setFocused(false)}
           placeholder={
-            owned
-              ? 'Ask Smok to build, fix, or explore… (@ to mention a file)'
-              : 'Resume this session to continue the conversation.'
+            !owned
+              ? 'Continue this task here to write in it.'
+              : busy
+                ? 'Write the next message. It waits until Smok finishes.'
+                : fresh
+                  ? 'Describe the task. Type @ to mention a file, or / for tools.'
+                  : 'Reply, or give Smok the next step'
           }
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
@@ -292,24 +354,24 @@ export function Composer({
               if (e.key === 'Escape') {
                 // Closing the list must not also stop a running turn.
                 e.preventDefault();
-                setDismissed(mentionKey);
+                setDismissed(typed);
                 return;
               }
-              if (paths.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              if (suggestions.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault();
                 const step = e.key === 'ArrowDown' ? 1 : -1;
-                setChosen((active + step + paths.length) % paths.length);
+                setChosen((active + step + suggestions.length) % suggestions.length);
                 return;
               }
               if (
-                paths.length &&
+                suggestions.length &&
                 (e.key === 'Tab' || e.key === 'Enter') &&
                 !e.shiftKey &&
                 !e.metaKey &&
                 !e.ctrlKey
               ) {
                 e.preventDefault();
-                choose(paths[active]);
+                suggestions[active].pick();
                 return;
               }
             }
@@ -319,21 +381,21 @@ export function Composer({
             }
           }}
         />
-        {checks !== undefined && (
+        {showChecks && (
           <div className="composer-checks">
             <div className="row-between">
-              <label htmlFor={checksId}>Required checks for this message</label>
+              <label htmlFor={checksId}>Commands that have to pass, one per line</label>
               <Button
                 size="sm"
                 variant="ghost"
-                aria-label="Clear required checks"
+                aria-label="Remove the checks"
                 disabled={!owned || selecting}
                 onClick={() => {
                   onChecks(undefined);
                   textareaRef.current?.focus();
                 }}
               >
-                <X size={12} /> Clear
+                <X size={14} /> Remove
               </Button>
             </div>
             <textarea
@@ -350,8 +412,9 @@ export function Composer({
               onChange={(e) => onChecks(e.target.value)}
             />
             <p id={checksId + '-hint'}>
-              Enter up to 8 shell commands, one per line. The model must request each check and pass
-              it on the final files. Normal permissions apply. Keep secrets out.
+              The task counts as checked only when each of these passes on the files as they are at
+              the end. Smok still asks before it runs them, as set under Permissions. Leave out
+              passwords and keys.
             </p>
             {checkError && (
               <p className="text-danger" role="alert">
@@ -379,79 +442,69 @@ export function Composer({
               vision={vision}
               onImage={() => fileInput.current?.click()}
               onMention={mentionFile}
+              onVoice={onVoice}
               onOpen={onOpen}
             />
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={!editable}
-              aria-label={voice ? 'Stop dictation' : 'Voice input'}
-              onClick={onVoice}
-            >
-              <Mic size={17} />
-            </Button>
-            <Button variant="ghost" size="sm" disabled={!editable} onClick={onTools}>
-              <Sparkles size={14} />
-              Tools
-            </Button>
-            {checks === undefined && build && (
+            {controls}
+            {(build || checks !== undefined) && (
               <Button
                 variant="ghost"
-                size="sm"
                 disabled={!owned || selecting}
-                aria-label="Add required checks"
-                title="Require checks to pass before this turn can complete"
-                onClick={() => onChecks('')}
+                aria-expanded={checks === undefined ? undefined : showChecks}
+                title="Commands that have to pass before the task counts as checked"
+                onClick={() => {
+                  if (checks === undefined) onChecks('');
+                  setChecksOpen(checks === undefined || !showChecks);
+                }}
               >
-                <ListChecks size={15} /> Checks
+                <ListChecks size={18} aria-hidden="true" />
+                {commands.length ? plural(commands.length, 'check') : 'Add a check'}
+              </Button>
+            )}
+            {voice && (
+              <Button variant="outline" onClick={onVoice}>
+                <MicOff size={18} aria-hidden="true" />
+                Stop dictation
               </Button>
             )}
           </div>
           <div className="send-controls">
-            <span>
-              {voice
-                ? 'Listening… review text before sending'
-                : stoppable
-                  ? (queued ? '' : '↵ queue · ') + 'Esc stop · ⌘K commands'
-                  : '↵ send · ⇧ ↵ newline · ⌘K commands'}
-            </span>
+            {voice && <span role="status">Listening. Read it before you send it.</span>}
             {busy ? (
               <>
-                {owned && (
+                {owned && !!prompt.trim() && (
                   <Button
-                    size="icon"
                     variant="ghost"
-                    aria-label="Queue message"
                     title={
-                      queued
-                        ? 'One message is already queued'
-                        : 'Send this message when the turn finishes (↵)'
+                      queued ? 'One message is waiting already' : 'Send it when Smok finishes (↵)'
                     }
                     disabled={!canQueue}
                     onClick={onSubmit}
                   >
-                    <ListPlus size={16} />
+                    <ListPlus size={18} aria-hidden="true" />
+                    Send next
                   </Button>
                 )}
                 <Button
-                  size="icon"
                   variant="outline"
-                  aria-label="Stop turn"
                   disabled={selecting}
-                  title={stoppable ? 'Stop turn (Esc)' : 'Stop turn'}
+                  title={stoppable ? 'Stop (Esc)' : 'Stop'}
                   onClick={onStop}
                 >
-                  <Square size={16} />
+                  <Square size={16} aria-hidden="true" />
+                  Stop
                 </Button>
               </>
             ) : (
               <Button
-                size="icon"
+                variant={calm && !prompt.trim() ? 'outline' : 'default'}
                 aria-label="Send message"
+                title="Send (↵). ⇧ ↵ starts a new line"
                 disabled={!prompt.trim() || !editable || sending || !!checkError}
                 onClick={onSubmit}
               >
-                <ArrowUp size={18} />
+                <ArrowUp size={18} aria-hidden="true" />
+                Send
               </Button>
             )}
           </div>

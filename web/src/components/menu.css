@@ -1,0 +1,76 @@
+/* A list of things to do, each with a line that says what it does. */
+.menu {
+  position: relative;
+}
+.menu > .button[aria-expanded='true'] {
+  background: var(--raise);
+}
+.menu [role='menu'] {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 12;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(520px, 70dvh);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 34px var(--shadow);
+}
+.menu [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+.menu [role='menuitem']:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--raise);
+}
+.menu [role='menuitem']:focus-visible {
+  outline-offset: -2px;
+}
+.menu [role='menuitem']:disabled {
+  color: var(--soft);
+}
+.menu [role='menuitem']:disabled > span:first-child {
+  opacity: 0.5;
+}
+.menu [role='menuitem'] > span:first-child {
+  flex-shrink: 0;
+}
+.menu [role='menuitem'] strong,
+.menu [role='menuitem'] small {
+  display: block;
+}
+.menu [role='menuitem'] strong {
+  font-weight: 500;
+}
+.menu [role='menuitem'] small {
+  font-size: 13px;
+  color: var(--soft);
+}
+/* The one beside the message opens upward, over the conversation. */
+.start-menu {
+  position: static;
+}
+.start-menu [role='menu'] {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(390px, 100%);
+}
+/* On the page of a new task there is less room above, so it covers the message box. */
+.new-task .start-menu [role='menu'] {
+  bottom: 56px;
+  left: 8px;
+  max-height: min(520px, 50dvh);
+}

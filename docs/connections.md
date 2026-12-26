@@ -14,7 +14,7 @@ another one cancels it first.
 
 After subscription sign-in, **Use in this chat** selects that account's model in
 the current chat. The **Active model** picker groups connected account models,
-installed local models, API models, and saved profiles. **Refresh models** updates
+installed local models, API models, and saved profiles. **Look for models again** updates
 the list without generating text. **Add a key**, further down the page, remains
 available as an alternative billing and connection method. If the official CLI is
 missing, its row gives the installation command; Smok does not install it or collect account passwords.

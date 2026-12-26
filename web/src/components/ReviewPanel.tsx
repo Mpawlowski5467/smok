@@ -18,7 +18,7 @@ import { FileChanges } from './DiffView';
 import { RequiredChecks } from './RequiredChecks';
 import { Goals, KeptChecks, type ProjectActions } from './work/ProjectChecks';
 import { useWork } from '@/hooks/useProjectWork';
-import { useVerification } from '@/hooks/useVerification';
+import type { Verification } from '@/hooks/useVerification';
 import type { SmokEvent, VerificationReport } from '@/lib/api';
 import { partialAcceptance } from '@/lib/diff';
 import { overallCheck, type CheckState } from '@/lib/required-checks';
@@ -39,7 +39,7 @@ const words: Record<PanelState, [string, string]> = {
   working: ['Smok is working', 'The results appear here when it finishes.'],
   none: [
     'No checks set',
-    'Use Checks beside the message box to name a command that proves the work. Without one, a finished task stays unchecked.',
+    'Use “Add a check” under the message to name a command that proves the work. Without one, a finished task stays unchecked.',
   ],
   passed: ['Checked', 'Every check passed on the files as they are now.'],
   failed: ['Not passed', 'At least one check failed or was not allowed to run.'],
@@ -98,27 +98,41 @@ function writtenSoFar(events: SmokEvent[]) {
     }));
 }
 
+/** Whether there is a change left that an undo would take back. */
+export const undoable = (checkpoints: Checkpoint[]) =>
+  checkpoints.some((item) => !item.undone && !item.abandoned && !!item.changes?.length);
+
 function Checkpoints({
   items,
+  asked,
   disabled,
   branchDisabled,
   restore,
   branch,
 }: {
   items: Checkpoint[];
+  /** Someone came here for this list, so open it. */
+  asked: boolean;
   disabled: boolean;
   branchDisabled: boolean;
   restore: (id: number) => Promise<void>;
   branch: (id: number) => void;
 }) {
   const [confirm, setConfirm] = useState<number>();
+  const fold = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!asked || !fold.current) return;
+    fold.current.open = true;
+    fold.current.scrollIntoView({ block: 'start' });
+    fold.current.querySelector('summary')?.focus();
+  }, [asked]);
   if (!items.length) return null;
   return (
-    <details className="review-fold">
+    <details className="review-fold" ref={fold}>
       <summary>Go back to a checkpoint ({items.length})</summary>
       <p className="muted">
         Restoring changes the files in your project. It makes a new checkpoint, so you can undo it.
-        A branch leaves your project alone and continues in a copy.
+        Continuing in a copy leaves your project alone.
       </p>
       <ul className="checkpoint-list">
         {[...items].reverse().map((item) => (
@@ -167,7 +181,7 @@ function Checkpoints({
                   onClick={() => branch(item.id)}
                 >
                   <GitBranch size={14} aria-hidden="true" />
-                  Branch
+                  In a copy
                 </Button>
               </div>
             )}
@@ -181,9 +195,9 @@ function Checkpoints({
 function Workers({ workers }: { workers: NonNullable<VerificationReport['workers']> }) {
   return (
     <section>
-      <h3>Worker workspaces</h3>
+      <h3>Copies made by helpers</h3>
       <p className="muted">
-        Workers change their own copies. Nothing here reaches your project until you accept it.
+        Helpers change their own copies. Nothing here reaches your project until you accept it.
       </p>
       {workers.map((worker) => (
         <details key={worker.id} className="review-fold">
@@ -238,7 +252,9 @@ export function ReviewPanel({
   workspace,
   connected,
   events,
+  verification,
   checkpoints,
+  checkpointsAsked,
   approval,
   decide,
   tab,
@@ -258,7 +274,9 @@ export function ReviewPanel({
   workspace?: string;
   connected: boolean;
   events: SmokEvent[];
+  verification: Verification;
   checkpoints: Checkpoint[];
+  checkpointsAsked: boolean;
   approval: ApprovalReview;
   decide: Decide;
   tab: ReviewTab;
@@ -275,16 +293,15 @@ export function ReviewPanel({
 }) {
   const panel = useRef<HTMLElement>(null);
   const [confirmUndo, setConfirmUndo] = useState(false);
-  const covering = () => !!panel.current && getComputedStyle(panel.current).position === 'fixed';
-  // On a small window the panel lies over the chat, so the keyboard moves into it.
+  const covering = () =>
+    !!panel.current &&
+    (getComputedStyle(panel.current).position === 'fixed' ||
+      matchMedia('(max-width: 680px)').matches);
+  // On a small window the panel takes the place of the conversation, so the keyboard moves into it.
   useEffect(() => {
     if (covering()) panel.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, []);
-  const { report, error, loading, refresh } = useVerification(
-    id,
-    busy,
-    checkpoints.map((item) => `${item.id}${item.undone ? 'u' : ''}`).join(),
-  );
+  const { report, error, loading, refresh } = verification;
   const { snapshot, issue: projectIssue } = useWork();
   const written = useMemo(() => (busy ? writtenSoFar(events) : []), [busy, events]);
   const required = report?.required_checks;
@@ -301,9 +318,7 @@ export function ReviewPanel({
   // One that only reads works in the project itself, so it has no copy to look at.
   const copies = (report?.workers || []).filter((worker) => worker.workspace !== workspace);
   const undone = report?.action === 'undo';
-  const canUndo = checkpoints.some(
-    (item) => !item.undone && !item.abandoned && !!item.changes?.length,
-  );
+  const canUndo = undoable(checkpoints);
   const problem = error && (
     <p role="alert" className="text-danger">
       {error}
@@ -351,16 +366,18 @@ export function ReviewPanel({
               <h3>
                 {undone
                   ? 'Changes undone'
-                  : `${files.length === 1 ? '1 file' : `${files.length} files`} changed by ${
-                      report.action === 'restore' ? 'going back to a checkpoint' : 'the last task'
+                  : `${files.length === 1 ? '1 file' : `${files.length} files`} changed ${
+                      report.action === 'restore'
+                        ? 'by going back to a checkpoint'
+                        : 'since your last message'
                     }`}
               </h3>
               {undone ? (
                 <>
                   <p className="muted">
                     {files.length === 1
-                      ? 'This file is back to how it was before the task.'
-                      : 'These files are back to how they were before the task.'}
+                      ? 'This file is back to how it was before.'
+                      : 'These files are back to how they were before.'}
                   </p>
                   <ul className="undone-files">
                     {files.map((path) => (
@@ -405,6 +422,7 @@ export function ReviewPanel({
       )}
       <Checkpoints
         items={checkpoints}
+        asked={checkpointsAsked}
         disabled={!editable || busy}
         branchDisabled={!editable}
         restore={restore}

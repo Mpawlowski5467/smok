@@ -9,31 +9,24 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { version } from '../package.json';
 import {
   ArrowDown,
-  ArrowUp,
-  CircleAlert,
-  Check,
   ChevronDown,
-  Coins,
-  Folder,
-  GitBranch,
+  CircleAlert,
+  Ellipsis,
+  FileText,
   History,
   ListTodo,
-  Menu,
+  MessageSquare,
   Mic,
-  PanelRightClose,
-  PanelRightOpen,
+  NotebookText,
   Plus,
   Search,
-  Settings2,
   Share2,
   ShieldCheck,
-  Square,
-  Terminal,
-  Unplug,
-  Wrench,
+  SlidersHorizontal,
+  SquareTerminal,
+  Trash2,
   X,
 } from 'lucide-react';
 import { Button } from './components/ui/button';
@@ -56,6 +49,9 @@ const WorkPage = lazy(() =>
 const ModelPicker = lazy(() =>
   import('./components/ModelPicker').then((m) => ({ default: m.ModelPicker })),
 );
+const ModelReady = lazy(() =>
+  import('./components/ModelPicker').then((m) => ({ default: m.ModelReady })),
+);
 const ProjectHome = lazy(() =>
   import('./components/ProjectHome').then((m) => ({ default: m.ProjectHome })),
 );
@@ -65,22 +61,38 @@ const ProjectDialog = lazy(() =>
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
+import { Background } from './components/Background';
+import { CopyButton } from './components/CodeBlock';
+import { Menu as MoreMenu, type MenuItem } from './components/Menu';
+import { ResultCard } from './components/ResultCard';
+import { TaskStateIcon } from './components/TaskStateIcon';
 import { Transcript } from './components/Transcript';
 import { Composer } from './components/Composer';
 import { ActivityPanel } from './components/ActivityPanel';
 import { ApprovalCard, useApprovalReview } from './components/Approval';
 import { ReviewContext } from './components/ReviewContext';
-import { ReviewPanel, type Checkpoint, type ReviewTab } from './components/ReviewPanel';
-import { SessionList, type SessionChange } from './components/SessionList';
+import { ReviewPanel, undoable, type Checkpoint, type ReviewTab } from './components/ReviewPanel';
+import {
+  SessionList,
+  taskGroup,
+  taskTitle,
+  TrashDialog,
+  useTrash,
+  type SessionChange,
+  type TaskRow,
+} from './components/SessionList';
 import { ToolLimits } from './components/ToolLimits';
 import { openQuestion, OtherAppAsks, QuestionCard, RunNotice } from './components/work/Asks';
 import type { WorkPageName, WorkTarget } from './components/work/WorkPage';
+import { useVerification } from './hooks/useVerification';
 import { useProjectWork, useRunNotice, WorkContext } from './hooks/useProjectWork';
-import { running } from './lib/work';
+import { openTaskState, taskMark, taskNote, type TaskState } from './lib/task-state';
+import { allTools, type ToolChoice } from './lib/tools';
+import { running, runState } from './lib/work';
 import type { ModelChoice } from './components/ModelPicker';
 import type { PaletteCommand } from './components/CommandPalette';
 import type { SettingsSection } from './components/SettingsPage';
-import { api, money, number, type Data, type SessionView } from './lib/api';
+import { api, type Data, type SessionView } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
 import { recordedChecks, requiredChecks } from './lib/required-checks';
 import { lastUserPrompt } from './lib/turns';
@@ -96,8 +108,20 @@ import {
 const noPending: Data[] = [];
 /** Wide enough for the chat and the Review panel side by side; index.css has the same limit. */
 const wideWindow = window.matchMedia('(min-width: 1001px)');
-/** What the pages call these, for the list of background work. */
-const jobs: Record<string, string> = { council: 'Comparison', oracle: 'Second opinion' };
+/** Ways to begin, with the message each one writes and whether it only needs to read. */
+const starters: [title: string, text: string, plan: boolean][] = [
+  [
+    'Explore this project',
+    'Inspect this repository and explain its architecture and main entry points.',
+    true,
+  ],
+  [
+    'Plan a change',
+    'Help me plan the next useful improvement to this project. Inspect it first.',
+    true,
+  ],
+  ['Review my changes', 'Review the current changes for bugs and missing tests.', false],
+];
 const onResize = (changed: () => void) => {
   wideWindow.addEventListener('change', changed);
   return () => wideWindow.removeEventListener('change', changed);
@@ -122,14 +146,13 @@ function WorkspaceApp() {
     [sessions, setSessions] = useState<Data[]>([]),
     [error, setError] = useState(''),
     [modal, storeModal] = useState(''),
-    [search, setSearch] = useState(''),
     [reviewChoice, setReviewChoice] = useState<boolean>(),
     [reviewTab, setReviewTab] = useState<ReviewTab>('changes'),
     [shownRequest, setShownRequest] = useState(''),
     [showSessions, setShowSessions] = useState(false),
     [showProjects, setShowProjects] = useState(false),
-    [freshSession, setFreshSession] = useState(''),
-    [completion, setCompletion] = useState<{ id: string; revision: number; at: number }>(),
+    [checkpointsAsked, setCheckpointsAsked] = useState(false),
+    [tool, setTool] = useState<ToolChoice>(),
     [sendingSessions, setSendingSessions] = useState<Set<string>>(new Set()),
     [voice, setVoice] = useState(false),
     [newMessages, setNewMessages] = useState(false),
@@ -144,6 +167,7 @@ function WorkspaceApp() {
   const [putOff, setPutOff] = useState<ReadonlySet<string>>(new Set());
   const wide = useSyncExternalStore(onResize, () => wideWindow.matches);
   const reviewButton = useRef<HTMLButtonElement>(null);
+  const reviewTabButton = useRef<HTMLButtonElement>(null);
   const pageReviewButton = useRef<HTMLButtonElement>(null);
   const changingModelRef = useRef(false);
   const creatingSession = useRef(false);
@@ -193,10 +217,7 @@ function WorkspaceApp() {
   const workspace = useSessionWorkspace(
     report,
     (scope, finishedNormally) => whenIdle.current(scope, finishedNormally),
-    (scope) => {
-      setCompletion({ ...scope, at: Date.now() });
-      void refreshModels(false);
-    },
+    () => void refreshModels(false),
   );
   const {
     selected,
@@ -235,6 +256,7 @@ function WorkspaceApp() {
   const scroll = useRef<HTMLDivElement>(null),
     textarea = useRef<HTMLTextAreaElement>(null),
     nearBottom = useRef(true),
+    scrolledTo = useRef(0),
     recognizer = useRef<any>(null);
   const openProjects = useCallback(() => {
     recognizer.current?.abort();
@@ -262,9 +284,11 @@ function WorkspaceApp() {
     // Over a small window the panel would hide the chat that was just chosen.
     if (!wideWindow.matches) setReviewChoice(undefined);
     setError('');
-    setCompletion(undefined);
-    setFreshSession('');
+    // A question that was put off comes back with its task.
+    setPutOff(new Set());
+    setCheckpointsAsked(false);
     nearBottom.current = true;
+    scrolledTo.current = 0;
   }, [setModal]);
   const select = useCallback(
     (id: string) => {
@@ -278,8 +302,7 @@ function WorkspaceApp() {
     creatingSession.current = true;
     try {
       prepareNavigation();
-      const created = await openSession();
-      if (created) setFreshSession(created.id);
+      await openSession();
       refreshSessions();
     } finally {
       creatingSession.current = false;
@@ -410,22 +433,38 @@ function WorkspaceApp() {
       setNewMessages(false);
     } else setNewMessages(true);
   }, [events, view?.pending]);
+  // The result arrives a moment after the last message, and what opens above the message
+  // box takes room from the conversation. Neither may hide the end from who reads it.
+  const pinToEnd = useCallback(() => {
+    const element = scroll.current;
+    if (element && nearBottom.current) element.scrollTop = element.scrollHeight;
+  }, []);
+  // Opening a step makes the conversation longer too, so its length is measured as it changes.
+  const contentArea = useCallback((element: HTMLDivElement) => {
+    const observer = new ResizeObserver(() => {
+      if (scroll.current) heightBefore.current = scroll.current.scrollHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const scrollArea = useCallback(
+    (element: HTMLDivElement) => {
+      scroll.current = element;
+      const observer = new ResizeObserver(pinToEnd);
+      observer.observe(element);
+      return () => {
+        observer.disconnect();
+        scroll.current = null;
+      };
+    },
+    [pinToEnd],
+  );
   const workspaceReady = !!bootstrap && bootstrap.mode !== 'projects';
   useEffect(() => {
     if (!workspaceReady) return;
     // The session list is not refreshed while the tab is in the background.
     return pollWhileVisible(() => void refreshSessions(), 7000);
   }, [refreshSessions, workspaceReady]);
-  useEffect(() => {
-    if (!completion) return;
-    const timer = setTimeout(() => setCompletion(undefined), 5000);
-    return () => clearTimeout(timer);
-  }, [completion]);
-  useEffect(() => {
-    if (!freshSession) return;
-    const timer = setTimeout(() => setFreshSession(''), 750);
-    return () => clearTimeout(timer);
-  }, [freshSession]);
   const stopTurn = useCallback(() => {
     const scope = capture();
     if (!scope.id) return;
@@ -482,8 +521,10 @@ function WorkspaceApp() {
         !pageOpen &&
         !modal &&
         !showSessions &&
-        // An open dialog, preview or toolbar popup owns Esc.
-        !document.querySelector('[role="dialog"], [role="tooltip"], .session-toolbar details[open]')
+        // An open dialog, preview, menu or note about the model owns Esc.
+        !document.querySelector(
+          '[role="dialog"], [role="tooltip"], [role="menu"], .composer details[open]',
+        )
       ) {
         const focused = document.activeElement;
         if (
@@ -553,9 +594,8 @@ function WorkspaceApp() {
   const act = useCallback(
     async (action: string, data: Data = {}) => {
       const scope = capture();
-      if (!scope.id || selecting) throw Error('This chat is still opening. Try again in a moment.');
+      if (!scope.id || selecting) throw Error('This task is still opening. Try again in a moment.');
       setError('');
-      setCompletion(undefined);
       await api(`/sessions/${scope.id}/actions`, 'POST', { action, data });
       if (current(scope)) await sessionRequest('');
     },
@@ -587,7 +627,6 @@ function WorkspaceApp() {
   ) => {
     const { commands, error } = requiredChecks(checkText, build);
     if (error) return reportFor(scope, error);
-    setCompletion(undefined);
     setSendingSessions((ids) => new Set(ids).add(scope.id));
     try {
       await api(`/sessions/${scope.id}/actions`, 'POST', {
@@ -723,6 +762,7 @@ function WorkspaceApp() {
     [],
   );
   const checkpoints: Data[] | undefined = view?.checkpoints;
+  const checkpointRows = (checkpoints || noPending) as Checkpoint[];
   const branchable = useMemo(
     () =>
       new Set<number>((checkpoints || []).filter((item) => !item.abandoned).map((item) => item.id)),
@@ -865,8 +905,7 @@ function WorkspaceApp() {
       report(e);
     }
   };
-  const usage = view?.state?.usage || {},
-    editable = !!view?.owned && !view?.busy && !selecting && !changingModel,
+  const editable = !!view?.owned && !view?.busy && !selecting && !changingModel,
     model = view?.state?.model || settings?.default_model || 'Choose model',
     savedModels: Data[] | undefined = settings?.models,
     activeEvents =
@@ -883,6 +922,18 @@ function WorkspaceApp() {
   // Left alone, the panel appears beside a chat once there is something in it, where the
   // window has room for both.
   const reviewOpen = !!selected && (reviewChoice ?? (wide && activeEvents));
+  /** Nothing has been asked in this task yet. */
+  const fresh = !!view && !activeEvents && !comparisonShown && !view.busy;
+  const verification = useVerification(
+    view && !selecting && (!fresh || reviewOpen) ? selected : '',
+    !!view?.busy,
+    checkpointRows.map((item) => `${item.id}${item.undone ? 'u' : ''}`).join(),
+  );
+  const trash = useTrash({
+    onChanged: sessionChanged,
+    onError: report,
+    disabled: selecting || changingModel || sending,
+  });
   const projectWork = useProjectWork(
     workspaceReady,
     !!workTarget || (reviewOpen && reviewTab === 'checks'),
@@ -942,7 +993,7 @@ function WorkspaceApp() {
   const modelLabel = (selector?: string) =>
     catalogModels.find((choice) => choice.selector === selector)?.label ||
     selector?.replace(/^native:(codex|claude-code):/, '').replace(/^[^/]+\//, '') ||
-    'New conversation';
+    'New task';
   const chooseModel = async (selector: string) => {
     if (changingModelRef.current || selecting || view?.busy) return false;
     modelChoiceSequence.current += 1;
@@ -1002,33 +1053,49 @@ function WorkspaceApp() {
     opensPanel: true,
     run: () => openWork({ page }),
   });
+  const toolChoices = allTools(view?.extensions);
+  const openTool = (choice: ToolChoice) => {
+    setTool(choice);
+    setModal('tools');
+  };
   const paletteCommands = (): PaletteCommand[] => {
     const mode = view?.state?.mode;
     const busyList = selecting || changingModel || sending;
     return [
+      ...tasks
+        .filter((row) => row.id !== selected)
+        .map((row) => ({
+          id: 'session-' + row.id,
+          group: taskGroup,
+          label: taskTitle(row.title),
+          hint: taskNote(row.state, row.versions),
+          keywords: 'open go switch',
+          disabled: busyList,
+          run: () => void select(row.id),
+        })),
       {
         id: 'new-chat',
         group: 'Actions',
-        label: 'New chat',
+        label: 'New task',
         hint: '⌘ ↵',
-        keywords: 'session create start',
+        keywords: 'session chat create start',
         disabled: selecting,
         run: () => void newSession(),
       },
       {
         id: 'stop',
         group: 'Actions',
-        label: 'Stop the running turn',
+        label: 'Stop Smok',
         hint: 'Esc',
-        keywords: 'cancel interrupt halt',
+        keywords: 'cancel interrupt halt turn',
         disabled: !view?.busy || selecting,
         run: stopTurn,
       },
       {
         id: 'mode-plan',
         group: 'Actions',
-        label: 'Switch to Plan mode',
-        hint: mode === 'plan' ? 'Current' : undefined,
+        label: 'Switch to Plan',
+        hint: mode === 'plan' ? 'Now' : 'Reads and answers only',
         keywords: 'agent mode read only',
         disabled: !editable || mode === 'plan',
         run: () => void update({ mode: 'plan' }),
@@ -1036,18 +1103,77 @@ function WorkspaceApp() {
       {
         id: 'mode-build',
         group: 'Actions',
-        label: 'Switch to Build mode',
-        hint: mode === 'build' ? 'Current' : undefined,
+        label: 'Switch to Build',
+        hint: mode === 'build' ? 'Now' : 'Can change files',
         keywords: 'agent mode edit write',
         disabled: !editable || mode === 'build',
         run: () => void update({ mode: 'build' }),
       },
+      workCommand('compare', 'Compare two models', 'council candidates versions'),
+      workCommand('opinion', 'Get a second opinion', 'oracle consult ask another model'),
+      workCommand('experiment', 'Run an experiment', 'lab hypothesis undo browser test'),
+      workCommand('handoff', 'Hand off to another app', 'codex claude code continue'),
+      workCommand('tasks', 'Plans and notes', 'open tasks decisions memory scope'),
+      {
+        id: 'review',
+        group: 'Actions',
+        label: reviewOpen ? 'Close Review' : 'Open Review',
+        keywords: 'changes diff checks verification context panel',
+        disabled: !selected,
+        run: () => setReviewChoice(!reviewOpen),
+      },
+      ...taskActions
+        .filter((item) => item.id !== 'trash')
+        .map(({ id, title, note, disabled, run }) => ({
+          id: 'task-' + id,
+          group: 'Actions',
+          label: title,
+          hint: note,
+          keywords: 'this task session release export',
+          disabled,
+          opensPanel: id !== 'terminal',
+          run,
+        })),
+      {
+        id: 'focus-composer',
+        group: 'Actions',
+        label: 'Go to the message box',
+        keywords: 'composer prompt write type focus',
+        disabled: !view?.owned,
+        run: () => {},
+      },
+      {
+        id: 'projects',
+        group: 'Actions',
+        label: 'Open another project',
+        keywords: 'folder workspace switch',
+        opensPanel: true,
+        run: openProjects,
+      },
+      {
+        id: 'trash',
+        group: 'Actions',
+        label: 'Open the Trash',
+        keywords: 'deleted restore',
+        opensPanel: true,
+        run: openTrash,
+      },
+      ...toolChoices.map((tool) => ({
+        id: `tool-${tool.action}-${tool.name || ''}`,
+        group: 'Tools',
+        label: tool.title,
+        hint: tool.note,
+        keywords: 'workflow ' + tool.action,
+        disabled: !editable,
+        opensPanel: true,
+        run: () => openTool(tool),
+      })),
       {
         id: 'settings',
-        group: 'Actions',
-        label: 'Open settings',
+        group: 'Settings',
+        label: 'Models',
         hint: '⌘ ,',
-        keywords: 'preferences models default temperature',
+        keywords: 'open settings preferences default temperature',
         opensPanel: true,
         run: () => openSettings('models'),
       },
@@ -1055,77 +1181,125 @@ function WorkspaceApp() {
       settingsCommand('permissions', 'Permissions', 'open ask allow rules docker sandbox'),
       settingsCommand('tools', 'Tools and MCP servers', 'open web search extensions'),
       settingsCommand('setup', 'Setup checks', 'open test model connection python diagnostics'),
-      workCommand('compare', 'Compare two models', 'council candidates versions'),
-      workCommand('opinion', 'Get a second opinion', 'oracle consult ask another model'),
-      workCommand('experiment', 'Run an experiment', 'lab hypothesis undo browser test'),
-      workCommand('handoff', 'Hand off to another app', 'codex claude code continue'),
-      workCommand('tasks', 'Tasks and notes', 'open plan decisions memory scope'),
-      {
-        id: 'review',
-        group: 'Actions',
-        label: reviewOpen ? 'Close review' : 'Open review',
-        keywords: 'changes diff checks verification context panel',
-        disabled: !selected,
-        run: () => setReviewChoice(!reviewOpen),
-      },
-      {
-        id: 'compact',
-        group: 'Actions',
-        label: 'Compact context',
-        keywords: 'summarize history tokens',
-        disabled: !editable || !events.length,
-        run: () => void run('compact'),
-      },
-      {
-        id: 'focus-composer',
-        group: 'Actions',
-        label: 'Focus the message box',
-        keywords: 'composer prompt write type',
-        disabled: !view?.owned,
-        run: () => {},
-      },
-      ...sessions
-        .filter((row) => row.id !== selected)
-        .slice(0, 6)
-        .map((row) => ({
-          id: 'session-' + row.id,
-          group: 'Recent sessions',
-          label: row.title || 'New session',
-          hint: modelLabel(row.model),
-          keywords: 'switch go open chat',
-          disabled: busyList,
-          run: () => void select(row.id),
-        })),
     ];
   };
   if (!bootstrap)
     return (
       <div className="connection-screen">
-        <img src="/brand/dragon_cli.png" alt="Smok" />
-        <h1>{error ? 'Connect to Smok' : 'Waking the dragon…'}</h1>
-        <p>{error || 'Opening your workspace.'}</p>
+        <img src="/brand/dragon_mascot_512.png" alt="Smok" />
+        <h1>{error ? 'Smok is not connected' : 'Opening Smok…'}</h1>
         {error && (
-          <p className="muted">
-            Use the launch link printed by <code>smok --gui</code>.
-          </p>
+          <>
+            <p>{error}</p>
+            <p className="muted">
+              Open the link that <code>smok --gui</code> prints in the terminal.
+            </p>
+          </>
         )}
       </div>
     );
   if (bootstrap.mode === 'projects') return <ProjectHome />;
   const errorNotice = error && (
     <div className="toast-error" role="alert">
-      <CircleAlert size={16} />
+      <CircleAlert size={18} aria-hidden="true" />
       <span>{error}</span>
       <Button size="icon" variant="ghost" aria-label="Dismiss error" onClick={() => setError('')}>
-        <X size={15} />
+        <X size={16} />
       </Button>
     </div>
   );
-  const question =
-    idle && !approval.item && !otherApp && !workTarget
-      ? openQuestion(snapshot, selected, putOff)
-      : undefined;
+  const openedQuestion = openQuestion(snapshot, selected, putOff);
+  const question = idle && !approval.item && !otherApp && !workTarget ? openedQuestion : undefined;
   const asking = !!approval.item || !!otherApp;
+  const listed = sessions.find((row) => row.id === selected);
+  // What this page sees is newer than the list, which is read every few seconds.
+  const seen: ReturnType<typeof openTaskState> = view
+    ? openTaskState({
+        events,
+        busy: !!view.busy || ownRuns.some(running),
+        waiting: asking,
+        question: !!openedQuestion,
+        report: verification.report,
+      })
+    : {};
+  const openState: TaskState | undefined = seen.state || listed?.state;
+  const openVersions = seen.versions ?? listed?.versions;
+  const title = taskTitle(view?.title || listed?.title);
+  const tasks: TaskRow[] = sessions.map((row) => ({
+    ...(row as TaskRow),
+    modelLabel: modelLabel(row.model),
+    ...(row.id === selected && view
+      ? {
+          busy: view.busy,
+          title: view.title,
+          owned: view.owned,
+          state: openState || 'answered',
+          versions: openVersions,
+        }
+      : {}),
+  }));
+  const openTrash = () => {
+    setShowSessions(false);
+    setModal('trash');
+  };
+  const askForCheckpoints = () => {
+    setReviewTab('changes');
+    setReviewChoice(true);
+    setCheckpointsAsked(true);
+  };
+  const addCheck = () => {
+    setDraft({ checks: '' });
+    textarea.current?.focus();
+  };
+  const taskActions: MenuItem[] = [
+    {
+      id: 'share',
+      icon: <Share2 size={18} />,
+      title: 'Share a read-only copy',
+      note: 'You see the exact text first',
+      disabled: fresh || !!view?.busy,
+      run: () => setModal('share'),
+    },
+    {
+      id: 'terminal',
+      icon: <SquareTerminal size={18} />,
+      title: 'Continue in the terminal',
+      note: 'Hands this task to the smok command',
+      disabled: !editable || fresh,
+      run: () => void releaseSession(),
+    },
+    {
+      id: 'checkpoints',
+      icon: <History size={18} />,
+      title: 'Go back to a checkpoint',
+      note: 'Before any earlier message',
+      disabled: !checkpointRows.length,
+      run: askForCheckpoints,
+    },
+    {
+      id: 'trash',
+      icon: <Trash2 size={18} />,
+      title: 'Move to Trash',
+      note: 'You can restore it later',
+      disabled: trash.disabled || !!view?.busy,
+      run: () => void trash.change({ id: selected, title }, true),
+    },
+  ];
+  // On a phone the three parts of the window take turns.
+  const phoneTab = showSessions
+    ? 'tasks'
+    : reviewOpen && !settingsSection
+      ? 'review'
+      : pageOpen
+        ? undefined
+        : 'conversation';
+  const showPhoneTab = (tab: 'tasks' | 'conversation' | 'review') => {
+    setModal('');
+    setShowSessions(tab === 'tasks');
+    if (tab === 'tasks') return;
+    if (tab === 'conversation' || settingsSection) closePage();
+    setReviewChoice(tab === 'review' ? true : undefined);
+  };
   const showChanges = () => {
     setReviewTab('changes');
     setReviewChoice(true);
@@ -1157,35 +1331,16 @@ function WorkspaceApp() {
           (reviewOpen ? '' : 'review-hidden ') +
           (settingsSection && shown ? 'settings-open' : workTarget && view ? 'work-open' : '')
         }
+        data-connection={connection}
       >
-        <aside className={'sidebar ' + (showSessions ? 'mobile-open' : '')}>
-          <div className="brand">
-            <img src="/brand/dragon_cli.png" alt="" />
-            <span>
-              smok<span className="brand-dot">.</span>
-            </span>
-            <span className="version">{version}</span>
-            <Button
-              className="mobile-only"
-              variant="ghost"
-              size="icon"
-              aria-label="Close sessions"
-              onClick={() => setShowSessions(false)}
-            >
-              <X size={16} />
-            </Button>
-          </div>
-          <button
-            className="workspace-label project-switch"
-            aria-label="Open projects"
-            onClick={openProjects}
-          >
-            <Folder size={14} />
-            <span title={bootstrap.workspace}>
-              <small>PROJECT</small>
-              {bootstrap.workspace.split('/').at(-1)}
-            </span>
-            <ChevronDown size={14} />
+        <aside
+          className={'sidebar ' + (showSessions ? 'mobile-open' : '')}
+          aria-label="Project and tasks"
+        >
+          <button className="project-switch" aria-label="Open projects" onClick={openProjects}>
+            <img src="/brand/dragon_mascot_512.png" alt="" />
+            <span title={bootstrap.workspace}>{project}</span>
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
           <Button
             className="new-session"
@@ -1193,252 +1348,133 @@ function WorkspaceApp() {
             onClick={newSession}
             disabled={selecting}
           >
-            <Plus size={17} />
-            New session
+            <Plus size={18} aria-hidden="true" />
+            New task
           </Button>
-          <label className="search">
-            <Search size={14} />
-            <input
-              aria-label="Search sessions"
-              placeholder="Find a session…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
+          <Button
+            className="rail-search"
+            variant="outline"
+            onClick={() => {
+              setShowSessions(false);
+              setModal('palette');
+            }}
+          >
+            <Search size={18} aria-hidden="true" />
+            Search or jump to…
+          </Button>
+          {/* On a phone the list is all there is to see. */}
+          {showSessions && errorNotice}
           <SessionList
-            sessions={sessions.map((row) =>
-              row.id === selected && view
-                ? { ...row, busy: view.busy, title: view.title, owned: view.owned }
-                : row,
-            )}
+            tasks={tasks}
             selected={selected}
-            search={search}
+            trash={trash}
             onSelect={async (id) => {
               await select(id);
             }}
-            onChanged={sessionChanged}
-            onError={report}
-            modelLabel={modelLabel}
-            disabled={selecting || changingModel || sending}
           />
-          <div className="section-label activity-label">BACKGROUND ACTIVITY</div>
-          <div className="background-list">
-            {(view?.workers || []).slice(-5).map((w: Data) => (
-              <div className="worker-row" key={w.id}>
-                <span className={w.status === 'running' ? 'activity-dot' : 'local-dot'} />
-                <span>
-                  {jobs[w.role] || w.role || 'Worker'}
-                  <small>{w.model}</small>
-                </span>
-                <em>{w.status}</em>
-              </div>
-            ))}
-            {(view?.team?.runs || []).slice(0, 5).map((r: Data) => (
-              <details key={r.id}>
-                <summary>
-                  <GitBranch size={13} />
-                  {jobs[r.kind] || r.kind || 'Team run'}
-                  <span>{(r.kind !== 'council' && r.status) || 'Saved'}</span>
-                </summary>
-                <pre>{JSON.stringify(r, null, 2)}</pre>
-              </details>
-            ))}
-            {(view?.jobs?.jobs || []).map((j: Data) => (
-              <div className="job-row" key={j.id}>
-                <Terminal size={13} />
-                <span title={j.command}>
-                  {j.command}
-                  <small>
-                    {j.status} · <button onClick={() => showJob(j.id)}>Output</button>
-                  </small>
-                </span>
-                {j.status === 'running' && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Stop background process"
-                    disabled={!editable}
-                    onClick={() => run('stop_process', { id: j.id })}
-                  >
-                    <Square size={12} />
-                  </Button>
-                )}
-              </div>
-            ))}
-            {!(view?.team?.runs?.length || view?.jobs?.jobs?.length || view?.workers?.length) && (
-              <p className="empty-activity">
-                Comparisons, helpers and background commands appear here.
+          <div className="sidebar-bottom">
+            {connection !== 'Connected' && (
+              <p className="connection-status" role="status">
+                <CircleAlert size={18} aria-hidden="true" />
+                {connection}
               </p>
             )}
-          </div>
-          <div className="sidebar-bottom">
-            <div className="connection-status">
-              <span className={connection === 'Connected' ? 'local-dot' : 'offline-dot'} />
-              {connection}
-              <span>LOCAL APP</span>
-            </div>
             <Button
-              aria-label="Tasks and notes"
               aria-current={workTarget?.page === 'tasks' ? 'page' : undefined}
               variant="ghost"
               disabled={!selected || selecting || !view}
               onClick={() => openWork({ page: 'tasks' })}
             >
-              <ListTodo size={16} />
-              Tasks and notes
+              <NotebookText size={18} aria-hidden="true" />
+              Plans and notes
+            </Button>
+            <Button variant="ghost" onClick={openTrash}>
+              <Trash2 size={18} aria-hidden="true" />
+              Trash
             </Button>
             <Button
-              aria-label="Settings"
               aria-current={settingsSection ? 'page' : undefined}
               variant="ghost"
               onClick={() => openSettings()}
             >
-              <Settings2 size={16} />
-              Settings<span className="shortcut">⌘ ,</span>
+              <SlidersHorizontal size={18} aria-hidden="true" />
+              Settings
             </Button>
           </div>
         </aside>
-        <main
-          ref={mainPanel}
-          tabIndex={-1}
-          className={'main-panel ' + (freshSession === selected ? 'fresh-chat' : '')}
-        >
+        <main ref={mainPanel} tabIndex={-1} className={'main-panel ' + (fresh ? 'new-task' : '')}>
           <header className="topbar">
-            <Button
-              className="mobile-only"
-              variant="ghost"
-              size="icon"
-              aria-label="Open sessions"
-              onClick={() => setShowSessions(true)}
-            >
-              <Menu size={18} />
-            </Button>
-            <div className="session-heading">
-              <span className="workspace-breadcrumb">
-                {project} <span>/</span>
+            <h1>{title}</h1>
+            {!fresh && openState && (
+              <span className={'task-state mark-' + taskMark(openState)} role="status">
+                <TaskStateIcon state={openState} />
+                <span>{taskNote(openState, openVersions)}</span>
               </span>
-              <h1>{view?.title || 'New session'}</h1>
-            </div>
-            <div className="top-actions">
+            )}
+            {!reviewOpen && (
               <Button
+                className="review-button"
                 variant="ghost"
-                size="icon"
-                aria-label="Release session"
-                title="Release this session and stop its background processes; keep the history"
-                disabled={!editable}
-                onClick={releaseSession}
-              >
-                <Unplug size={16} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Share session"
-                disabled={!selected || view?.busy || selecting}
-                onClick={() => setModal('share')}
-              >
-                <Share2 size={17} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
                 ref={reviewButton}
                 disabled={!selected}
-                aria-expanded={reviewOpen}
-                title="Changes, checks and context"
-                onClick={() => setReviewChoice(!reviewOpen)}
+                title="Changes, checks and what the model sees"
+                onClick={() => setReviewChoice(true)}
               >
-                {reviewOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+                <FileText size={18} aria-hidden="true" />
                 Review
               </Button>
-            </div>
+            )}
+            <MoreMenu
+              className="task-menu"
+              label="More about this task"
+              icon={<Ellipsis size={18} />}
+              disabled={!selected || selecting}
+              items={taskActions}
+            />
           </header>
-          <div className="session-toolbar">
-            <div className="mode-switch" role="group" aria-label="Agent mode">
-              <button
-                disabled={!editable}
-                aria-pressed={view?.state?.mode === 'build'}
-                className={view?.state?.mode === 'build' ? 'active' : ''}
-                onClick={() => update({ mode: 'build' })}
-              >
-                <Wrench size={13} />
-                Build
-              </button>
-              <button
-                disabled={!editable}
-                aria-pressed={view?.state?.mode === 'plan'}
-                className={view?.state?.mode === 'plan' ? 'active' : ''}
-                onClick={() => update({ mode: 'plan' })}
-              >
-                Plan
-              </button>
-            </div>
-            <Suspense fallback={<span className="muted small">Loading models…</span>}>
-              <ModelPicker
-                models={catalogModels}
-                value={model}
-                disabled={!!view?.busy || selecting || changingModel}
-                editable={!view?.busy && !selecting}
-                refreshing={catalogLoading}
-                sources={catalog?.sources || []}
-                issue={catalogIssue}
-                selectRef={modelSelect}
-                onSelect={(choice) => void chooseModel(choice.selector)}
-                onRefresh={() => void refreshModels(true)}
-              />
-            </Suspense>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Connect a model"
-              title="Connect a model"
-              onClick={() => openSettings('accounts')}
-            >
-              <Plus size={14} />
-            </Button>
-            <span className="toolbar-cost">
-              <Coins size={14} />
-              {money(usage.known_cost_usd)}
-              {usage.unpriced_requests ? ' + unpriced' : ''}
-            </span>
-          </div>
-          {errorNotice}
-          {!view?.owned && selected && (
+          {!showSessions && errorNotice}
+          {!view?.owned && selected && view && (
             <div className="watch-banner">
-              <div>
-                <History size={15} />
-                <span>Watching a saved or CLI session. Updates arrive live.</span>
-              </div>
-              <Button variant="outline" size="sm" disabled={selecting} onClick={resumeHere}>
-                Resume here
+              <span>
+                You are looking at a saved task. Continue it here, or in a terminal with{' '}
+                <code>smok --resume {selected}</code>
+                <CopyButton text={`smok --resume ${selected}`} label="Copy the command" />
+              </span>
+              <Button variant="outline" disabled={selecting} onClick={resumeHere}>
+                Continue here
               </Button>
             </div>
           )}
           <div
-            ref={scroll}
+            ref={scrollArea}
             className="chat-scroll"
             onScroll={() => {
               const e = scroll.current!;
-              nearBottom.current = e.scrollHeight - e.scrollTop - e.clientHeight < 100;
-              if (nearBottom.current) setNewMessages(false);
+              if (e.scrollHeight - e.scrollTop - e.clientHeight < 100) {
+                nearBottom.current = true;
+                setNewMessages(false);
+              }
+              // Only going up leaves the end. The conversation may have grown since it was
+              // scrolled there, which this is told about a moment later.
+              else if (e.scrollTop < scrolledTo.current) nearBottom.current = false;
+              scrolledTo.current = e.scrollTop;
             }}
           >
-            <div className="chat-content" key={selected}>
+            <div ref={contentArea} className="chat-content" key={selected}>
               {(view?.truncated_events || loadedHistory) && (
                 <div className="history-window" role="status">
-                  <span className="muted small">
+                  <span className="muted">
                     {!loadedHistory
-                      ? 'Showing the latest transcript events. Earlier events remain in the saved journal.'
+                      ? 'Only the latest part is shown.'
                       : !loadedHistory.more
-                        ? 'Showing this conversation from its beginning.'
+                        ? 'This is the beginning of the task.'
                         : loadedHistory.limit >= 6000
-                          ? 'Showing the latest 6,000 events. The beginning remains in the saved journal.'
-                          : `Showing the latest ${number(loadedHistory.limit)} events.`}
+                          ? 'This is as far back as the app shows. The rest is kept in the saved record.'
+                          : 'Earlier parts can still be loaded.'}
                   </span>
                   {(loadedHistory ? loadedHistory.more && loadedHistory.limit < 6000 : true) && (
                     <Button
                       variant="outline"
-                      size="sm"
                       disabled={loadingHistory || selecting}
                       onClick={() => void loadEarlier()}
                     >
@@ -1447,75 +1483,10 @@ function WorkspaceApp() {
                   )}
                 </div>
               )}
-              {!activeEvents && !comparisonShown ? (
+              {fresh ? (
                 <div className="welcome">
-                  <div className="mascot-halo">
-                    <span className="hearth-orbit" aria-hidden="true" />
-                    <img
-                      src="/brand/dragon_mascot_512.png"
-                      alt="Smok, your pixel dragon coding companion"
-                    />
-                  </div>
-                  <div className="eyebrow">A LITTLE FIRE. A LOT OF FOCUS.</div>
-                  <h2>Give your next idea a spark.</h2>
-                  <p>
-                    Your workspace, your models, your next idea.
-                    <br />
-                    Let’s turn it into something that works.
-                  </p>
-                  <Button
-                    className="welcome-setup"
-                    variant="outline"
-                    onClick={() => openSettings('setup')}
-                  >
-                    <ShieldCheck size={15} />
-                    Check setup
-                  </Button>
-                  <div className="starter-grid">
-                    {[
-                      [
-                        'Explore this project',
-                        'Find the important pieces.',
-                        'Inspect this repository and explain its architecture and main entry points.',
-                      ],
-                      [
-                        'Plan a change',
-                        'Think it through together.',
-                        'Help me plan the next useful improvement to this project. Inspect it first.',
-                      ],
-                      [
-                        'Review my changes',
-                        'A fresh pair of dragon eyes.',
-                        'Review the current changes for bugs and missing tests.',
-                      ],
-                    ].map(([title, subtitle, text], i) => (
-                      <button
-                        key={title}
-                        onClick={() => {
-                          setPrompt(text);
-                          if (i !== 2) update({ mode: 'plan' });
-                          textarea.current?.focus();
-                        }}
-                      >
-                        <span className="starter-icon">
-                          {i === 0 ? (
-                            <Search size={17} />
-                          ) : i === 1 ? (
-                            <GitBranch size={17} />
-                          ) : (
-                            <ShieldCheck size={17} />
-                          )}
-                        </span>
-                        <strong>{title}</strong>
-                        <span>{subtitle}</span>
-                        <ArrowUp size={15} />
-                      </button>
-                    ))}
-                  </div>
-                  <div className="welcome-footnote">
-                    <ShieldCheck size={13} />
-                    Changes and commands follow your permission rules.
-                  </div>
+                  <img src="/brand/dragon_mascot_512.png" alt="" />
+                  <h2>What should we work on?</h2>
                 </div>
               ) : (
                 // A polite log: finished rows are announced, a paragraph still being
@@ -1539,50 +1510,45 @@ function WorkspaceApp() {
                     onOpenComparison={openComparison}
                   />
                 </div>
-              )}{' '}
+              )}
               <ActivityPanel
                 events={events}
                 busy={!!view?.busy}
                 pending={view?.pending || noPending}
                 connection={connection}
               />
+              {!fresh && !view?.busy && openState && verification.report && (
+                <ResultCard
+                  state={openState}
+                  report={verification.report}
+                  canUndo={undoable(checkpointRows)}
+                  editable={editable && !sending}
+                  onShown={pinToEnd}
+                  onSee={showChanges}
+                  onUndo={() => run('undo')}
+                  onRunChecks={runChecksAgain}
+                  onAddCheck={build && checks === undefined ? addCheck : undefined}
+                />
+              )}
             </div>
           </div>
-          {newMessages && (
-            <Button
-              className="jump-latest"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                nearBottom.current = true;
-                scroll.current?.scrollTo({
-                  top: scroll.current.scrollHeight,
-                  behavior: 'smooth',
-                });
-                setNewMessages(false);
-              }}
-            >
-              <ArrowDown size={14} />
-              Jump to latest
-            </Button>
-          )}
           <div className="composer-area">
-            {completion?.id === selected && !view?.busy && (
-              <div className="chat-complete" role="status" key={completion.at}>
-                <span className="completion-mark" aria-hidden="true">
-                  <Check size={14} />
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span>
-                  Response complete
-                  <span className="completion-subtitle"> · Ready for your next thought.</span>
-                </span>
-                <button aria-label="Dismiss completion" onClick={() => setCompletion(undefined)}>
-                  <X size={13} />
-                </button>
-              </div>
+            {newMessages && (
+              <Button
+                className="jump-latest"
+                variant="outline"
+                onClick={() => {
+                  nearBottom.current = true;
+                  scroll.current?.scrollTo({
+                    top: scroll.current.scrollHeight,
+                    behavior: 'smooth',
+                  });
+                  setNewMessages(false);
+                }}
+              >
+                <ArrowDown size={16} aria-hidden="true" />
+                Go to the newest
+              </Button>
             )}
             {!workTarget && asks}
             {question && (
@@ -1600,7 +1566,15 @@ function WorkspaceApp() {
                 onHide={() => dismissRun(runNews.id)}
               />
             )}
-            {/* Always mounted, so a dismissal survives moving between chats. */}
+            <Background
+              key={'background-' + selected}
+              jobs={view?.jobs?.jobs || noPending}
+              workers={view?.workers || noPending}
+              disabled={!editable}
+              onOutput={showJob}
+              onStop={(id) => void run('stop_process', { id })}
+            />
+            {/* Always mounted, so a dismissal survives moving between tasks. */}
             <ToolLimits
               model={view?.state?.model || ''}
               toolSet={view?.owned ? view.state?.context_settings?.tool_set : undefined}
@@ -1609,6 +1583,48 @@ function WorkspaceApp() {
             />
             <Composer
               textareaRef={textarea}
+              fresh={fresh}
+              calm={asking || !!question}
+              tools={toolChoices}
+              controls={
+                <>
+                  <div className="mode-switch" role="group" aria-label="How Smok works">
+                    <button
+                      type="button"
+                      disabled={!editable}
+                      aria-pressed={view?.state?.mode === 'plan'}
+                      title="Smok reads and answers, and changes nothing"
+                      onClick={() => update({ mode: 'plan' })}
+                    >
+                      Plan
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!editable}
+                      aria-pressed={build}
+                      title="Smok can change files and run commands, as your permissions allow"
+                      onClick={() => update({ mode: 'build' })}
+                    >
+                      Build
+                    </button>
+                  </div>
+                  <Suspense fallback={<span className="muted">Loading models…</span>}>
+                    <ModelPicker
+                      models={catalogModels}
+                      value={model}
+                      disabled={!!view?.busy || selecting || changingModel}
+                      editable={!view?.busy && !selecting}
+                      refreshing={catalogLoading}
+                      sources={catalog?.sources || []}
+                      issue={catalogIssue}
+                      selectRef={modelSelect}
+                      onSelect={(choice) => void chooseModel(choice.selector)}
+                      onRefresh={() => void refreshModels(true)}
+                      onAdd={() => openSettings('accounts')}
+                    />
+                  </Suspense>
+                </>
+              }
               prompt={prompt}
               build={build}
               checks={checks}
@@ -1632,31 +1648,58 @@ function WorkspaceApp() {
               onSubmit={submit}
               onStop={stopTurn}
               onVoice={() => (voice ? recognizer.current?.stop() : setModal('voice'))}
-              onTools={() => setModal('tools')}
+              onTool={openTool}
               onOpen={(page) => openWork({ page })}
               onSendQueued={sendQueued}
               onCancelQueued={cancelQueued}
             />
-            <div className="composer-footer">
-              <ShieldCheck size={12} />
+            <label className="composer-footer">
+              <ShieldCheck size={16} aria-hidden="true" />
               <select
-                aria-label="Session permission mode"
+                aria-label="Permissions for this task"
                 disabled={!editable}
                 value={view?.permissions || 'ask'}
                 onChange={(e) => update({ permissions: e.target.value })}
               >
-                <option value="ask">Ask before changes</option>
-                <option value="auto-edit">Auto-edit · ask for commands</option>
-                <option value="full-auto">Full auto</option>
+                <option value="ask">Asks before it changes files or runs commands</option>
+                <option value="auto-edit">Changes files by itself, asks before commands</option>
+                <option value="full-auto">Never asks</option>
               </select>
-              <span>Smok can make mistakes. Review the diff.</span>
-            </div>
+              <ChevronDown size={14} aria-hidden="true" />
+            </label>
           </div>
+          {fresh && (
+            <div className="starters">
+              <div className="button-row">
+                {starters.map(([title, text, plan]) => (
+                  <Button
+                    key={title}
+                    variant="outline"
+                    disabled={!editable}
+                    onClick={() => {
+                      setPrompt(text);
+                      if (plan) void update({ mode: 'plan' });
+                      textarea.current?.focus();
+                    }}
+                  >
+                    {title}
+                  </Button>
+                ))}
+              </div>
+              <Suspense>
+                <ModelReady
+                  model={catalogModels.find((choice) => choice.selector === model)}
+                  name={modelLabel(model)}
+                  onSetup={() => openSettings('setup')}
+                />
+              </Suspense>
+            </div>
+          )}
         </main>
         <Suspense
           fallback={
             <div role="status" className="panel-loading">
-              Opening panel…
+              Opening…
             </div>
           }
         >
@@ -1665,7 +1708,6 @@ function WorkspaceApp() {
               section={settingsSection}
               onSection={setSettingsSection}
               onBack={closePage}
-              onSessions={() => setShowSessions(true)}
               settings={shown}
               status={savingSettings}
               queue={queue}
@@ -1716,8 +1758,7 @@ function WorkspaceApp() {
               asks={asking && asks}
               reviewOpen={reviewOpen}
               reviewButton={pageReviewButton}
-              onReview={() => setReviewChoice(!reviewOpen)}
-              onSessions={() => setShowSessions(true)}
+              onReview={() => setReviewChoice(true)}
               onResume={resumeHere}
               onStop={stopTurn}
               onBuild={() => void update({ mode: 'build' })}
@@ -1733,14 +1774,22 @@ function WorkspaceApp() {
             workspace={view?.workspace}
             connected={connection === 'Connected' && !selecting}
             events={events}
-            checkpoints={(checkpoints || noPending) as Checkpoint[]}
+            verification={verification}
+            checkpoints={checkpointRows}
+            checkpointsAsked={checkpointsAsked}
             approval={approval}
             decide={decide}
             tab={reviewTab}
             onTab={setReviewTab}
             onClose={() => {
               setReviewChoice(false);
-              (workTarget ? pageReviewButton : reviewButton).current?.focus();
+              setCheckpointsAsked(false);
+              // The button comes back as the panel goes.
+              requestAnimationFrame(() => {
+                const button = (workTarget ? pageReviewButton : reviewButton).current;
+                // A phone has a tab in place of that button.
+                (button?.offsetParent ? button : reviewTabButton.current)?.focus();
+              });
             }}
             undo={() => run('undo')}
             restore={(checkpoint) => run('restore', { checkpoint })}
@@ -1752,9 +1801,9 @@ function WorkspaceApp() {
             project={{
               sessionId: selected,
               blocked: !view?.owned
-                ? 'Open this chat to run a check.'
+                ? 'Continue this task here to run a check.'
                 : !idle
-                  ? 'Checks can run when nothing else is running in this chat.'
+                  ? 'Checks can run when nothing else is running in this task.'
                   : !build
                     ? 'Switch to Build to run a check.'
                     : '',
@@ -1775,10 +1824,34 @@ function WorkspaceApp() {
             }
           />
         )}
+        <nav className="phone-tabs" aria-label="Parts of the app">
+          {(
+            [
+              ['tasks', 'Tasks', ListTodo],
+              ['conversation', 'Conversation', MessageSquare],
+              ['review', 'Review', FileText],
+            ] as const
+          ).map(([name, label, Icon]) => (
+            <button
+              key={name}
+              ref={name === 'review' ? reviewTabButton : undefined}
+              type="button"
+              aria-current={phoneTab === name ? 'page' : undefined}
+              disabled={name === 'review' && !selected}
+              onClick={() => showPhoneTab(name)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {label}
+              {name === 'conversation' && asking && phoneTab !== name && (
+                <span className="tab-waiting" role="img" aria-label="waiting for you" />
+              )}
+            </button>
+          ))}
+        </nav>
         <Suspense
           fallback={
             <div role="status" className="panel-loading">
-              Opening panel…
+              Opening…
             </div>
           }
         >
@@ -1788,23 +1861,25 @@ function WorkspaceApp() {
               onClose={() => setShowProjects(false)}
             />
           )}
+          {modal === 'trash' && <TrashDialog trash={trash} onClose={() => setModal('')} />}
           {modal === 'job' && (
             <Dialog
               open
               onOpenChange={() => setModal('')}
-              title="Background output"
+              title="Output of a background command"
               description={job.command}
             >
               <div className="settings-body">
-                <pre>{job.output || '[No output yet]'}</pre>
-                <p className="muted small">
-                  {job.status} · {job.lost_bytes || 0} older bytes unavailable
+                <pre>{job.output || 'Nothing yet.'}</pre>
+                <p className="muted">
+                  {runState(job.status)}
+                  {job.lost_bytes ? '. The oldest part is no longer kept.' : ''}
                 </p>
                 <Button
                   variant="outline"
                   onClick={() => showJob(job.id, Math.max(0, (job.total || 0) - 12000))}
                 >
-                  Refresh latest output
+                  Show the newest
                 </Button>
               </div>
             </Dialog>
@@ -1813,26 +1888,25 @@ function WorkspaceApp() {
             <ShareDialog id={selected} onClose={() => setModal('')} onError={report} />
           )}
           {modal === 'tools' && view && (
-            <Workflows view={view} onClose={() => setModal('')} run={run} />
+            <Workflows view={view} start={tool} onClose={() => setModal('')} run={run} />
           )}
           {modal === 'voice' && (
             <Dialog
               open
               onOpenChange={() => setModal('')}
-              title="Voice input"
-              description="Speak, then review your words in the composer."
+              title="Dictate a message"
+              description="Speak, then read your words before you send them."
             >
               <p className="dialog-copy">
-                Your browser may use an online speech service to transcribe audio. Smok sends only
-                the text you choose to submit to your selected model. Browser and microphone support
-                vary.
+                Your browser may use an online service to turn speech into text. Smok sends your
+                model only the text you decide to send. Not every browser and microphone works.
               </p>
               <div className="dialog-footer">
                 <Button variant="ghost" onClick={() => setModal('')}>
                   Cancel
                 </Button>
                 <Button onClick={startVoice}>
-                  <Mic size={16} />
+                  <Mic size={18} aria-hidden="true" />
                   Start dictation
                 </Button>
               </div>
@@ -1843,10 +1917,11 @@ function WorkspaceApp() {
           )}
           {modal === 'palette' && (
             <CommandPalette
-              commands={paletteCommands()}
+              listCommands={paletteCommands}
+              onOpenTask={(id) => void select(id)}
               onClose={() => setModal('')}
               onFinished={() => {
-                // The command acted on the chat, so show it.
+                // The command acted on the task, so show it.
                 setSettingsSection(undefined);
                 setWorkTarget(undefined);
                 requestAnimationFrame(() => textarea.current?.focus());
@@ -1878,12 +1953,12 @@ function Budget({
       onOpenChange={() => {
         if (!saving) onClose();
       }}
-      title="Run budget"
-      description="Limits cover this open session and its workers. Recorded usage is not reset."
+      title="Limits for this task"
+      description="They also count for the helpers this task starts. What it used so far stays counted."
     >
       <div className="settings-body">
         <label>
-          Token cap (blank for no cap)
+          Most tokens (leave empty for no limit)
           <input
             disabled={saving}
             type="number"
@@ -1893,7 +1968,7 @@ function Budget({
           />
         </label>
         <label>
-          Dollar cap (requires configured prices)
+          Most dollars (needs prices for the model)
           <input
             type="number"
             min="0.01"
@@ -1904,7 +1979,7 @@ function Budget({
           />
         </label>
         <label>
-          Model calls per turn
+          Steps for one message
           <input
             type="number"
             min="1"
@@ -1915,9 +1990,9 @@ function Budget({
           />
         </label>
         <label>
-          Turn time limit in seconds (blank for no limit)
+          Seconds for one message (leave empty for no limit)
           <input
-            aria-label="Turn time limit in seconds"
+            aria-label="Seconds for one message"
             disabled={saving}
             type="number"
             min="1"
@@ -1926,7 +2001,7 @@ function Budget({
             onChange={(e) => setTurnTimeout(e.target.value)}
           />
           <span className="small muted">
-            Includes approval waits and model routing. Partial work is retained when time runs out.
+            Waiting for your answers counts too. What is done by then is kept.
           </span>
         </label>
       </div>

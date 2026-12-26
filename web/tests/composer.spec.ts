@@ -25,19 +25,20 @@ test('a follow-up typed during a turn is queued and sent when the turn completes
   const chip = page.getByRole('group', { name: 'Queued message' });
 
   session.start('Refactor the parser.');
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Queue message', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  // With nothing typed there is nothing to send next.
+  await expect(page.getByRole('button', { name: 'Send next', exact: true })).toHaveCount(0);
   await composer.fill('Then run the tests.');
   await composer.press('Enter');
   await expect(chip).toContainText('Then run the tests.');
-  await expect(chip.getByRole('status')).toHaveText('Sends when this turn finishes');
+  await expect(chip.getByRole('status')).toHaveText('Sent when Smok finishes');
   await expect(composer).toHaveValue('');
   // Only one follow-up can wait; a second stays in the composer as a draft.
   await composer.fill('And update the changelog.');
   await composer.press('Enter');
   await expect(composer).toHaveValue('And update the changelog.');
   await expect(chip).toContainText('Then run the tests.');
-  await expect(page.getByRole('button', { name: 'Queue message', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Send next', exact: true })).toBeDisabled();
   await page.screenshot({
     path: testInfo.outputPath('queued-message-desktop.png'),
     fullPage: true,
@@ -64,7 +65,7 @@ test('a queued follow-up is held after an error, a stop, or a pending approval',
   const chip = page.getByRole('group', { name: 'Queued message' });
   const queue = async (text: string) => {
     await composer.fill(text);
-    await page.getByRole('button', { name: 'Queue message', exact: true }).click();
+    await page.getByRole('button', { name: 'Send next', exact: true }).click();
     await expect(chip).toContainText(text);
   };
 
@@ -73,7 +74,7 @@ test('a queued follow-up is held after an error, a stop, or a pending approval',
   await queue('Follow-up after an error.');
   session.emit('error', { message: 'Fixture provider disconnected.' });
   session.finish('error');
-  await expect(chip.getByRole('status')).toHaveText('Not sent — send it now or cancel');
+  await expect(chip.getByRole('status')).toHaveText('Not sent. Send it now, or remove it');
   await settle(page);
   expect(prompts).toEqual([]);
   // It can still be sent by hand.
@@ -85,7 +86,7 @@ test('a queued follow-up is held after an error, a stop, or a pending approval',
   session.start('Second attempt.');
   await queue('Follow-up after a stop.');
   session.finish('cancelled');
-  await expect(chip.getByRole('status')).toHaveText('Not sent — send it now or cancel');
+  await expect(chip.getByRole('status')).toHaveText('Not sent. Send it now, or remove it');
   await settle(page);
   expect(prompts).toHaveLength(1);
   await chip.getByRole('button', { name: 'Cancel queued message', exact: true }).click();
@@ -102,7 +103,7 @@ test('a queued follow-up is held after an error, a stop, or a pending approval',
     name: 'run_shell',
     arguments: { command: 'pytest' },
   });
-  await expect(chip.getByRole('status')).toHaveText('Waiting for your decision above');
+  await expect(chip.getByRole('status')).toHaveText('Waiting for your answer above');
   session.finish();
   await settle(page);
   expect(prompts).toHaveLength(1);
@@ -121,7 +122,7 @@ test('the queue belongs to its session and survives switching sessions and reloa
   await composer.press('Enter');
   await expect(chip).toContainText('Follow-up for the first session.');
 
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     session.id,

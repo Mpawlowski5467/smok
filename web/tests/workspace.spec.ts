@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
+import { addModel, fromTaskMenu, newTask } from './support/frame';
+import { startFrom } from './support/work';
 import { closeReview, openReview } from './support/review';
 import {
   closeSettings,
@@ -37,10 +39,10 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/#token=browser-test');
   // Earlier scenarios can leave the newest saved chat released and read-only.
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toBeEnabled();
-  await expect(page.getByRole('heading', { name: 'Give your next idea a spark.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Check setup', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toBeVisible();
+  await page.getByRole('button', { name: 'See setup', exact: true }).click();
   const setup = page.getByLabel('Setup results');
   await expect(setup).toContainText('Both found');
   await expect(setup).toContainText('Model profile');
@@ -95,14 +97,18 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await page.screenshot({ path: 'test-results/approval-desktop.png', fullPage: true });
   await page.getByRole('button', { name: 'Always allow this file', exact: true }).click();
   await expect(page.getByText('The workspace is ready.', { exact: true }).last()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
   await openReview(page, 'Context');
-  await page.getByRole('button', { name: 'Set run budget', exact: true }).click();
-  await page.getByLabel('Turn time limit in seconds', { exact: true }).fill('180');
   await page.getByRole('button', { name: 'Set limits', exact: true }).click();
-  await page.getByRole('button', { name: 'Set run budget', exact: true }).click();
-  await expect(page.getByLabel('Turn time limit in seconds', { exact: true })).toHaveValue('180');
-  await page.screenshot({ path: 'test-results/turn-limits.png', fullPage: true });
+  await page.getByLabel('Seconds for one message', { exact: true }).fill('180');
+  await page.getByRole('button', { name: 'Set limits', exact: true }).click();
+  await page.getByRole('button', { name: 'Set limits', exact: true }).click();
+  await expect(page.getByLabel('Seconds for one message', { exact: true })).toHaveValue('180');
+  await page.screenshot({
+    path: 'test-results/turn-limits.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await page.getByRole('textbox', { name: 'Pin file path' }).fill('hello.py');
   await page.getByRole('button', { name: 'Pin file', exact: true }).click();
@@ -132,18 +138,21 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await expect(model.getByLabel('Tool set', { exact: true })).toHaveValue('coding');
   await expect(model.getByLabel('Edits', { exact: true })).toHaveValue('exact');
   await closeSettings(page);
-  await page.getByRole('button', { name: 'Share session', exact: true }).click();
-  await page.getByRole('button', { name: 'Preview transcript', exact: true }).click();
-  await page.getByRole('button', { name: 'Create link for this transcript', exact: true }).click();
+  await fromTaskMenu(page, 'Share a read-only copy');
+  await page.getByRole('button', { name: 'Show me the text', exact: true }).click();
+  await page.getByRole('button', { name: 'Create the link', exact: true }).click();
   const link = await page.locator('.created-link a').getAttribute('href');
   expect(link).toBeTruthy();
   const shared = await context.newPage();
   await shared.goto(link!);
-  await expect(shared.getByText('READ ONLY', { exact: true })).toBeVisible();
+  await expect(shared.getByText('Read only', { exact: true })).toBeVisible();
   await expect(shared.getByRole('textbox')).toHaveCount(0);
   await expect(shared.getByText('The workspace is ready.', { exact: true }).last()).toBeVisible();
   await shared.close();
-  await page.getByRole('button', { name: 'Revoke share', exact: true }).last().click();
+  await page
+    .getByRole('button', { name: /^Remove the link to / })
+    .last()
+    .click();
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   const review = await openReview(page, 'Changes');
   await expect(review.locator('.file-change')).toContainText('hello.py');
@@ -182,8 +191,8 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await openReview(page, 'Changes');
   await page.getByText('Go back to a checkpoint', { exact: false }).click();
   await expect(page.getByRole('button', { name: 'Restore', exact: true }).first()).toBeEnabled();
-  await page.getByRole('button', { name: 'Branch', exact: true }).first().click();
-  await expect(page.locator('.session-heading h1')).toContainText('Branch');
+  await page.getByRole('button', { name: 'In a copy', exact: true }).first().click();
+  await expect(page.locator('.topbar h1')).toContainText('Branch');
   expect(errors).toEqual([]);
 });
 
@@ -193,7 +202,7 @@ test('acceptance notes migrate safely and conflicting edits remain visible witho
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
@@ -243,7 +252,7 @@ test('acceptance notes migrate safely and conflicting edits remain visible witho
     'Keep this unsaved draft',
   );
   await expect(page.getByRole('alert')).toContainText('Acceptance notes changed in another window');
-  await page.getByRole('button', { name: 'Discard unsaved notes and reload', exact: true }).click();
+  await page.getByRole('button', { name: 'Drop what is not saved', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Remaining work', exact: true })).toHaveValue(
     'Saved by another window',
   );
@@ -261,7 +270,7 @@ test('delayed session updates and navigation never replace another session or it
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const create = async () => {
     const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-    await page.getByRole('button', { name: 'New session', exact: true }).click();
+    await page.getByRole('button', { name: 'New task', exact: true }).click();
     await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
       'data-session-id',
       previous!,
@@ -303,11 +312,11 @@ test('delayed session updates and navigation never replace another session or it
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
-  await expect(page.locator('.mode-switch .active')).toHaveText('Build');
+  await expect(page.locator('.mode-switch [aria-pressed="true"]')).toHaveText('Build');
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveValue('Draft for B');
   await page.unroute(`**/api/sessions/${a}`);
   await row(a).click();
-  await expect(page.locator('.mode-switch .active')).toHaveText('Plan');
+  await expect(page.locator('.mode-switch [aria-pressed="true"]')).toHaveText('Plan');
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveValue('Draft for A');
   await row(b).click();
   let finishSelection!: () => void;
@@ -347,7 +356,7 @@ test('a delayed submission preserves drafts typed afterward and in other session
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
@@ -372,7 +381,7 @@ test('a delayed submission preserves drafts typed afterward and in other session
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await entered;
   await page.getByRole('textbox', { name: 'Message Smok' }).fill('Next draft for A');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(row(a)).not.toHaveClass(/selected/);
   await page.getByRole('textbox', { name: 'Message Smok' }).fill('Separate draft for B');
   release();
@@ -445,12 +454,11 @@ test('mobile layout, model forms, image input, and dictation compatibility', asy
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#token=browser-test');
-  await page.getByRole('button', { name: 'Open sessions', exact: true }).click();
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Give your next idea a spark.' })).toBeVisible();
+  await newTask(page);
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toBeVisible();
   await page.screenshot({ path: 'test-results/workspace-mobile.png', fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Check setup', exact: true }).click();
+  await page.getByRole('button', { name: 'See setup', exact: true }).click();
   await expect(page.getByLabel('Setup results')).toContainText('Both found');
   await page.screenshot({ path: 'test-results/setup-mobile.png', fullPage: true });
   await expect(
@@ -465,15 +473,15 @@ test('mobile layout, model forms, image input, and dictation compatibility', asy
   await page.locator('input[type=file]').setInputFiles('../assets/dragon_mascot_512.png');
   await expect(page.locator('.attachments img')).toBeVisible();
   await page.getByRole('button', { name: 'Remove dragon_mascot_512.png', exact: true }).click();
-  await page.getByRole('button', { name: 'Voice input', exact: true }).click();
+  await startFrom(page, 'Dictate');
   await expect(
-    page.getByText('Your browser may use an online speech service', { exact: false }),
+    page.getByText('Your browser may use an online service', { exact: false }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Start dictation', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveValue(
     'Draft a small parser.',
   );
-  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });
 
 test('moving saved keys to the system’s key store takes an explicit click', async ({ page }) => {
@@ -556,7 +564,7 @@ test('API connection discovery selects a model in the current chat and preserves
   await expect(key).toHaveValue('');
   await expect(key).toHaveAttribute('placeholder', /Already saved/);
   await page.screenshot({ path: 'test-results/connections-api-desktop.png', fullPage: true });
-  await form.getByRole('button', { name: 'Use in this chat', exact: true }).click();
+  await form.getByRole('button', { name: 'Use in this task', exact: true }).click();
   await expect(settingsPage(page)).toHaveCount(0);
   await expect(page.locator('.session-row.selected')).toHaveAttribute('data-session-id', previous!);
   await expect(page.getByRole('combobox', { name: 'Active model', exact: true })).toHaveValue(
@@ -575,7 +583,7 @@ test('API connection discovery selects a model in the current chat and preserves
   await model.getByLabel('Thinking', { exact: true }).selectOption('low');
   await settingsSaved(page);
   await closeSettings(page);
-  await page.getByRole('button', { name: 'Connect a model', exact: true }).click();
+  await addModel(page);
   await page.getByRole('button', { name: 'Add a key', exact: true }).click();
   await form.getByLabel('Provider', { exact: true }).selectOption('openai-chat');
   await expect(key).toHaveAttribute('placeholder', /Already saved/);
@@ -588,7 +596,7 @@ test('API connection discovery selects a model in the current chat and preserves
   );
   await server.getByLabel('Model', { exact: true }).fill('no-key-fixture');
   await server.getByRole('button', { name: 'Save connection', exact: true }).click();
-  await expect(server.getByRole('button', { name: 'Use in this chat', exact: true })).toBeVisible();
+  await expect(server.getByRole('button', { name: 'Use in this task', exact: true })).toBeVisible();
   expect(saved[1]).not.toHaveProperty('api_key');
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Data, SmokEvent, WorkbenchSnapshot } from '@/lib/api';
-import { toolArguments } from '@/lib/activity';
+import { toolArguments } from '@/lib/steps';
 import { asked } from '@/lib/comparison';
 import { useDraft, useStep } from '@/hooks/useProjectWork';
 import { SettingRow } from '../SettingsField';
@@ -123,7 +123,7 @@ export function SecondOpinion({
               .perform(
                 'Asking',
                 () => chat.act('oracle', { question: draft.text, model }),
-                'Asked. The answer appears here and in the chat.',
+                'Asked. The answer appears here and in the conversation.',
               )
               .then((asked) => asked && set({ text: '' }));
           } else
@@ -164,7 +164,7 @@ export function SecondOpinion({
               />
               <span>
                 This project
-                <small>It reads files and this chat’s last answer.</small>
+                <small>It reads files and the last answer in this task.</small>
               </span>
             </label>
             <label>
@@ -195,7 +195,7 @@ export function SecondOpinion({
                   </option>
                 ))}
                 {current && (
-                  <option value={current}>{label(current)} · the one this chat uses</option>
+                  <option value={current}>{label(current)} · the one this task uses</option>
                 )}
               </select>
             </label>
@@ -234,7 +234,7 @@ export function SecondOpinion({
               {!reads
                 ? 'Nothing is sent yet.'
                 : chat.view.busy && !step.pending
-                  ? 'Something is running in this chat.'
+                  ? 'Something is running in this task.'
                   : ''}
             </span>
           </div>
@@ -252,8 +252,8 @@ export function SecondOpinion({
         />
       )}
       {(answers.length > 0 || consultations.length > 0) && (
-        <section aria-label="Answers in this chat">
-          <h2>Answers in this chat</h2>
+        <section aria-label="Answers in this task">
+          <h2>Answers in this task</h2>
           <ul className="settings-list">
             {answers.map((answer) => (
               <SettingRow

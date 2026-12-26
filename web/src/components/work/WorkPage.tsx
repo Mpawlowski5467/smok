@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react';
-import { ArrowLeft, Menu, PanelRightClose, PanelRightOpen, Square } from 'lucide-react';
+import { ArrowLeft, FileText, Square } from 'lucide-react';
 import type { Data, SessionView, SmokEvent } from '@/lib/api';
 import { useWork, type Step } from '@/hooks/useProjectWork';
 import { Issue } from '../SettingsField';
@@ -33,7 +33,7 @@ const pages = {
       'Continue this work in Codex, Claude Code or another model. You read the exact message before it goes anywhere.',
   },
   tasks: {
-    title: 'Tasks and notes',
+    title: 'Plans and notes',
     about: 'What there is to do in this project, and what Smok should keep in mind while doing it.',
   },
 } as const;
@@ -75,7 +75,7 @@ export function Needs({
   if (chat.idle && build && chat.view.state?.mode === 'plan')
     return (
       <div className="work-needs" role="status">
-        <span>This chat is set to Plan, where nothing may run or change files.</span>
+        <span>This task is set to Plan, where nothing may run or change files.</span>
         <Button variant="outline" onClick={onBuild}>
           Switch to Build
         </Button>
@@ -104,7 +104,6 @@ export function WorkPage({
   reviewOpen,
   reviewButton,
   onReview,
-  onSessions,
   onResume,
   onStop,
   onBuild,
@@ -126,7 +125,6 @@ export function WorkPage({
   reviewOpen: boolean;
   reviewButton: Ref<HTMLButtonElement>;
   onReview: () => void;
-  onSessions: () => void;
   onResume: () => void;
   onStop: () => void;
   onBuild: () => void;
@@ -153,18 +151,9 @@ export function WorkPage({
   return (
     <main className="work-page settings-page" aria-labelledby="work-title">
       <div className="work-top">
-        <Button
-          className="mobile-only"
-          variant="ghost"
-          size="icon"
-          aria-label="Open sessions"
-          onClick={onSessions}
-        >
-          <Menu size={18} />
-        </Button>
         <Button variant="ghost" onClick={back}>
           <ArrowLeft size={16} />
-          Back to chat
+          Back to the task
         </Button>
         {view.busy && view.owned && (
           <Button variant="outline" className="work-stop" onClick={onStop}>
@@ -172,16 +161,12 @@ export function WorkPage({
             Stop
           </Button>
         )}
-        <Button
-          ref={reviewButton}
-          variant="ghost"
-          className="work-review"
-          aria-expanded={reviewOpen}
-          onClick={onReview}
-        >
-          {reviewOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
-          Review
-        </Button>
+        {!reviewOpen && (
+          <Button ref={reviewButton} variant="ghost" className="work-review" onClick={onReview}>
+            <FileText size={18} aria-hidden="true" />
+            Review
+          </Button>
+        )}
       </div>
       <div className="settings-scroll" ref={body}>
         <div className="settings-content">
@@ -195,13 +180,13 @@ export function WorkPage({
           {!view.owned && (
             <div className="work-needs" role="status">
               <span>
-                You are looking at a saved chat.{' '}
+                You are looking at a saved task.{' '}
                 {target.page === 'tasks'
-                  ? 'Open it to continue a task from here.'
-                  : 'Open it to start something here.'}
+                  ? 'Continue it to go on with a plan from here.'
+                  : 'Continue it to start something here.'}
               </span>
               <Button variant="outline" onClick={onResume}>
-                Open this chat
+                Continue this task
               </Button>
             </div>
           )}

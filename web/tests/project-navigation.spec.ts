@@ -4,7 +4,7 @@ async function browserProject(page: Page) {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     previous!,
@@ -47,7 +47,7 @@ test('browser project switching uses one tab and restores the selected chat and 
     .getByRole('textbox', { name: 'Message Smok' })
     .fill('Continue this idea when I return.');
   // Select an older chat so restoring cannot pass by choosing bootstrap's first row.
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute('data-session-id', id);
   const newer = (await page.locator('.session-row.selected').getAttribute('data-session-id'))!;
   await page.locator(`.session-row[data-session-id="${id}"]`).click();

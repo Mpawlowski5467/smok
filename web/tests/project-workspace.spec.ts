@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { showPart } from './support/frame';
+import { startFrom } from './support/work';
 
 async function workspaceProjects(page: Page, host: 'desktop' | 'browser' = 'desktop') {
   await page.goto('/#token=browser-test');
@@ -56,7 +58,7 @@ test('Projects is a focused popup over the current chat, preserving the draft an
   });
   await workspaceProjects(page);
   const prior = await page.locator('.session-row.selected').getAttribute('data-session-id');
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
   await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
     'data-session-id',
     prior!,
@@ -64,7 +66,7 @@ test('Projects is a focused popup over the current chat, preserving the draft an
   const id = await page.locator('.session-row.selected').getAttribute('data-session-id');
   const composer = page.getByRole('textbox', { name: 'Message Smok' });
   await composer.fill('Keep my idea here.');
-  await page.getByRole('button', { name: 'Voice input', exact: true }).click();
+  await startFrom(page, 'Dictate');
   await page.getByRole('button', { name: 'Start dictation', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop dictation' })).toBeVisible();
   await page.getByRole('button', { name: 'Open projects' }).click();
@@ -88,7 +90,7 @@ test('Projects is a focused popup over the current chat, preserving the draft an
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open projects' })).toBeFocused();
   await expect(composer).toHaveValue('Keep my idea here.');
-  await expect(page.getByRole('button', { name: 'Voice input', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop dictation' })).toHaveCount(0);
   await expect(page.locator('.session-row.selected')).toHaveAttribute('data-session-id', id!);
   await page.request.delete(`/api/sessions/${id}`, {
     headers: { origin: new URL(page.url()).origin },
@@ -129,7 +131,7 @@ test('the project wizard stays inside the mobile popup and creates the chosen br
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const fixture = await workspaceProjects(page);
-  await page.getByRole('button', { name: 'Open sessions', exact: true }).click();
+  await showPart(page, 'Tasks');
   await page.getByRole('button', { name: 'Open projects', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Projects', exact: true });
   await expect(dialog).toBeVisible();
@@ -150,7 +152,7 @@ test('the project wizard stays inside the mobile popup and creates the chosen br
   await dialog.getByRole('button', { name: 'Create a project', exact: true }).click();
   await dialog.getByLabel('Project name', { exact: true }).fill('Quiet garden');
   await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'Tell us about the idea.' })).toBeFocused();
+  await expect(dialog.getByRole('heading', { name: 'What is it for?' })).toBeFocused();
   await dialog
     .getByLabel('What are you building?', { exact: true })
     .fill('A small garden journal.');

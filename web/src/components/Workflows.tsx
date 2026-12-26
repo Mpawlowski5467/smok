@@ -3,20 +3,24 @@ import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 import { GitSetup, useGitSetup } from './work/GitSetup';
 import type { Data } from '@/lib/api';
+import { tools, type ToolChoice } from '@/lib/tools';
 export function Workflows({
   view,
+  start,
   onClose,
   run,
 }: {
   view: Data;
+  /** What was picked in the message box or in search. */
+  start?: ToolChoice;
   onClose: () => void;
   run: (a: string, d: Data) => void;
 }) {
-  const [action, setAction] = useState('review'),
+  const [action, setAction] = useState(start?.action || 'review'),
     [text, setText] = useState(''),
     [role, setRole] = useState('explore'),
     [check, setCheck] = useState(''),
-    [name, setName] = useState(''),
+    [name, setName] = useState(start?.name || ''),
     [base, setBase] = useState(''),
     [values, setValues] = useState<Data>({});
   const needsGit = action === 'delegate' && role === 'edit';
@@ -33,30 +37,17 @@ export function Workflows({
     run(action, data);
     onClose();
   };
-  const options = [
-    ['review', 'Review changes'],
-    ['reload', 'Reload extensions'],
-    ['compact', 'Compact context'],
-    ['handoff', 'Export handoff'],
-    ['delegate', 'Delegate a task'],
-    ['replay', 'Replay a session'],
-    ['start_process', 'Start background command'],
-    ['mcp', 'Connect MCP server'],
-    ['skill', 'Run skill'],
-    ['recipe', 'Run recipe'],
-    ['command', 'Run custom command'],
-  ];
   return (
     <Dialog
       open
       onOpenChange={onClose}
-      title="Workspace tools"
-      description="Run the same workflows available in the CLI."
+      title="Tools"
+      description="The same tools as the smok command has."
     >
       <div className="settings-body">
         {needsGit && <GitSetup git={git} />}
         <label>
-          Workflow
+          Tool
           <select
             value={action}
             onChange={(e) => {
@@ -65,9 +56,9 @@ export function Workflows({
               setValues({});
             }}
           >
-            {options.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
+            {tools.map((tool) => (
+              <option key={tool.action} value={tool.action}>
+                {tool.title}
               </option>
             ))}
           </select>
@@ -100,7 +91,7 @@ export function Workflows({
         )}
         {action === 'replay' && (
           <label>
-            Session ID
+            Task ID
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
         )}
@@ -130,7 +121,7 @@ export function Workflows({
         {['skill', 'recipe', 'command'].includes(action) && (
           <>
             <label>
-              Extension
+              Which one
               <select
                 value={name}
                 onChange={(e) => {
@@ -138,7 +129,7 @@ export function Workflows({
                   setValues({});
                 }}
               >
-                <option value="">Choose an extension</option>
+                <option value="">Choose one</option>
                 {(
                   view.extensions?.[
                     action === 'skill' ? 'skills' : action === 'recipe' ? 'recipes' : 'commands'
@@ -170,13 +161,13 @@ export function Workflows({
         )}
         {action === 'compact' && (
           <p className="muted">
-            Summarizes older complete exchanges, keeping recent messages and your pins. Uses one
-            model request.
+            Sums up the older messages and keeps the recent ones and your pinned files. It asks the
+            model once.
           </p>
         )}
         {action === 'handoff' && (
           <p className="muted">
-            Creates an editable session summary in the workspace metadata folder.
+            Writes a summary of this task that you can edit, in the project’s .smok folder.
           </p>
         )}
         <p className="muted">
@@ -189,7 +180,7 @@ export function Workflows({
           Cancel
         </Button>
         <Button disabled={!git.ready} onClick={submit}>
-          Run workflow
+          Start it
         </Button>
       </div>
     </Dialog>

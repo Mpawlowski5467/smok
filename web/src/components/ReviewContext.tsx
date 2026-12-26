@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ArrowUp, Coins, Pin, Plus, X, Zap } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { ContextLimits, exactTokens } from './ContextLimits';
 import { Button } from './ui/button';
 import { money, number, type Data, type SessionView } from '@/lib/api';
 
-/** What the model has read, what stays pinned, and what the session has used. */
+/** What the model has read, what stays pinned, and what the task has used. */
 export function ReviewContext({
   view,
   model,
@@ -17,7 +17,7 @@ export function ReviewContext({
   view?: SessionView;
   model: string;
   editable: boolean;
-  /** The chat has something to compact. */
+  /** The conversation has something to shorten. */
   started: boolean;
   request: (path: string, method: string, body: unknown) => Promise<SessionView | undefined>;
   onCompact: () => void;
@@ -55,15 +55,13 @@ export function ReviewContext({
                 width:
                   Math.max(0, (+String(value) / (ctx.working_context_limit || 32768)) * 100) + '%',
                 background: [
-                  '#E8562A',
-                  '#C68C6B',
-                  '#7D8D81',
-                  '#9A86A8',
-                  '#BD9F78',
-                  '#D9C4B4',
-                  '#67656E',
-                  '#99B5B7',
-                ][i % 8],
+                  'var(--good)',
+                  'var(--warn)',
+                  'var(--code-name)',
+                  'var(--soft)',
+                  'var(--bad)',
+                  'var(--ink)',
+                ][i % 6],
               }}
             />
           ))}
@@ -99,13 +97,12 @@ export function ReviewContext({
           disabled={!editable || !started}
           onClick={() => onCompact()}
         >
-          Compact context <ArrowUp size={12} />
+          Shorten the conversation
         </Button>
       </section>
       <section>
         <div className="row-between">
           <h2>Pinned files</h2>
-          <Pin size={14} />
         </div>
         {(ctx.pinned_files || []).map((p: string) => (
           <div className="pin-row" key={p}>
@@ -115,12 +112,12 @@ export function ReviewContext({
               aria-label={'Drop ' + p}
               onClick={() => request('/context', 'POST', { action: 'drop', target: p })}
             >
-              <X size={13} />
+              <X size={16} />
             </button>
           </div>
         ))}
         {!ctx.pinned_files?.length && (
-          <p className="muted small">Keep essential files in every turn.</p>
+          <p className="muted small">Smok reads a pinned file with every message.</p>
         )}
         <form
           className="pin-form"
@@ -138,7 +135,7 @@ export function ReviewContext({
             onChange={(e) => setPin(e.target.value)}
           />
           <Button size="icon" variant="outline" aria-label="Pin file" disabled={!editable || !pin}>
-            <Plus size={14} />
+            <Plus size={18} />
           </Button>
         </form>
         <details className="context-groups">
@@ -164,10 +161,8 @@ export function ReviewContext({
       <section>
         <div className="row-between">
           <h2>Model routing</h2>
-          <Zap size={14} />
         </div>
         <div className="routing-row">
-          <span className="local-dot" />
           <span>{model.split('/').slice(1).join('/')}</span>
           <span className="small muted">Active</span>
         </div>
@@ -185,8 +180,7 @@ export function ReviewContext({
       </section>
       <section className="session-cost">
         <div className="row-between">
-          <h2>Session usage</h2>
-          <Coins size={14} />
+          <h2>Used by this task</h2>
         </div>
         <div className="cost-total">{money(usage.known_cost_usd)}</div>
         <div className="small muted">
@@ -225,12 +219,12 @@ export function ReviewContext({
           disabled={!editable}
           onClick={() => onBudget()}
         >
-          Set run budget
+          Set limits
         </Button>
       </section>
       <div className="context-brand">
         Small dragon. Serious work.
-        <img src="/brand/dragon_cli.png" alt="" />
+        <img src="/brand/dragon_mascot_512.png" alt="" />
       </div>
     </>
   );
