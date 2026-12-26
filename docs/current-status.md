@@ -38,14 +38,22 @@ one project and four sessions per arm, with the two behaviors switched off toget
 See [architecture](architecture.md#context-persistence-and-budgets) and the
 [evidence](evidence/long-session-ab-gemma4-26b.json).
 
-A change to the note was tried the same day and reverted: the note was given once per
-range, and a repeated request returned the text. Four sessions with it showed no
-benefit: the loops continued as repeated full reads, and 29 of 40 prompts passed against
-37 of 40 without it. The failures trace to other causes: a module overwritten after a
-summary, an edit refused after a clearing step, and a read repeated with an offset the
-tool rejects. They also show that sessions differ more than the four-session comparison
-above suggests. See the [follow-up
+A change to the note was tried the same day and reverted, and most of it was brought
+back later that day. The note was given once per range, and a repeated request returned
+the text. Four sessions with it showed no benefit: the loops continued as repeated full
+reads, and 29 of 40 prompts passed against 37 of 40 without it. The failures trace to
+other causes: a module overwritten after a summary, an edit refused after a clearing
+step, and a read repeated with an offset the tool rejects. They also show that sessions
+differ more than the four-session comparison above suggests. See the [follow-up
 evidence](evidence/long-session-note-change-gemma4-26b.json).
+
+In the current version the note is again given only once, and a repeated request returns
+the text. In a task run in the app with `gemma4:26b`, all four follow-up messages that
+met the note repeated the read until the step limit and changed nothing. In replays of
+one of them, 4 of 4 continuations got stuck with the old behavior; with the new one 9 of
+9 got the text and 8 of 9 made the right change. This version has not been run in long
+sessions, where the first one re-read more. See
+[architecture](architecture.md#context-persistence-and-budgets).
 
 Two changes to `read_file` followed and were kept: a read that stops before the end of
 the file ends with the offset to continue from, and an offset of 0 is read as line 1. In

@@ -371,10 +371,11 @@ call order. A response containing any other tool, an approval request, or a matc
 hook runs sequentially as before, so a read after a write observes that write.
 Re-reading a file range that was already returned, while the file bytes and its read
 record are unchanged, returns a one-line "unchanged" note in place of the content.
-The note still satisfies read-before-edit. It is given once: asked for the same range
-again, `read_file` returns the content, because a model that does not go by the note
-otherwise repeats the call until the step limit. Compaction, pruning of that read, context
-drops, undo, a write, and resume all cause the next read to return the content.
+The note still satisfies read-before-edit. It is never given twice running for one range:
+asked for the same range again, `read_file` returns the content, because a model that
+does not go by the note otherwise repeats the call until the step limit. Compaction,
+pruning of that read, context drops, undo, a write, and resume all cause the next read to
+return the content.
 A read that stops before the end of the file ends with the lines left and the offset
 to continue from, and so does the note for such a range. Lines are numbered from 1; an
 offset of 0 is read as 1 instead of being rejected. An offset past the last line returns
@@ -478,20 +479,32 @@ later and both fire less often. Other work ran on the machine, so the minutes ar
 approximate. The project, the tickets, the patch that defines the copy, and results for
 every prompt are in [evidence](evidence/long-session-ab-gemma4-26b.json).
 
-A change to the note was then tried and reverted. With it a range got the note once: a
-repeated request returned the text, and so did the next read of a file after an edit of
-it failed to match. Four more sessions, with only that change, showed no benefit. Notes
-no longer followed one another, as the change guaranteed, but the loops continued as
-repeated full reads: file content read again in full rose from about 310,000 to about
-400,000 characters. 29 of 40 prompts passed, against 37 of 40 for the current source
-earlier that day. The note did not cause the eleven failures. Eight of them began with
-the project's tests already failing from an earlier prompt. The three that started those
-runs were a module overwritten after a summary, an edit refused six times after a
-clearing step because the model never read the file again, and a read repeated 24 times
-with an offset of 0, which the tool rejects. The two sets of sessions were hours apart
-and not interleaved. They also show that four sessions understate how much sessions
-differ: this arm clears old output exactly as the current source does and still had one
-session with 4 of 10. See [evidence](evidence/long-session-note-change-gemma4-26b.json).
+A change to the note was then tried and reverted; most of it came back later that day,
+as described below. With it a range got the note once: a repeated request returned the
+text, and so did the next read of a file after an edit of it failed to match. Four more
+sessions, with only that change, showed no benefit. Notes no longer followed one
+another, as the change guaranteed, but the loops continued as repeated full reads: file
+content read again in full rose from about 310,000 to about 400,000 characters. 29 of 40
+prompts passed, against 37 of 40 for the current source earlier that day. The note did
+not cause the eleven failures. Eight of them began with the project's tests already
+failing from an earlier prompt. The three that started those runs were a module
+overwritten after a summary, an edit refused six times after a clearing step because the
+model never read the file again, and a read repeated 24 times with an offset of 0, which
+the tool rejects. The two sets of sessions were hours apart and not interleaved. They
+also show that four sessions understate how much sessions differ: this arm clears old
+output exactly as the current source does and still had one session with 4 of 10. See
+[evidence](evidence/long-session-note-change-gemma4-26b.json).
+
+The one-time note was brought back because of what happened in the app. In a task run
+there with `gemma4:26b`, all four follow-up messages that met the note asked for the
+same file until the 12-step limit and changed nothing. One of them was replayed. With
+the note given every time, 4 of 4 continuations spent all 12 steps on that read. With
+the note given once, 9 of 9 received the text at the second request and 8 of 9 made the
+right change; the ninth wrote a failing test and stopped. The version in use is narrower
+than the one tried first: a failed edit does not make the next read return the text, and
+the note does not say that asking again will. It has not been run in long sessions, so
+the extra re-reading measured above may apply to it. The replays cover one message in
+one small project and are not kept as an evidence file.
 
 Two changes to `read_file` came out of those failures and were kept. A read that stops
 before the end of the file ends with the lines left and the offset to continue from, and
