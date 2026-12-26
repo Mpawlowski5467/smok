@@ -489,6 +489,36 @@ and not interleaved. They also show that four sessions understate how much sessi
 differ: this arm clears old output exactly as the current source does and still had one
 session with 4 of 10. See [evidence](evidence/long-session-note-change-gemma4-26b.json).
 
+Two changes to `read_file` came out of those failures and were kept. A read that stops
+before the end of the file ends with the lines left and the offset to continue from, and
+an offset of 0 is read as line 1. They ran in a second round of twelve sessions: four
+slots, each one ticket order run once with the current source, once with the read
+change, and once with a third arm described below. With the change, the read after a
+partial read began at exactly the next line 15 times out of 39. Without it that never
+happened: 0 of 99 partial reads in this round and 0 of 47 in the first. Requests for the
+same range again fell from 23 of 52 to 8 of 39, "unchanged" notes from 133 to 32, and
+model requests from 455 to 310. No read was rejected for its offset, against 12. No
+session with the change sent an offset of 0, so only unit tests cover that half. It
+passed 34 of 40 prompts against 20 of 40 for the current source in the same slots.
+
+The pass counts say less than they appear to. The third arm added a refusal for
+whole-file writes that cut a long file, but no session in it called `write_file`, so its
+added code never ran: in what the harness did, its four sessions are four more with the
+current source. They passed 32 of 40. Two sets of sessions without the read change, in
+the same four slots, gave 20 and 32 of 40, and the current source had passed 37 of 40
+that morning. A session's count turns on one or two early events, such as a module
+overwritten or a read repeated until the request limit, and four sessions do not average
+them out. This applies to the first comparison above as well. Its direction is supported
+by what the copy did, 46 summaries against 10 with the files read again after each, but
+38 of 40 was a high draw: over all eight of its sessions the current source has 58 of 80
+tickets passing at the end, and the copy was not run in the second round. What the
+second round does establish is the read behavior, which is counted per read and not per
+session. One gap remains: a read that asks for lines past the end of the file still
+returns an empty range under a heading such as "showing 900-285". Five such reads
+occurred without the change, and one began a run of repeats that used every request of
+a prompt. The write guard was not exercised by this round and is not adopted on it. See
+[evidence](evidence/long-session-read-change-gemma4-26b.json).
+
 The Anthropic cache-hit rate and the time saved by concurrent reads have not been
 measured with a live model.
 

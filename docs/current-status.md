@@ -47,6 +47,22 @@ tool rejects. They also show that sessions differ more than the four-session com
 above suggests. See the [follow-up
 evidence](evidence/long-session-note-change-gemma4-26b.json).
 
+Two changes to `read_file` followed and were kept: a read that stops before the end of
+the file ends with the offset to continue from, and an offset of 0 is read as line 1. In
+twelve more sessions, the read after a partial read began at the next line 15 times out
+of 39 with the change and never without it. "Unchanged" notes fell from 133 to 32 over
+four sessions, and no read was rejected for its offset, against 12. The change passed 34
+of 40 prompts against 20 of 40 for the current source in the same slots.
+
+That round also corrects the comparison above. The current source passed 20 of 40
+prompts in it, after 37 of 40 in the morning, and a third arm whose added code never ran
+passed 32 of 40 in the same slots. Sessions differ by that much on their own, so 38
+against 24 overstates what four sessions can show: over all eight of its sessions the
+current source has 58 of 80 tickets passing at the end. The third arm was a guard that
+refuses a whole-file write that cuts a long file. No session in it attempted such a
+write, so it was not tested there and is not adopted on that round. See the [read-change
+evidence](evidence/long-session-read-change-gemma4-26b.json).
+
 ## Settings page — 26 December 2026
 
 Settings, **Model connections** and **Setup checks** were three windows over the chat.
