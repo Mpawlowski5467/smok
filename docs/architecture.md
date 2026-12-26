@@ -471,6 +471,21 @@ later and both fire less often. Other work ran on the machine, so the minutes ar
 approximate. The project, the tickets, the patch that defines the copy, and results for
 every prompt are in [evidence](evidence/long-session-ab-gemma4-26b.json).
 
+A change to the note was then tried and reverted. With it a range got the note once: a
+repeated request returned the text, and so did the next read of a file after an edit of
+it failed to match. Four more sessions, with only that change, showed no benefit. Notes
+no longer followed one another, as the change guaranteed, but the loops continued as
+repeated full reads: file content read again in full rose from about 310,000 to about
+400,000 characters. 29 of 40 prompts passed, against 37 of 40 for the current source
+earlier that day. The note did not cause the eleven failures. Eight of them began with
+the project's tests already failing from an earlier prompt. The three that started those
+runs were a module overwritten after a summary, an edit refused six times after a
+clearing step because the model never read the file again, and a read repeated 24 times
+with an offset of 0, which the tool rejects. The two sets of sessions were hours apart
+and not interleaved. They also show that four sessions understate how much sessions
+differ: this arm clears old output exactly as the current source does and still had one
+session with 4 of 10. See [evidence](evidence/long-session-note-change-gemma4-26b.json).
+
 The Anthropic cache-hit rate and the time saved by concurrent reads have not been
 measured with a live model.
 

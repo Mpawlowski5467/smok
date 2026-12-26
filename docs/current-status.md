@@ -38,6 +38,15 @@ one project and four sessions per arm, with the two behaviors switched off toget
 See [architecture](architecture.md#context-persistence-and-budgets) and the
 [evidence](evidence/long-session-ab-gemma4-26b.json).
 
+A change to the note was tried the same day and reverted: the note was given once per
+range, and a repeated request returned the text. Four sessions with it showed no
+benefit: the loops continued as repeated full reads, and 29 of 40 prompts passed against
+37 of 40 without it. The failures trace to other causes: a module overwritten after a
+summary, an edit refused after a clearing step, and a read repeated with an offset the
+tool rejects. They also show that sessions differ more than the four-session comparison
+above suggests. See the [follow-up
+evidence](evidence/long-session-note-change-gemma4-26b.json).
+
 ## Settings page — 26 December 2026
 
 Settings, **Model connections** and **Setup checks** were three windows over the chat.

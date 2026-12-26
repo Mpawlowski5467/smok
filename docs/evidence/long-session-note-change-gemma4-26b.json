@@ -1,0 +1,1735 @@
+{
+ "date": "2026-12-26",
+ "question": "Does returning the text on a repeated request, and after a failed edit, stop the read loops seen in the long-session comparison?",
+ "answer": "No. Chains of notes disappeared by construction, but the loops continued as repeated full reads, which cost more context. Fewer tickets passed with the change than without it in this sample; the failed prompts trace to other causes, listed in failed_prompts.",
+ "outcome": "The change was committed as 623a6bc before these sessions finished and reverted by b49e384 the same day.",
+ "source_commit": "7ad7c68",
+ "model": "ollama/gemma4:26b",
+ "environment": {
+  "ollama": "0.40.19",
+  "machine": "one Apple silicon Mac (arm64), 48 GB memory"
+ },
+ "design": "The task, profile, limits and runner are those of long-session-ab-gemma4-26b.json. Four sessions ran with the change, two per ticket order. They are compared with that file's four current-source sessions, which ran earlier the same day; the two sets were not interleaved.",
+ "arms": {
+  "current": "the source at source_commit (sessions published in long-session-ab-gemma4-26b.json)",
+  "note_change": "the same source with change_patch applied: a range gets the unchanged note once and a repeated request returns the text, and the next read of a file after an edit of it failed to match returns the text"
+ },
+ "change_patch": "--- current/src/smok/tools/files.py\n+++ note_change/src/smok/tools/files.py\n@@ -42,6 +42,8 @@\n             raise ValueError(\"Workspace must be a directory.\")\n         self.read_hashes: dict[Path, str] = {}\n         self.read_views: dict[Path, tuple[str, set[tuple[int, int]]]] = {}\n+        # Ranges answered with the \"unchanged\" note since their text was last returned.\n+        self.read_noted: dict[Path, set[tuple[int, int]]] = {}\n         self.output_limit = MAX_OUTPUT_CHARS\n \n     def output(self, text):\n@@ -76,11 +78,20 @@\n         # (compaction, drops, undo), which also invalidates these served ranges.\n         served_digest, ranges = self.read_views.get(resolved, (None, set()))\n         current = self.read_hashes.get(resolved) == digest == served_digest\n-        if current and (offset, limit) in ranges:\n+        noted = self.read_noted.setdefault(resolved, set())\n+        if not current:\n+            noted.clear()\n+        if current and (offset, limit) in ranges and (offset, limit) not in noted:\n+            # Only once per range. In long sessions a model that was sent this note often\n+            # asked for the same range again, up to six times running, so a repeated\n+            # request is taken to mean it cannot work from the earlier result.\n+            noted.add((offset, limit))\n             return (\n                 f\"{path}: unchanged since your earlier read_file of this range (offset \"\n-                f\"{offset}, limit {limit}). That result above is still current; use it.\"\n+                f\"{offset}, limit {limit}). That result above is still current; use it. \"\n+                \"Ask for the same range again only if you need the text repeated.\"\n             )\n+        noted.discard((offset, limit))\n         self.read_hashes[resolved] = digest\n         self.read_views[resolved] = (digest, (ranges if current else set()) | {(offset, limit)})\n         lines = text.splitlines()\n@@ -224,6 +235,9 @@\n         repeated = first != -1 and content.find(old_text, first + 1) != -1\n         if first == -1 or repeated:\n             count = \"multiple\" if repeated else \"no\"\n+            # The model's copy of this text is not exact, so its next read of the file\n+            # returns the text itself, not the \"unchanged\" note.\n+            self.read_views.pop(resolved, None)\n             raise ToolError(\n                 f\"old_text must match exactly once; found {count} matches. Include more context.\"\n             )\n",
+ "by_arm": {
+  "current": {
+   "sessions": 4,
+   "prompts": 40,
+   "prompts_passed": {
+    "passed": 37,
+    "of": 40,
+    "rate": 0.925,
+    "ci95": [
+     0.801,
+     0.974
+    ]
+   },
+   "tickets_passing_at_end": {
+    "passed": 38,
+    "of": 40,
+    "rate": 0.95,
+    "ci95": [
+     0.835,
+     0.986
+    ]
+   },
+   "sessions_with_public_tests_passing_at_end": 3,
+   "how_prompts_ended": {
+    "complete": 33,
+    "iteration_limit": 5,
+    "time_limit": 2
+   },
+   "minutes": 61.1,
+   "model_requests": 332,
+   "summary_requests": 10,
+   "minutes_in_summary_requests": 4.8,
+   "input_tokens": 4357441,
+   "uncached_input_tokens": 1574615,
+   "cache_read_ratio": 0.639,
+   "output_tokens": 58164,
+   "prune_events": 40,
+   "outputs_cleared": 89,
+   "summaries": 10,
+   "unchanged_notes": 29,
+   "read_file_calls": 139,
+   "repeat_reads_served_in_full": 41,
+   "tool_errors": 67,
+   "edits_refused_until_reread": 0,
+   "passed_by_prompt_position": {
+    "1": [
+     4,
+     4
+    ],
+    "2": [
+     4,
+     4
+    ],
+    "3": [
+     4,
+     4
+    ],
+    "4": [
+     4,
+     4
+    ],
+    "5": [
+     3,
+     4
+    ],
+    "6": [
+     4,
+     4
+    ],
+    "7": [
+     3,
+     4
+    ],
+    "8": [
+     4,
+     4
+    ],
+    "9": [
+     3,
+     4
+    ],
+    "10": [
+     4,
+     4
+    ]
+   },
+   "passed_by_ticket": {
+    "allocate": [
+     4,
+     4
+    ],
+    "cancel": [
+     2,
+     4
+    ],
+    "cap": [
+     4,
+     4
+    ],
+    "confirm": [
+     4,
+     4
+    ],
+    "csv": [
+     4,
+     4
+    ],
+    "fefo": [
+     4,
+     4
+    ],
+    "search": [
+     4,
+     4
+    ],
+    "tier": [
+     4,
+     4
+    ],
+    "top": [
+     3,
+     4
+    ],
+    "valuation": [
+     4,
+     4
+    ]
+   }
+  },
+  "note_change": {
+   "sessions": 4,
+   "prompts": 40,
+   "prompts_passed": {
+    "passed": 29,
+    "of": 40,
+    "rate": 0.725,
+    "ci95": [
+     0.572,
+     0.839
+    ]
+   },
+   "tickets_passing_at_end": {
+    "passed": 29,
+    "of": 40,
+    "rate": 0.725,
+    "ci95": [
+     0.572,
+     0.839
+    ]
+   },
+   "sessions_with_public_tests_passing_at_end": 1,
+   "how_prompts_ended": {
+    "complete": 31,
+    "iteration_limit": 8,
+    "time_limit": 1
+   },
+   "minutes": 52.6,
+   "model_requests": 342,
+   "summary_requests": 12,
+   "minutes_in_summary_requests": 5.1,
+   "input_tokens": 4484918,
+   "uncached_input_tokens": 1750551,
+   "cache_read_ratio": 0.61,
+   "output_tokens": 57787,
+   "prune_events": 44,
+   "outputs_cleared": 116,
+   "summaries": 12,
+   "unchanged_notes": 17,
+   "read_file_calls": 151,
+   "repeat_reads_served_in_full": 53,
+   "tool_errors": 99,
+   "edits_refused_until_reread": 10,
+   "passed_by_prompt_position": {
+    "1": [
+     4,
+     4
+    ],
+    "2": [
+     4,
+     4
+    ],
+    "3": [
+     3,
+     4
+    ],
+    "4": [
+     3,
+     4
+    ],
+    "5": [
+     2,
+     4
+    ],
+    "6": [
+     3,
+     4
+    ],
+    "7": [
+     2,
+     4
+    ],
+    "8": [
+     3,
+     4
+    ],
+    "9": [
+     2,
+     4
+    ],
+    "10": [
+     3,
+     4
+    ]
+   },
+   "passed_by_ticket": {
+    "allocate": [
+     3,
+     4
+    ],
+    "cancel": [
+     1,
+     4
+    ],
+    "cap": [
+     4,
+     4
+    ],
+    "confirm": [
+     3,
+     4
+    ],
+    "csv": [
+     4,
+     4
+    ],
+    "fefo": [
+     3,
+     4
+    ],
+    "search": [
+     3,
+     4
+    ],
+    "tier": [
+     4,
+     4
+    ],
+    "top": [
+     1,
+     4
+    ],
+    "valuation": [
+     3,
+     4
+    ]
+   }
+  }
+ },
+ "comparison": {
+  "prompts_passed": {
+   "current": 37,
+   "note_change": 29,
+   "of_each": 40,
+   "fisher_exact_p": 0.0367
+  },
+  "tickets_passing_at_end": {
+   "current": 38,
+   "note_change": 29,
+   "of_each": 40,
+   "fisher_exact_p": 0.0129
+  }
+ },
+ "what_followed_an_unchanged_note": {
+  "current": {
+   "read the same file again: some new lines, some it already had": 7,
+   "read the same file again: another range it had, another note": 13,
+   "finished the prompt": 1,
+   "edited a file": 3,
+   "ran the tests": 2,
+   "read the same file again: only lines it already had": 2
+  },
+  "note_change": {
+   "read the same file again: some new lines, some it already had": 5,
+   "read the same file again: only lines it already had": 8,
+   "read a different file": 1,
+   "finished the prompt": 1,
+   "ran the tests": 1,
+   "edited a file": 1
+  }
+ },
+ "file_content_read": {
+  "current": {
+   "characters_read": 590373,
+   "characters_read_again_in_full": 309661,
+   "characters_kept_out_by_notes": 213910
+  },
+  "note_change": {
+   "characters_read": 630225,
+   "characters_read_again_in_full": 399572,
+   "characters_kept_out_by_notes": 141585
+  }
+ },
+ "failed_prompts": {
+  "note_change": [
+   {
+    "session": "r1-grouped-note_change",
+    "prompt": 4,
+    "ticket": "allocate",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": false,
+    "read_file_calls": 6,
+    "unchanged_notes": 0,
+    "reads_rejected_for_an_offset_below_1": 2,
+    "edits_that_did_not_match": 2,
+    "edits_refused_until_the_file_was_read_again": 0,
+    "whole_file_writes": 2,
+    "successful_edits": 3,
+    "clearing_steps": 2,
+    "summaries": 1
+   },
+   {
+    "session": "r1-grouped-note_change",
+    "prompt": 5,
+    "ticket": "top",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 8,
+    "unchanged_notes": 0,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 1,
+    "whole_file_writes": 0,
+    "successful_edits": 3,
+    "clearing_steps": 4,
+    "summaries": 1
+   },
+   {
+    "session": "r1-grouped-note_change",
+    "prompt": 6,
+    "ticket": "fefo",
+    "ended": "time_limit",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 3,
+    "unchanged_notes": 0,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 2,
+    "edits_refused_until_the_file_was_read_again": 1,
+    "whole_file_writes": 3,
+    "successful_edits": 5,
+    "clearing_steps": 4,
+    "summaries": 0
+   },
+   {
+    "session": "r1-grouped-note_change",
+    "prompt": 7,
+    "ticket": "cancel",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 12,
+    "unchanged_notes": 4,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 1,
+    "whole_file_writes": 0,
+    "successful_edits": 1,
+    "clearing_steps": 2,
+    "summaries": 1
+   },
+   {
+    "session": "r1-grouped-note_change",
+    "prompt": 8,
+    "ticket": "search",
+    "ended": "complete",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 1,
+    "unchanged_notes": 0,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 0,
+    "whole_file_writes": 0,
+    "successful_edits": 1,
+    "clearing_steps": 2,
+    "summaries": 0
+   },
+   {
+    "session": "r1-grouped-note_change",
+    "prompt": 9,
+    "ticket": "valuation",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 14,
+    "unchanged_notes": 5,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 0,
+    "whole_file_writes": 0,
+    "successful_edits": 0,
+    "clearing_steps": 3,
+    "summaries": 1
+   },
+   {
+    "session": "r2-grouped-note_change",
+    "prompt": 3,
+    "ticket": "confirm",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": false,
+    "read_file_calls": 3,
+    "unchanged_notes": 0,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 6,
+    "whole_file_writes": 0,
+    "successful_edits": 1,
+    "clearing_steps": 1,
+    "summaries": 0
+   },
+   {
+    "session": "r2-grouped-note_change",
+    "prompt": 5,
+    "ticket": "top",
+    "ended": "complete",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 3,
+    "unchanged_notes": 0,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 0,
+    "whole_file_writes": 0,
+    "successful_edits": 1,
+    "clearing_steps": 1,
+    "summaries": 0
+   },
+   {
+    "session": "r2-grouped-note_change",
+    "prompt": 7,
+    "ticket": "cancel",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 6,
+    "unchanged_notes": 1,
+    "reads_rejected_for_an_offset_below_1": 0,
+    "edits_that_did_not_match": 7,
+    "edits_refused_until_the_file_was_read_again": 0,
+    "whole_file_writes": 0,
+    "successful_edits": 1,
+    "clearing_steps": 3,
+    "summaries": 1
+   },
+   {
+    "session": "r2-interleaved-note_change",
+    "prompt": 9,
+    "ticket": "cancel",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": false,
+    "read_file_calls": 12,
+    "unchanged_notes": 1,
+    "reads_rejected_for_an_offset_below_1": 8,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 0,
+    "whole_file_writes": 0,
+    "successful_edits": 1,
+    "clearing_steps": 3,
+    "summaries": 1
+   },
+   {
+    "session": "r2-interleaved-note_change",
+    "prompt": 10,
+    "ticket": "top",
+    "ended": "iteration_limit",
+    "project_tests_were_already_failing": true,
+    "read_file_calls": 16,
+    "unchanged_notes": 0,
+    "reads_rejected_for_an_offset_below_1": 16,
+    "edits_that_did_not_match": 0,
+    "edits_refused_until_the_file_was_read_again": 0,
+    "whole_file_writes": 0,
+    "successful_edits": 0,
+    "clearing_steps": 0,
+    "summaries": 0
+   }
+  ]
+ },
+ "limits": [
+  "four sessions per arm, one model, one machine, one project",
+  "the two sets of sessions were run hours apart and not interleaved",
+  "prompts within a session are not independent: in one changed-arm session a module was overwritten at the fourth prompt and the project's tests failed for every later prompt",
+  "the two rules of the change were applied together",
+  "raw events and saved workspaces stay in an ignored local results folder"
+ ],
+ "sessions": [
+  {
+   "session": "r1-grouped-note_change",
+   "repeat": 1,
+   "order": "grouped",
+   "arm": "note_change",
+   "load_average_at_start": 11.75,
+   "prompts": 10,
+   "prompts_passed": 4,
+   "tickets_passing_at_end": 4,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 5,
+    "iteration_limit": 4,
+    "time_limit": 1
+   },
+   "seconds": 1410.48,
+   "model_requests": 109,
+   "summary_requests": 4,
+   "seconds_in_summary_requests": 140.6,
+   "input_tokens": 1517531,
+   "cache_read_input_tokens": 875846,
+   "uncached_input_tokens": 641685,
+   "output_tokens": 18090,
+   "largest_prompt_tokens": 19533,
+   "prune_events": 18,
+   "outputs_cleared": 49,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     22756,
+     15309
+    ],
+    [
+     23336,
+     19477
+    ],
+    [
+     22396,
+     20869
+    ],
+    [
+     22213,
+     13998
+    ],
+    [
+     22886,
+     19373
+    ],
+    [
+     24061,
+     18245
+    ],
+    [
+     23268,
+     22395
+    ],
+    [
+     23029,
+     14615
+    ],
+    [
+     22766,
+     16876
+    ],
+    [
+     23527,
+     19847
+    ],
+    [
+     22848,
+     21291
+    ],
+    [
+     24864,
+     23662
+    ],
+    [
+     22762,
+     13816
+    ],
+    [
+     24362,
+     15849
+    ],
+    [
+     23547,
+     17583
+    ],
+    [
+     23226,
+     18598
+    ],
+    [
+     25300,
+     20879
+    ],
+    [
+     22268,
+     10504
+    ]
+   ],
+   "summaries": 4,
+   "unchanged_notes": 10,
+   "read_file_calls": 54,
+   "repeat_reads_served_in_full": 27,
+   "tool_errors": 26,
+   "edits_refused_until_reread": 3,
+   "tools": {
+    "read_file": 54,
+    "run_shell": 21,
+    "edit_file": 19,
+    "write_file": 5
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 42.29,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 24851,
+     "cache_read_input_tokens": 7963,
+     "output_tokens": 313,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 59.75,
+     "model_requests": 8,
+     "summary_requests": 0,
+     "input_tokens": 84136,
+     "cache_read_input_tokens": 61405,
+     "output_tokens": 910,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 87.06,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 90618,
+     "cache_read_input_tokens": 64192,
+     "output_tokens": 1003,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "allocate",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": false,
+     "seconds": 294.99,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 229498,
+     "cache_read_input_tokens": 122679,
+     "output_tokens": 4791,
+     "prune_events": 2,
+     "outputs_cleared": 4,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 6,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 7,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "top",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": false,
+     "seconds": 226.83,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 243351,
+     "cache_read_input_tokens": 127082,
+     "output_tokens": 2368,
+     "prune_events": 4,
+     "outputs_cleared": 11,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 8,
+     "repeat_reads_served_in_full": 7,
+     "tool_errors": 4,
+     "edits_refused_until_reread": 1
+    },
+    {
+     "prompt": 6,
+     "ticket": "fefo",
+     "ended": "time_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": false,
+     "seconds": 300.31,
+     "model_requests": 16,
+     "summary_requests": 0,
+     "input_tokens": 243232,
+     "cache_read_input_tokens": 137930,
+     "output_tokens": 5607,
+     "prune_events": 4,
+     "outputs_cleared": 13,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 7,
+     "edits_refused_until_reread": 1
+    },
+    {
+     "prompt": 7,
+     "ticket": "cancel",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 164.75,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 235433,
+     "cache_read_input_tokens": 143840,
+     "output_tokens": 1045,
+     "prune_events": 2,
+     "outputs_cleared": 4,
+     "summaries": 1,
+     "unchanged_notes": 4,
+     "read_file_calls": 12,
+     "repeat_reads_served_in_full": 7,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 1
+    },
+    {
+     "prompt": 8,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": false,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 71.96,
+     "model_requests": 4,
+     "summary_requests": 0,
+     "input_tokens": 58995,
+     "cache_read_input_tokens": 27262,
+     "output_tokens": 885,
+     "prune_events": 2,
+     "outputs_cleared": 5,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "valuation",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 130.27,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 238330,
+     "cache_read_input_tokens": 131822,
+     "output_tokens": 706,
+     "prune_events": 3,
+     "outputs_cleared": 9,
+     "summaries": 1,
+     "unchanged_notes": 5,
+     "read_file_calls": 14,
+     "repeat_reads_served_in_full": 8,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 32.14,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 69087,
+     "cache_read_input_tokens": 51671,
+     "output_tokens": 462,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r1-interleaved-note_change",
+   "repeat": 1,
+   "order": "interleaved",
+   "arm": "note_change",
+   "load_average_at_start": 3.43,
+   "prompts": 10,
+   "prompts_passed": 10,
+   "tickets_passing_at_end": 10,
+   "public_tests_pass_at_end": true,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 10
+   },
+   "seconds": 724.56,
+   "model_requests": 72,
+   "summary_requests": 3,
+   "seconds_in_summary_requests": 62.0,
+   "input_tokens": 962006,
+   "cache_read_input_tokens": 552805,
+   "uncached_input_tokens": 409201,
+   "output_tokens": 16556,
+   "largest_prompt_tokens": 19439,
+   "prune_events": 9,
+   "outputs_cleared": 23,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     22244,
+     13754
+    ],
+    [
+     25532,
+     22147
+    ],
+    [
+     24329,
+     16286
+    ],
+    [
+     24732,
+     19141
+    ],
+    [
+     22441,
+     19486
+    ],
+    [
+     22441,
+     21200
+    ],
+    [
+     25015,
+     18520
+    ],
+    [
+     23238,
+     18242
+    ],
+    [
+     23515,
+     20647
+    ]
+   ],
+   "summaries": 3,
+   "unchanged_notes": 2,
+   "read_file_calls": 23,
+   "repeat_reads_served_in_full": 10,
+   "tool_errors": 12,
+   "edits_refused_until_reread": 1,
+   "tools": {
+    "read_file": 23,
+    "run_shell": 18,
+    "edit_file": 13,
+    "write_file": 3
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 33.5,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 26934,
+     "cache_read_input_tokens": 9535,
+     "output_tokens": 593,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 41.78,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 59869,
+     "cache_read_input_tokens": 42219,
+     "output_tokens": 912,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 43.13,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 74487,
+     "cache_read_input_tokens": 51118,
+     "output_tokens": 712,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 157.68,
+     "model_requests": 10,
+     "summary_requests": 1,
+     "input_tokens": 129430,
+     "cache_read_input_tokens": 62212,
+     "output_tokens": 3555,
+     "prune_events": 1,
+     "outputs_cleared": 2,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 28.34,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 75803,
+     "cache_read_input_tokens": 59384,
+     "output_tokens": 380,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 51.07,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 92764,
+     "cache_read_input_tokens": 61599,
+     "output_tokens": 681,
+     "prune_events": 1,
+     "outputs_cleared": 5,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": true,
+     "seconds": 50.82,
+     "model_requests": 7,
+     "summary_requests": 0,
+     "input_tokens": 112233,
+     "cache_read_input_tokens": 82962,
+     "output_tokens": 717,
+     "prune_events": 2,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": true,
+     "seconds": 190.62,
+     "model_requests": 13,
+     "summary_requests": 1,
+     "input_tokens": 184221,
+     "cache_read_input_tokens": 87431,
+     "output_tokens": 5458,
+     "prune_events": 2,
+     "outputs_cleared": 7,
+     "summaries": 1,
+     "unchanged_notes": 1,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 3,
+     "edits_refused_until_reread": 1
+    },
+    {
+     "prompt": 9,
+     "ticket": "cancel",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": true,
+     "seconds": 99.24,
+     "model_requests": 10,
+     "summary_requests": 1,
+     "input_tokens": 141960,
+     "cache_read_input_tokens": 49055,
+     "output_tokens": 2672,
+     "prune_events": 2,
+     "outputs_cleared": 3,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 3,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "top",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 9,
+     "public_tests_pass": true,
+     "seconds": 28.32,
+     "model_requests": 4,
+     "summary_requests": 0,
+     "input_tokens": 64305,
+     "cache_read_input_tokens": 47290,
+     "output_tokens": 876,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r2-grouped-note_change",
+   "repeat": 2,
+   "order": "grouped",
+   "arm": "note_change",
+   "load_average_at_start": 4.66,
+   "prompts": 10,
+   "prompts_passed": 7,
+   "tickets_passing_at_end": 7,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 8,
+    "iteration_limit": 2
+   },
+   "seconds": 617.72,
+   "model_requests": 82,
+   "summary_requests": 3,
+   "seconds_in_summary_requests": 52.6,
+   "input_tokens": 1093363,
+   "cache_read_input_tokens": 683663,
+   "uncached_input_tokens": 409700,
+   "output_tokens": 15238,
+   "largest_prompt_tokens": 18023,
+   "prune_events": 10,
+   "outputs_cleared": 29,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     22930,
+     14425
+    ],
+    [
+     22259,
+     17647
+    ],
+    [
+     24289,
+     23869
+    ],
+    [
+     22315,
+     14960
+    ],
+    [
+     22812,
+     17606
+    ],
+    [
+     24864,
+     21063
+    ],
+    [
+     24495,
+     15831
+    ],
+    [
+     23035,
+     20156
+    ],
+    [
+     24452,
+     21573
+    ],
+    [
+     23780,
+     14035
+    ]
+   ],
+   "summaries": 3,
+   "unchanged_notes": 3,
+   "read_file_calls": 30,
+   "repeat_reads_served_in_full": 12,
+   "tool_errors": 29,
+   "edits_refused_until_reread": 6,
+   "tools": {
+    "read_file": 30,
+    "run_shell": 18,
+    "edit_file": 23
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 16.2,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 24846,
+     "cache_read_input_tokens": 8892,
+     "output_tokens": 332,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 35.15,
+     "model_requests": 8,
+     "summary_requests": 0,
+     "input_tokens": 77412,
+     "cache_read_input_tokens": 57099,
+     "output_tokens": 973,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "confirm",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": false,
+     "seconds": 77.84,
+     "model_requests": 16,
+     "summary_requests": 0,
+     "input_tokens": 246025,
+     "cache_read_input_tokens": 194418,
+     "output_tokens": 1599,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 12,
+     "edits_refused_until_reread": 6
+    },
+    {
+     "prompt": 4,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": false,
+     "seconds": 80.24,
+     "model_requests": 9,
+     "summary_requests": 1,
+     "input_tokens": 119593,
+     "cache_read_input_tokens": 60491,
+     "output_tokens": 1502,
+     "prune_events": 2,
+     "outputs_cleared": 6,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 2,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "top",
+     "ended": "complete",
+     "passed": false,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 50.43,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 88509,
+     "cache_read_input_tokens": 56725,
+     "output_tokens": 1012,
+     "prune_events": 1,
+     "outputs_cleared": 5,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": false,
+     "seconds": 39.26,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 80100,
+     "cache_read_input_tokens": 49523,
+     "output_tokens": 788,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "cancel",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": false,
+     "seconds": 199.97,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 241413,
+     "cache_read_input_tokens": 134530,
+     "output_tokens": 6556,
+     "prune_events": 3,
+     "outputs_cleared": 7,
+     "summaries": 1,
+     "unchanged_notes": 1,
+     "read_file_calls": 6,
+     "repeat_reads_served_in_full": 4,
+     "tool_errors": 8,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": false,
+     "seconds": 51.76,
+     "model_requests": 5,
+     "summary_requests": 1,
+     "input_tokens": 61975,
+     "cache_read_input_tokens": 18502,
+     "output_tokens": 1209,
+     "prune_events": 1,
+     "outputs_cleared": 1,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": false,
+     "seconds": 44.05,
+     "model_requests": 7,
+     "summary_requests": 0,
+     "input_tokens": 98896,
+     "cache_read_input_tokens": 63710,
+     "output_tokens": 701,
+     "prune_events": 1,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 4,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": false,
+     "seconds": 22.76,
+     "model_requests": 4,
+     "summary_requests": 0,
+     "input_tokens": 54594,
+     "cache_read_input_tokens": 39773,
+     "output_tokens": 566,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  },
+  {
+   "session": "r2-interleaved-note_change",
+   "repeat": 2,
+   "order": "interleaved",
+   "arm": "note_change",
+   "load_average_at_start": 4.8,
+   "prompts": 10,
+   "prompts_passed": 8,
+   "tickets_passing_at_end": 8,
+   "public_tests_pass_at_end": false,
+   "tests_untouched": true,
+   "how_prompts_ended": {
+    "complete": 8,
+    "iteration_limit": 2
+   },
+   "seconds": 406.15,
+   "model_requests": 79,
+   "summary_requests": 2,
+   "seconds_in_summary_requests": 48.1,
+   "input_tokens": 912018,
+   "cache_read_input_tokens": 622053,
+   "uncached_input_tokens": 289965,
+   "output_tokens": 7903,
+   "largest_prompt_tokens": 18639,
+   "prune_events": 7,
+   "outputs_cleared": 15,
+   "estimated_tokens_before_and_after_each_prune": [
+    [
+     22366,
+     13876
+    ],
+    [
+     22705,
+     19145
+    ],
+    [
+     24900,
+     23448
+    ],
+    [
+     23711,
+     13793
+    ],
+    [
+     23022,
+     21084
+    ],
+    [
+     23491,
+     20457
+    ],
+    [
+     23858,
+     22271
+    ]
+   ],
+   "summaries": 2,
+   "unchanged_notes": 2,
+   "read_file_calls": 44,
+   "repeat_reads_served_in_full": 4,
+   "tool_errors": 32,
+   "edits_refused_until_reread": 0,
+   "tools": {
+    "read_file": 44,
+    "run_shell": 16,
+    "edit_file": 9
+   },
+   "by_prompt": [
+    {
+     "prompt": 1,
+     "ticket": "fefo",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 0,
+     "public_tests_pass": true,
+     "seconds": 19.24,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 26974,
+     "cache_read_input_tokens": 10458,
+     "output_tokens": 578,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 2,
+     "ticket": "cap",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 1,
+     "public_tests_pass": true,
+     "seconds": 27.78,
+     "model_requests": 6,
+     "summary_requests": 0,
+     "input_tokens": 59918,
+     "cache_read_input_tokens": 42283,
+     "output_tokens": 893,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 3,
+     "ticket": "search",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 2,
+     "public_tests_pass": true,
+     "seconds": 27.89,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 78817,
+     "cache_read_input_tokens": 62210,
+     "output_tokens": 720,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 4,
+     "ticket": "confirm",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 3,
+     "public_tests_pass": true,
+     "seconds": 42.51,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 74260,
+     "cache_read_input_tokens": 48154,
+     "output_tokens": 1062,
+     "prune_events": 1,
+     "outputs_cleared": 3,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 2,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 0,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 5,
+     "ticket": "csv",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 4,
+     "public_tests_pass": true,
+     "seconds": 29.86,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 79138,
+     "cache_read_input_tokens": 60548,
+     "output_tokens": 412,
+     "prune_events": 1,
+     "outputs_cleared": 2,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 6,
+     "ticket": "tier",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 5,
+     "public_tests_pass": true,
+     "seconds": 56.86,
+     "model_requests": 8,
+     "summary_requests": 1,
+     "input_tokens": 91028,
+     "cache_read_input_tokens": 48467,
+     "output_tokens": 754,
+     "prune_events": 1,
+     "outputs_cleared": 1,
+     "summaries": 1,
+     "unchanged_notes": 0,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 2,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 7,
+     "ticket": "valuation",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 6,
+     "public_tests_pass": true,
+     "seconds": 26.03,
+     "model_requests": 7,
+     "summary_requests": 0,
+     "input_tokens": 93733,
+     "cache_read_input_tokens": 72369,
+     "output_tokens": 386,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 1,
+     "read_file_calls": 3,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 8,
+     "ticket": "allocate",
+     "ended": "complete",
+     "passed": true,
+     "earlier_tickets_still_passing": 7,
+     "public_tests_pass": true,
+     "seconds": 39.71,
+     "model_requests": 5,
+     "summary_requests": 0,
+     "input_tokens": 75438,
+     "cache_read_input_tokens": 52151,
+     "output_tokens": 1018,
+     "prune_events": 1,
+     "outputs_cleared": 4,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 1,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 1,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 9,
+     "ticket": "cancel",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": false,
+     "seconds": 102.3,
+     "model_requests": 16,
+     "summary_requests": 1,
+     "input_tokens": 198538,
+     "cache_read_input_tokens": 118264,
+     "output_tokens": 1600,
+     "prune_events": 3,
+     "outputs_cleared": 5,
+     "summaries": 1,
+     "unchanged_notes": 1,
+     "read_file_calls": 12,
+     "repeat_reads_served_in_full": 1,
+     "tool_errors": 10,
+     "edits_refused_until_reread": 0
+    },
+    {
+     "prompt": 10,
+     "ticket": "top",
+     "ended": "iteration_limit",
+     "passed": false,
+     "earlier_tickets_still_passing": 8,
+     "public_tests_pass": false,
+     "seconds": 33.89,
+     "model_requests": 16,
+     "summary_requests": 0,
+     "input_tokens": 134174,
+     "cache_read_input_tokens": 107149,
+     "output_tokens": 480,
+     "prune_events": 0,
+     "outputs_cleared": 0,
+     "summaries": 0,
+     "unchanged_notes": 0,
+     "read_file_calls": 16,
+     "repeat_reads_served_in_full": 0,
+     "tool_errors": 16,
+     "edits_refused_until_reread": 0
+    }
+   ]
+  }
+ ]
+}
