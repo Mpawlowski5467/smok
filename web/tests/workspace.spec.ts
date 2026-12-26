@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForIdleSessions } from './support/live-session';
 
 test.afterEach(async ({ page }) => {
   // The fixture server spans tests; release old writer sessions so unrelated
@@ -366,6 +367,8 @@ test('a delayed submission preserves drafts typed afterward and in other session
 
 test('blank prices remain unknown and hidden models stay hidden after saving', async ({ page }) => {
   await page.goto('/#token=browser-test');
+  await expect(page.locator('.session-row.selected')).toBeVisible();
+  await waitForIdleSessions(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Add model', exact: true }).click();
   await page

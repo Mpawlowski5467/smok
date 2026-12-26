@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitForIdleSessions } from './support/live-session';
 
 function choice(selector: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -145,18 +146,7 @@ async function pickerFixture(page: Page) {
   });
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toHaveCount(1);
-  // The server refuses a model change while any chat in the project is working. A chat
-  // from an earlier scenario still is for a moment after its answer appears, while its
-  // changes are verified.
-  await expect
-    .poll(
-      async () => {
-        const rows = await page.request.get('/api/sessions').then((response) => response.json());
-        return rows.filter((row: any) => row.busy).map((row: any) => row.id);
-      },
-      { message: 'chats still working from an earlier scenario', timeout: 10_000 },
-    )
-    .toEqual([]);
+  await waitForIdleSessions(page);
   const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
   if ((page.viewportSize()?.width || 1280) < 680)
     await page.getByRole('button', { name: 'Open sessions', exact: true }).click();

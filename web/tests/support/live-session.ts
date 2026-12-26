@@ -93,6 +93,25 @@ export async function liveSession(page: Page) {
   };
 }
 
+/**
+ * Wait until no chat is working. The server refuses model and settings changes while any
+ * chat in the project is, and one from an earlier scenario still is for a moment after
+ * its answer appears, while its changes are verified. Call it once the page is signed in.
+ */
+export async function waitForIdleSessions(page: Page) {
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get('/api/sessions');
+        expect(response.ok()).toBe(true);
+        const rows: Record<string, any>[] = await response.json();
+        return rows.filter((row) => row.busy).map((row) => row.id);
+      },
+      { message: 'chats still working from an earlier scenario', timeout: 10_000 },
+    )
+    .toEqual([]);
+}
+
 /** Release sessions the scenario left owned so later specs stay under the ownership limit. */
 export async function releaseIdleSessions(page: Page) {
   const response = await page.request.get('/api/sessions');

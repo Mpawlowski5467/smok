@@ -331,6 +331,8 @@ test('consultation previews exact files and only executes reviewed text to the s
 test('native approval and cancellation are routed to their owning runs and screenshots stay readable', async ({
   page,
 }) => {
+  // Before the page starts its timers, so that moving the clock also runs them.
+  await page.clock.install();
   const id = await freshSession(page);
   const base = await page.request.get('/api/workbench').then((response) => response.json());
   let run: any = {
@@ -366,7 +368,6 @@ test('native approval and cancellation are routed to their owning runs and scree
   await expect(
     page.getByRole('button', { name: 'Smok status: Working', exact: true }),
   ).toBeVisible();
-  await page.clock.install();
   await page.clock.fastForward(95000);
   await expect(
     page.getByRole('button', { name: 'Smok status: No recent activity', exact: true }),
