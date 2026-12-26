@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from smok.state import state_path
-from smok.team.worktrees import git, repository_status
+from smok.team.worktrees import git, repository_status, worktree_records
 from smok.tools.files import ToolError
 
 SNAPSHOT_REFS = "refs/smok/snapshots/"
@@ -108,7 +108,8 @@ def apply(root, rows):
             for worker in sorted(path.iterdir()):
                 if worker.is_dir() and (worker / ".git").exists():
                     try:
-                        git(root, "worktree", "remove", "--force", str(worker))
+                        with worktree_records(root):
+                            git(root, "worktree", "remove", "--force", str(worker))
                     except ToolError:
                         pass  # already unregistered; the folder is removed below
             shutil.rmtree(path, ignore_errors=True)
@@ -118,7 +119,8 @@ def apply(root, rows):
         freed += row["bytes"]
     if pruned:
         try:
-            git(root, "worktree", "prune")
+            with worktree_records(root):
+                git(root, "worktree", "prune")
         except ToolError:
             pass
     if refs:

@@ -1,8 +1,10 @@
 """Private snapshot commits and detached candidates; never change the user's index or HEAD."""
 
+import fcntl
 import os
 import re
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -53,6 +55,31 @@ def git(root, *args, env=None, input=None, limit=4 * 1024 * 1024, check=True):
     if len(result.stdout) > limit:
         raise ToolError("Git workspace output exceeds the capture limit.")
     return result.stdout
+
+
+@contextmanager
+def worktree_records(root):
+    """Change a repository's worktree records one at a time.
+
+    Git reads every record while it adds or removes a worktree, and fails on one that
+    another Git process has only half written, so two candidates starting together could
+    lose one. The records belong to the repository, not to one checkout or process, so the
+    lock is in the shared Git directory.
+    """
+    shared = Path(root, os.fsdecode(git(root, "rev-parse", "--git-common-dir")).rstrip("\n"))
+    descriptor = None
+    try:
+        try:
+            descriptor = os.open(
+                shared / "smok-worktrees.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600
+            )
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+        except OSError as exc:
+            raise ToolError("The repository's worktrees could not be locked.") from exc
+        yield
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
 
 
 def no_filters(root):
@@ -249,13 +276,16 @@ class Worktrees:
             .decode()
             .strip()
         )
-        git(self.root, *no_filters(self.root), "worktree", "add", "--detach", str(path), commit)
+        filters = no_filters(self.root)
+        with worktree_records(self.root):
+            git(self.root, *filters, "worktree", "add", "--detach", str(path), commit)
         return path
 
     def remove(self, path):
         if path.parent != self.directory:
             raise ToolError("Not a managed candidate.")
-        git(self.root, "worktree", "remove", "--force", str(path))
+        with worktree_records(self.root):
+            git(self.root, "worktree", "remove", "--force", str(path))
 
     def save_patch(self, name, patch):
         """Write the bytes Git produced, so the file applies even when sources are not UTF-8."""

@@ -2,6 +2,9 @@ import asyncio
 import json
 import shlex
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -58,6 +61,39 @@ async def test_snapshot_preserves_index_head_dirty_and_untracked_files(tmp_path)
     worktrees.remove(path)
 
 
+def test_worktree_records_change_one_at_a_time(tmp_path, monkeypatch):
+    # Git fails on another worktree's half-written record, so overlap loses a candidate.
+    baseline = repository(tmp_path)
+    linked = Worktrees(tmp_path).create("linked", baseline)
+    guard, running, peak = threading.Lock(), 0, 0
+
+    def watched(root, *args, **options):
+        nonlocal running, peak
+        if "worktree" not in args:
+            return git(root, *args, **options)
+        with guard:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        try:
+            return git(root, *args, **options)
+        finally:
+            with guard:
+                running -= 1
+
+    monkeypatch.setattr("smok.team.worktrees.git", watched)
+
+    def use(root):
+        worktrees = Worktrees(root)
+        path = worktrees.create("candidate", baseline)
+        assert (path / "calc.py").read_text() == "answer = 0\n"
+        worktrees.remove(path)
+
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(use, [tmp_path, tmp_path, linked]))
+    assert peak == 1
+
+
 async def test_council_selects_passing_candidate_and_accept_guards_changes(tmp_path):
     repository(tmp_path)
     index = (tmp_path / ".git/index").read_bytes()
@@ -72,7 +108,7 @@ async def test_council_selects_passing_candidate_and_accept_guards_changes(tmp_p
         e async for e in council(team, "Set the answer", ["local/good", "local/bad"], check=check)
     ]
     report = next(e.data for e in events if e.type == "council_finished")
-    assert report["selected"] == 0
+    assert report["selected"] == 0, json.dumps(report["candidates"])
     assert report["candidates"][0]["check"]["ok"]
     assert not report["candidates"][1]["check"]["ok"]
     assert (tmp_path / "calc.py").read_text() == "answer = 0\n"
