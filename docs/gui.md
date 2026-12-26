@@ -83,7 +83,7 @@ external distribution. Apple Silicon macOS is the verified native target.
   Embedding models remain visible but cannot be selected for chat. Every chat model
   uses the same composer and conversation. Switching between local, API, and connected
   subscription models retains history, draft text, context, tools, permissions,
-  checkpoints, and Workbench access. Account model responses appear after each
+  checkpoints, tasks, and notes. Account model responses appear after each
   structured call completes; they do not stream individual tokens.
   Models, endpoints, vision capability, context/output limits, and configured prices
   are editable in **Settings → Models**.
@@ -106,10 +106,16 @@ external distribution. Apple Silicon macOS is the verified native target.
 - Submit text with Enter; Shift+Enter adds a line. Command/Ctrl+Enter creates a new
   session, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
   or disconnects. **Stop turn** cancels the active work and settles reserved usage.
-- Escape stops the running turn when no dialog or menu is open. In Settings it goes back
-  to the chat instead. Command/Ctrl+K opens
+- **+** beside the message box adds an image or mentions a file, and opens the bigger ways
+  to get something done: compare two models, get a second opinion, run an experiment, or
+  hand off to Codex or Claude Code. Each opens a page over the chat; see
+  [tasks, comparisons, experiments and hand-offs](workbench.md).
+- A question from Smok appears above the message box once its turn is over. Answer it,
+  or choose **Not now** and find it later under **Tasks and notes** in the sidebar.
+- Escape stops the running turn when no dialog or menu is open. In Settings and on the
+  pages over the chat it goes back to the chat instead. Command/Ctrl+K opens
   a command palette with the existing actions (new chat, stop, plan/build mode,
-  each section of Settings, Workbench, compact context, focus the composer, recent chats).
+  each section of Settings, each page, compact context, focus the composer, recent chats).
 - While a turn is running you can submit one follow-up. It waits as a chip above the
   composer and is sent when the turn finishes normally; after an error, a stop, or a
   pending approval it stays queued with **Send now** and a cancel button.
@@ -158,7 +164,7 @@ external distribution. Apple Silicon macOS is the verified native target.
 - The dragon breathes during active work, tilts while awaiting your decision, and
   bounces on successful live completion. Tool rows show running and finished states,
   and the current streamed answer has a small cursor. New chats, panels, buttons,
-  model switches, and Workbench tabs have brief transitions. Saved history, stopped
+  and model switches have brief transitions. Saved history, stopped
   turns, and errors do not replay completion animations. Motion follows the system's
   reduced-motion preference.
 
@@ -285,12 +291,13 @@ folder, not a Git branch; it does not copy ignored dependencies or external effe
 and it has no automatic merge-back. Branch lineage and session mapping persist.
 
 **Tools** exposes review, compaction, handoff, skill/recipe/custom-command parameters,
-MCP connection, extension reload, oracle, delegate, council, candidate acceptance,
-replay, and background commands. Core approvals still apply. Team configuration
+MCP connection, extension reload, delegate, replay, and background commands. Comparing
+models (a council), using one of the versions, and asking for a second opinion (the oracle)
+are under **+** beside the message box. Core approvals still apply. Team configuration
 continues to use the Phase 5 settings described in [teamwork](teamwork.md). The left
 panel shows worker progress, saved team runs, and background jobs. **Output** reads
 a bounded page of process output; **Refresh latest output** reads the current tail.
-Candidate numbers in the interface start at 1 and match the displayed council order.
+The versions of a comparison are lettered in the order the models were chosen.
 Approvals appear even when the workflow is the first action in an empty session.
 
 ## Settings and credentials
@@ -384,9 +391,9 @@ shortcut. Smok's server receives the submitted text, not raw microphone audio. B
 event handling is tested with a speech fixture; physical microphone transcription and
 provider vision interpretation remain manual runtime checks.
 
-## Workbench browser journeys
+## Browser journeys
 
-The Workbench browser experiment runs an explicit sequence of `click`, `fill`,
+**Try it in a browser**, under **+ → Run an experiment**, runs an explicit sequence of `click`, `fill`,
 `press`, and `expect_text` actions against a local application you have already
 started. Select one loopback URL, or two URLs to exercise the same sequence in
 separate fresh browser contexts. Each action needs one unambiguous selector.

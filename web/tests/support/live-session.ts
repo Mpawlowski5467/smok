@@ -114,6 +114,8 @@ export async function waitForIdleSessions(page: Page) {
 
 /** Release sessions the scenario left owned so later specs stay under the ownership limit. */
 export async function releaseIdleSessions(page: Page) {
+  // A reply that is still being passed on when a scenario ends is no failure of it.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   const response = await page.request.get('/api/sessions');
   if (!response.ok()) return;
   for (const row of await response.json()) {

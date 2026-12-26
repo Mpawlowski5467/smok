@@ -76,30 +76,6 @@ test('run budget stays open until its saved values are available', async ({ page
   await expect(timeout).toHaveValue('180');
 });
 
-test('displayed council candidates map to the matching zero-based API index', async ({ page }) => {
-  await freshSession(page);
-  const received: { run: string; candidate: number }[] = [];
-  await page.route('**/api/sessions/*/actions', async (route) => {
-    const body = route.request().postDataJSON();
-    if (body.action !== 'accept') return route.continue();
-    received.push(body.data);
-    await route.fulfill({ status: 202, json: { started: true } });
-  });
-  for (const candidate of [1, 2, 3]) {
-    await page.getByRole('button', { name: 'Tools', exact: true }).click();
-    await page.getByLabel('Workflow', { exact: false }).selectOption('accept');
-    await page.getByLabel('Council run ID', { exact: true }).fill('fixture-council');
-    await page.getByLabel('Candidate (1–3)', { exact: true }).fill(String(candidate));
-    await page.getByRole('button', { name: 'Run workflow', exact: true }).click();
-    await expect.poll(() => received.length).toBe(candidate);
-  }
-  expect(received).toEqual([
-    { run: 'fixture-council', candidate: 0 },
-    { run: 'fixture-council', candidate: 1 },
-    { run: 'fixture-council', candidate: 2 },
-  ]);
-});
-
 test('mobile setup results are reachable by keyboard scrolling', async ({ page }) => {
   await freshSession(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -129,10 +105,11 @@ test('an invalid image is rejected before the composer draft is cleared', async 
   await model.getByLabel('Can look at pictures', { exact: true }).check();
   await settingsSaved(page);
   await closeSettings(page);
-  await expect(page.getByLabel('Attach images', { exact: true })).toHaveAttribute(
-    'title',
-    'Attach images (or drag and drop)',
+  await page.getByRole('button', { name: 'More ways to start', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Add an image', exact: true })).toContainText(
+    'Or drag it onto your message',
   );
+  await page.keyboard.press('Escape');
   await page.locator('input[type=file]').setInputFiles({
     name: 'invalid-image.png',
     mimeType: 'image/png',

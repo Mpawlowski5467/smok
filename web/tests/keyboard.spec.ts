@@ -32,12 +32,11 @@ test('Esc stops the running turn from the composer or the transcript, and nowher
   // Focus elsewhere in the page: the session search keeps Esc for itself.
   await page.getByRole('textbox', { name: 'Search sessions' }).focus();
   await page.keyboard.press('Escape');
-  // An open dialog closes on Esc and the turn keeps running.
-  await page.getByRole('button', { name: 'Open workbench', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  // A page over the chat closes on Esc and the turn keeps running.
+  await page.getByRole('button', { name: 'Tasks and notes', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks and notes' })).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Open workbench', exact: true })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks and notes' })).toHaveCount(0);
   // So does the command palette.
   await composer.focus();
   await page.keyboard.press(`${modifier}+k`);
@@ -84,7 +83,8 @@ test('the command palette lists actions, filters, and is fully keyboard operable
     'Switch to Plan mode',
     'Switch to Build mode',
     'Open settings',
-    'Open workbench',
+    'Compare two models',
+    'Tasks and notes',
     'Compact context',
     'Focus the message box',
   ])
@@ -185,9 +185,28 @@ test('palette commands open panels, start chats and switch to recent sessions', 
   await run('allow rules');
   await expect(title).toHaveText('Permissions');
 
-  await run('workbench');
-  await expect(page.locator('.workbench')).toBeVisible();
+  // The old name still finds what used to be under it, and one page replaces the other.
+  await page.keyboard.press(`${modifier}+k`);
+  await search.fill('workbench');
+  for (const label of [
+    'Compare two models',
+    'Get a second opinion',
+    'Run an experiment',
+    'Hand off to another app',
+    'Tasks and notes',
+  ])
+    await expect(palette.getByRole('option', { name: label })).toBeVisible();
+  await search.fill('experiment');
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Run an experiment');
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await run('second opinion');
+  await expect(title).toHaveText('Get a second opinion');
+  await page.getByRole('button', { name: 'Back to chat', exact: true }).click();
+
   // The shortcut does not stack a palette on top of a dialog.
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press(`${modifier}+k`);
   await expect(palette).toHaveCount(0);
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openReview } from './support/review';
+import { startFrom } from './support/work';
 import { closeSettings, openSettings } from './support/settings';
 
 async function freshSession(page: Page) {
@@ -18,6 +19,21 @@ const missingGit = {
   can_initialize: true,
   message: 'Initialize Git before running a model council or an edit worker.',
 };
+const fixtureModel = (name: string) => ({
+  selector: `fixture/${name}`,
+  name: `fixture/${name}`,
+  model: name,
+  label: name,
+  provider: 'fixture',
+  provider_label: 'Fixture',
+  engine: 'smok',
+  source: 'local',
+  available: true,
+  selectable: true,
+  kind: 'chat',
+  tools: true,
+  runtime: { status: 'untested' },
+});
 const readyGit = { ready: true, can_initialize: false, message: 'Git is ready.' };
 
 test.afterEach(async ({ page }) => {
@@ -33,7 +49,20 @@ test.afterEach(async ({ page }) => {
   }
 });
 
-test('council waits for explicit Git initialization and keeps the task draft', async ({ page }) => {
+const comparison = async (page: Page, task: string) => {
+  await page.route('**/api/model-catalog**', (route) =>
+    route.fulfill({ json: { models: ['one', 'two'].map(fixtureModel), sources: [] } }),
+  );
+  await page.reload();
+  const work = await startFrom(page, 'Compare two models');
+  await page.getByLabel('What should they do?', { exact: true }).fill(task);
+  await page.getByLabel('Which command shows that it works?').fill('python -m pytest');
+  for (const name of ['one', 'two'])
+    await work.getByRole('checkbox', { name: new RegExp(`^${name}`) }).check();
+  return { work, start: work.getByRole('button', { name: 'Compare them', exact: true }) };
+};
+
+test('a comparison waits for explicit Git initialization and keeps the draft', async ({ page }) => {
   await freshSession(page);
   let initializations = 0;
   let release!: () => void;
@@ -51,38 +80,38 @@ test('council waits for explicit Git initialization and keeps the task draft', a
     actions.push(route.request().postDataJSON());
     await route.fulfill({ status: 202, json: { started: true } });
   });
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  await page.getByLabel('Workflow', { exact: false }).selectOption('council');
-  await expect(page.getByRole('status')).toContainText(missingGit.message);
-  await page
-    .getByRole('textbox', { name: 'Task', exact: true })
-    .fill('Compare repairs for the parser.');
-  await page.getByLabel('Check command (required)', { exact: true }).fill('python -m pytest');
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeDisabled();
+  const { work, start } = await comparison(page, 'Compare repairs for the parser.');
+  await expect(work.getByText(missingGit.message, { exact: true })).toBeVisible();
+  await expect(start).toBeDisabled();
   expect(initializations).toBe(0);
   expect(actions).toEqual([]);
+  const initialize = page.getByRole('button', {
+    name: 'Initialize Git for this project',
+    exact: true,
+  });
   try {
-    await page
-      .getByRole('button', { name: 'Initialize Git for this project', exact: true })
-      .click();
+    await initialize.click();
     await expect.poll(() => initializations).toBe(1);
-    await expect(
-      page.getByRole('button', { name: 'Initialize Git for this project', exact: true }),
-    ).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeDisabled();
+    await expect(initialize).toBeDisabled();
+    await expect(start).toBeDisabled();
   } finally {
     release();
   }
-  await expect(page.getByRole('status')).toContainText('Git is ready.');
-  await expect(page.getByRole('textbox', { name: 'Task', exact: true })).toHaveValue(
+  // Once everything is ready there is nothing left to say about Git.
+  await expect(initialize).toHaveCount(0);
+  await expect(page.getByLabel('What should they do?', { exact: true })).toHaveValue(
     'Compare repairs for the parser.',
   );
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: 'Run workflow', exact: true }).click();
+  await expect(start).toBeEnabled();
+  await start.click();
   await expect.poll(() => actions.length).toBe(1);
-  expect(actions[0]).toMatchObject({
+  expect(actions[0]).toEqual({
     action: 'council',
-    data: { task: 'Compare repairs for the parser.', check: 'python -m pytest' },
+    data: {
+      task: 'Compare repairs for the parser.',
+      models: ['fixture/one', 'fixture/two'],
+      check: 'python -m pytest',
+    },
   });
   expect(initializations).toBe(1);
 });
@@ -102,20 +131,20 @@ test('Git initialization failure preserves inputs and offers an explicit retry',
       });
     return route.fulfill({ json: readyGit });
   });
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  await page.getByLabel('Workflow', { exact: false }).selectOption('council');
-  await page
-    .getByRole('textbox', { name: 'Task', exact: true })
-    .fill('Keep this task through setup.');
-  await page.getByRole('button', { name: 'Initialize Git for this project', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('A task is running.');
-  await expect(page.getByRole('textbox', { name: 'Task', exact: true })).toHaveValue(
+  const { work, start } = await comparison(page, 'Keep this task through setup.');
+  const initialize = page.getByRole('button', {
+    name: 'Initialize Git for this project',
+    exact: true,
+  });
+  await initialize.click();
+  await expect(work.getByRole('alert')).toContainText('A task is running.');
+  await expect(page.getByLabel('What should they do?', { exact: true })).toHaveValue(
     'Keep this task through setup.',
   );
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Initialize Git for this project', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Run workflow', exact: true })).toBeEnabled();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(start).toBeDisabled();
+  await initialize.click();
+  await expect(start).toBeEnabled();
+  await expect(work.getByRole('alert')).toHaveCount(0);
   expect(attempts).toBe(2);
 });
 
@@ -292,8 +321,11 @@ test('verification distinguishes successful commands from current file attributi
 }) => {
   await freshSession(page);
   let current = true;
-  await page.route('**/api/sessions/*/verification', (route) =>
-    route.fulfill({
+  await page.route('**/api/sessions/*/verification', async (route) => {
+    const chat = await page.request.get(route.request().url().replace('/verification', ''));
+    const { workspace } = await chat.json();
+    const worker = { changed_files: [], diff: '', complete: true };
+    await route.fulfill({
       json: {
         checkpoint: null,
         checkpoints: [],
@@ -316,11 +348,14 @@ test('verification distinguishes successful commands from current file attributi
               : 'No current file attribution: source changed after this command.',
           },
         ],
-        workers: [],
+        workers: [
+          { ...worker, id: 'reader', workspace },
+          { ...worker, id: 'editor', workspace: '/fixture/copy' },
+        ],
         busy: false,
       },
-    }),
-  );
+    });
+  });
   const review = await openReview(page, 'Checks');
   await expect(review.getByRole('status').filter({ hasText: 'successful command' })).toContainText(
     'Read what they test before you rely on them.',
@@ -338,4 +373,8 @@ test('verification distinguishes successful commands from current file attributi
   await expect(page.locator('.verification-check')).toContainText(
     'source changed after this command',
   );
+  // A helper that only read worked in the project itself, so it has no copy to show.
+  await review.getByRole('tab', { name: /^Changes/ }).click();
+  await expect(review.getByText('/fixture/copy', { exact: true })).toBeVisible();
+  await expect(review.locator('.review-fold')).toHaveCount(1);
 });

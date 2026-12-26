@@ -10,7 +10,7 @@
 | --- | --- |
 | [Setup and troubleshooting](setup.md) | First task, diagnostics, model discovery, common fixes, and local release checks. |
 | [Model connections](connections.md) | API providers, native Codex and Claude Code sign-in, model discovery, and billing boundaries. |
-| [Workbench](workbench.md) | Durable tasks, decisions, comparison experiments, browser evidence, promises, and reviewed engine handoffs. |
+| [Tasks, comparisons, experiments and hand-offs](workbench.md) | What used to be the Workbench: durable tasks and questions, comparing models, experiments, browser evidence, kept checks, and reviewed hand-offs. |
 | [Provider capability evidence](provider-capabilities.md) | Implemented routes, tested behavior, and live validation still needed. |
 | [Experimental project setup](project-setup.md) | Review a pinned Python/Node setup plan, execute an explicit functional check, and replay it. |
 | [CLI and configuration](cli.md) | Commands, providers, permissions, context, budgets, sessions, tools, and undo. |

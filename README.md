@@ -125,7 +125,7 @@ before relying on it in CI.
 Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs. Sign in through the
 official Codex or Claude Code installation, then choose that account's model in
 **Active model**. Switching models keeps the same chat, context, permissions,
-Workbench, and workspace tools. Account responses appear when each structured
+tasks, and workspace tools. Account responses appear when each structured
 model call completes; CLI retries and token/output allowances are not provider hard
 caps, and subscription usage has no Smok dollar price. These account routes never
 fall back to API billing. Separate native runs remain an explicit advanced option. See

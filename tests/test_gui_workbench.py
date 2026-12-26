@@ -6,7 +6,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from test_gui import ORIGIN, login, setup, wait_for
+from test_gui import ORIGIN, Model, login, setup, wait_for
 from test_gui_connections import NativeFixture
 
 from smok.gui.workbench import Runtime
@@ -132,6 +132,8 @@ def test_promise_result_survives_restart_and_becomes_stale(workbench):
     result = wait_run(client, started["id"])
     assert result["status"] == "verified" and result["result"]["status"] == "passed"
     current = client.get("/api/workbench").json()
+    # The list of tasks calls it what the app calls it.
+    assert [task["title"] for task in current["tasks"]] == ["Try out a check"]
     assert current["promises"][0]["stale"] is False
     assert current["tasks"][-1]["status"] == "verified"
     dependency = service.workbench.mutate(
@@ -205,6 +207,7 @@ def test_consultation_sends_only_exact_reviewed_payload_and_never_tools(workbenc
     system, messages, tools = Consultation.calls[0]
     assert len(messages) == 1 and messages[0].content[0].text == prompt and tools == []
     assert "PRIVATE_WORKSPACE_CONTENT" not in system
+    assert service.workbench.snapshot()["tasks"][0]["title"] == "Get a second opinion"
     Consultation.request_tool = True
     response = client.post("/api/workbench/continue", json=body)
     result = wait_run(client, response.json()["id"])
@@ -306,3 +309,40 @@ def test_native_start_failure_does_not_leave_running_receipt(workbench):
     assert response.status_code == 409
     assert service.owned(session).verification["completion"] == "error"
     assert service.workbench.snapshot()["tasks"][0]["status"] == "failed"
+
+
+def test_second_opinion_comes_from_the_chosen_model_only_this_time(tmp_path):
+    asked = []
+
+    class Recorded(Model):
+        async def stream(self, system, messages, tools):
+            asked.append(self.name)
+            async for event in super().stream(system, messages, tools):
+                yield event
+
+    service, app = setup(tmp_path, Recorded)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        identifier = client.post("/api/sessions", json={}).json()["id"]
+        session = service.sessions[identifier]
+        client.patch(f"/api/sessions/{identifier}", json={"permissions": "full-auto"})
+
+        def ask(**data):
+            response = client.post(
+                f"/api/sessions/{identifier}/actions",
+                json={"action": "oracle", "data": {"question": "Is it safe?", **data}},
+            )
+            assert response.status_code == 202, response.text
+            view = wait_for(client, identifier, lambda v: not v["busy"])
+            return view["events"]
+
+        results = [e["data"] for e in ask(model="local/other") if e["type"] == "action_result"]
+        answer = json.loads(results[-1]["content"])
+        assert (answer["model"], answer["summary"]) == ("local/other", "The workspace is ready.")
+        assert asked == ["local/other"]
+        # The choice is not kept, and a name that is not a model says so before anything is sent.
+        assert session.team.chosen == {}
+        errors = [e["data"]["message"] for e in ask(model="nowhere") if e["type"] == "error"]
+        assert errors and asked == ["local/other"]
+        assert session.team.chosen == {}
+        assert session.team.routed("oracle").name == "local/gui-test"

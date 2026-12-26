@@ -107,8 +107,14 @@ async def test_council_selects_passing_candidate_and_accept_guards_changes(tmp_p
     events = [
         e async for e in council(team, "Set the answer", ["local/good", "local/bad"], check=check)
     ]
+    started = next(e.data for e in events if e.type == "council_started")
+    assert started["task"] == "Set the answer"
+    assert started["models"] == ["local/good", "local/bad"]
     report = next(e.data for e in events if e.type == "council_finished")
     assert report["selected"] == 0, json.dumps(report["candidates"])
+    # A chat without these events still knows what there is to choose from.
+    row = next(row for row in team.listing()["runs"] if row["id"] == report["id"])
+    assert (row["kind"], row["task"], row["versions"]) == ("council", "Set the answer", 2)
     assert report["candidates"][0]["check"]["ok"]
     assert not report["candidates"][1]["check"]["ok"]
     assert (tmp_path / "calc.py").read_text() == "answer = 0\n"
@@ -117,7 +123,9 @@ async def test_council_selects_passing_candidate_and_accept_guards_changes(tmp_p
     with pytest.raises(ToolError, match="changed since"):
         await accept(team, report["id"], 0)
     (tmp_path / "new.txt").unlink()
-    await accept(team, report["id"], 0)
+    accepted = await accept(team, report["id"], 0)
+    # The point that undo goes back to belongs to this step.
+    assert accepted.data["checkpoint"] == agent.checkpoints.list()[0]["id"]
     assert (tmp_path / "calc.py").read_text() == "answer = 42\n"
     assert (tmp_path / ".git/index").read_bytes() == index
     await agent.undo()

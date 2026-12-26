@@ -95,6 +95,13 @@ export type WorkbenchRun = {
   kind: string;
   status: string;
   session_id: string;
+  /** For a hand-off: the app that carries on. */
+  engine?: string;
+  /** For a consultation: the model that was asked. */
+  model?: string;
+  command?: string;
+  promise_id?: string;
+  finished_at?: string;
   task_id?: string;
   started_at?: string;
   result?: Data;
@@ -121,6 +128,8 @@ export type WorkbenchSnapshot = {
     title: string;
     options: string[];
     resolution: string | null;
+    reason?: string;
+    task_id?: string;
     source?: string;
   }[];
   promises: {

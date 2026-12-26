@@ -16,11 +16,14 @@ import { AcceptanceNotes } from './AcceptanceNotes';
 import { ApprovalActions, PendingChange, type ApprovalReview, type Decide } from './Approval';
 import { FileChanges } from './DiffView';
 import { RequiredChecks } from './RequiredChecks';
+import { Goals, KeptChecks, type ProjectActions } from './work/ProjectChecks';
+import { useWork } from '@/hooks/useProjectWork';
 import { useVerification } from '@/hooks/useVerification';
 import type { SmokEvent, VerificationReport } from '@/lib/api';
 import { partialAcceptance } from '@/lib/diff';
 import { overallCheck, type CheckState } from '@/lib/required-checks';
 import './review.css';
+import './work/work.css';
 
 export type ReviewTab = 'changes' | 'checks' | 'context';
 export type Checkpoint = { id: number; undone?: boolean; abandoned?: boolean; changes?: unknown[] };
@@ -232,6 +235,7 @@ export function ReviewPanel({
   id,
   busy,
   editable,
+  workspace,
   connected,
   events,
   checkpoints,
@@ -244,11 +248,14 @@ export function ReviewPanel({
   restore,
   branch,
   runChecks,
+  project,
   context,
 }: {
   id: string;
   busy: boolean;
   editable: boolean;
+  /** The project folder this chat works in. */
+  workspace?: string;
   connected: boolean;
   events: SmokEvent[];
   checkpoints: Checkpoint[];
@@ -262,6 +269,8 @@ export function ReviewPanel({
   branch: (checkpoint: number) => void;
   /** Ask the model to run these commands again. */
   runChecks: (commands: string[]) => void;
+  /** For the checks and goals that belong to the project. */
+  project: ProjectActions;
   context: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -276,6 +285,7 @@ export function ReviewPanel({
     busy,
     checkpoints.map((item) => `${item.id}${item.undone ? 'u' : ''}`).join(),
   );
+  const { snapshot, issue: projectIssue } = useWork();
   const written = useMemo(() => (busy ? writtenSoFar(events) : []), [busy, events]);
   const required = report?.required_checks;
   // Without a report nothing is known, which is not the same as having no checks.
@@ -288,6 +298,8 @@ export function ReviewPanel({
         : 'loading';
   const pendingChange = !!approval.item?.diff;
   const files = report?.changed_files || [];
+  // One that only reads works in the project itself, so it has no copy to look at.
+  const copies = (report?.workers || []).filter((worker) => worker.workspace !== workspace);
   const undone = report?.action === 'undo';
   const canUndo = checkpoints.some(
     (item) => !item.undone && !item.abandoned && !!item.changes?.length,
@@ -388,7 +400,7 @@ export function ReviewPanel({
               )}
             </section>
           )}
-          {!!report?.workers?.length && <Workers workers={report.workers} />}
+          {copies.length > 0 && <Workers workers={copies} />}
         </>
       )}
       <Checkpoints
@@ -442,6 +454,17 @@ export function ReviewPanel({
             </>
           )}
           <p className="muted">{report.detail}</p>
+        </>
+      )}
+      {projectIssue && (
+        <p role="alert" className="text-danger">
+          {projectIssue}
+        </p>
+      )}
+      {snapshot && (
+        <>
+          <KeptChecks snapshot={snapshot} actions={project} />
+          <Goals snapshot={snapshot} report={busy ? undefined : report} actions={project} />
         </>
       )}
       <AcceptanceNotes id={id} />

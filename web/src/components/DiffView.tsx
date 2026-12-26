@@ -69,12 +69,15 @@ function FileChange({ file, open }: { file: DiffFile; open: boolean }) {
 export const FileChanges = memo(function FileChanges({
   diff,
   paths,
+  only,
 }: {
   diff: string;
   paths: string[];
+  /** Leave out every other file of the diff. */
+  only?: string[];
 }) {
   const files = useMemo(() => {
-    const parsed = parseDiff(diff);
+    const parsed = parseDiff(diff).filter((file) => !only || only.includes(file.path));
     const shown = new Set(parsed.map((file) => file.path));
     const rest = paths
       .filter((path) => !shown.has(path))
@@ -87,7 +90,7 @@ export const FileChanges = memo(function FileChanges({
         sections: [],
       }));
     return [...parsed, ...rest];
-  }, [diff, paths]);
+  }, [diff, paths, only]);
   // A long list starts folded, so the file names can be read first.
   return files.map((file, index) =>
     file.path || file.sections.length ? (

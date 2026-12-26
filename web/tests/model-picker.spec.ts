@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
 import { openReview } from './support/review';
+import { backToChat, startFrom } from './support/work';
 import { closeSettings, openModelSettings, settingsPage, settingsSaved } from './support/settings';
 
 function choice(selector: string, overrides: Record<string, unknown> = {}) {
@@ -264,7 +265,7 @@ for (const selector of ['native:codex:gpt-fixture', 'native:claude-code:sonnet']
       'data-session-id',
       fixture.id,
     );
-    for (const name of ['Open workbench', 'Review', 'Share session', 'Tools'])
+    for (const name of ['More ways to start', 'Review', 'Share session', 'Tools'])
       await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
     await expect(page.getByLabel('Session permission mode', { exact: true })).toBeEnabled();
     await openReview(page, 'Context');
@@ -294,7 +295,7 @@ for (const selector of ['native:codex:gpt-fixture', 'native:claude-code:sonnet']
   });
 }
 
-test('switching providers preserves transcript and draft and offers account models in Workbench', async ({
+test('switching providers preserves transcript and draft and offers account models for a second opinion', async ({
   page,
 }) => {
   const fixture = await pickerFixture(page);
@@ -321,21 +322,25 @@ test('switching providers preserves transcript and draft and offers account mode
       'Remember this shared conversation marker.',
     );
   }
-  await page.getByRole('button', { name: 'Open workbench', exact: true }).click();
-  await expect(page.getByLabel('Scope constraints, one per line', { exact: true })).toBeEnabled();
-  await page.getByRole('tab', { name: 'Handoff', exact: true }).click();
-  await page.getByLabel('Packet purpose', { exact: true }).selectOption('consultation');
+  const work = await startFrom(page, 'Get a second opinion');
+  const answers = work.getByLabel('Who should answer?', { exact: true });
+  for (const selector of ['native:codex:gpt-fixture', 'native:claude-code:sonnet'])
+    await expect(answers.locator(`option[value="${selector}"]`)).toHaveCount(1);
+  await expect(answers.locator('option[value="ollama/embedding-fixture:latest"]')).toHaveCount(0);
+  // The model that is already answering here is offered last, and says so.
+  await expect(answers.locator('option').last()).toContainText('the one this chat uses');
+  await page.getByRole('radio', { name: /^Only what I send/ }).check();
   await page
-    .getByLabel('Synthetic example and focused question', { exact: true })
+    .getByLabel('What do you want to know?', { exact: true })
     .fill('Explain a small synthetic example.');
-  await page.getByRole('button', { name: 'Preview exact payload', exact: true }).click();
-  const destination = page.getByLabel('Destination model', { exact: true });
+  await page.getByRole('button', { name: 'Show me the message', exact: true }).click();
+  const destination = work.getByLabel('Model', { exact: true });
   for (const selector of ['native:codex:gpt-fixture', 'native:claude-code:sonnet'])
     await expect(destination.locator(`option[value="${selector}"]`)).toHaveCount(1);
   await expect(destination.locator('option[value="ollama/embedding-fixture:latest"]')).toHaveCount(
     0,
   );
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await backToChat(page);
   await expect(composer).toHaveValue('Keep this next draft through provider switches.');
 });
 

@@ -3,6 +3,7 @@ import { Check, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { DiffLines, EditBlock } from './DiffView';
 import type { Data } from '@/lib/api';
+import { letter } from '@/lib/comparison';
 import { approvalDiffLimit, parseDiff, reviewableHunks } from '@/lib/diff';
 import './review.css';
 
@@ -43,7 +44,14 @@ export function useApprovalReview(pending: Data[]) {
 }
 export type ApprovalReview = ReturnType<typeof useApprovalReview>;
 
+/** The question for another model, or nothing if this request is something else. */
+const asked = (item: Data): string | undefined =>
+  item.name === 'oracle' && typeof item.arguments?.question === 'string'
+    ? item.arguments.question
+    : undefined;
+
 export function approvalTitle(item: Data) {
+  if (asked(item)) return `Ask ${item.extension?.model || 'another model'} for a second opinion?`;
   if (item.diff)
     return `${String(item.diff).startsWith('--- /dev/null') ? 'Create' : 'Change'} ${item.path || 'this file'}?`;
   if (typeof item.arguments?.command === 'string')
@@ -56,6 +64,16 @@ export function approvalTitle(item: Data) {
 /** Always given in full: the card scrolls instead of cutting a command short. */
 function Request({ item }: { item: Data }) {
   const { command, ...rest } = item.arguments || {};
+  const question = asked(item);
+  if (question)
+    return (
+      <>
+        <pre className="approval-command" tabIndex={0}>
+          {question}
+        </pre>
+        <p>It can read this project’s files. It can’t change them.</p>
+      </>
+    );
   if (typeof command === 'string')
     return (
       <>
@@ -176,6 +194,8 @@ export function ApprovalCard({
   onShowChanges: () => void;
 }) {
   const { item, id, waiting, edits } = review;
+  // One of several models that are compared asks for its own copy, not for the project.
+  const copy = /\/runs\/[^/]+\/candidate-(\d+)$/.exec(item?.workspace || '')?.[1];
   const cut = typeof item?.diff === 'string' && item.diff.length >= approvalDiffLimit;
   return (
     <>
@@ -189,6 +209,12 @@ export function ApprovalCard({
               <h2>{approvalTitle(item)}</h2>
               {waiting > 1 && <span>1 of {waiting} waiting</span>}
             </div>
+            {copy && (
+              <p>
+                Version {letter(Number(copy))} asks this for its own copy. Your files stay as they
+                are.
+              </p>
+            )}
             {item.diff ? (
               <p>
                 {edits

@@ -57,6 +57,16 @@ export function toolActivity(data: Data) {
   return { label: labels[name] || name.replaceAll('_', ' '), detail: toolDetail(data) };
 }
 
+/** A second opinion that you asked for yourself, not one the model asked for in its turn. */
+function alone(events: SmokEvent[], index: number) {
+  if (events[index].type !== 'worker_started' || events[index].data.role !== 'oracle') return false;
+  const before = events
+    .slice(0, index)
+    .reverse()
+    .find((event) => ['turn_started', 'council_started', 'turn_finished'].includes(event.type));
+  return !before || before.type === 'turn_finished';
+}
+
 /** Derive activity only from observed events in the latest main-agent turn. */
 export function turnActivity(
   events: SmokEvent[],
@@ -67,7 +77,7 @@ export function turnActivity(
   const main = events.filter((event) => !event.data.worker);
   let startIndex = -1;
   for (let i = main.length - 1; i >= 0; i--) {
-    if (main[i].type === 'turn_started') {
+    if (['turn_started', 'council_started'].includes(main[i].type) || alone(main, i)) {
       startIndex = i;
       break;
     }
@@ -99,7 +109,19 @@ export function turnActivity(
   let phase: ActivityPhase = 'waiting';
   let label = 'Waiting for the model';
   let detail = 'Activity will appear as Smok works.';
-  if (!busy) {
+  const comparing = start?.type === 'council_started';
+  const asking = start?.type === 'worker_started';
+  const answer = asking && reverse.find((event) => event.type === 'worker_finished');
+  if (!busy && asking) {
+    phase = answer && answer.data.reason === 'complete' ? 'complete' : 'stopped';
+    label = phase === 'complete' ? 'Finished' : 'Stopped';
+    detail = phase === 'complete' ? 'The second opinion is here' : 'No second opinion arrived';
+  } else if (!busy && comparing && ['complete', 'no_candidate'].includes(finish?.data.reason)) {
+    phase = 'complete';
+    label = 'Finished';
+    detail =
+      finish!.data.reason === 'complete' ? 'The versions are ready' : 'No version passed the check';
+  } else if (!busy) {
     phase =
       finish?.data.reason === 'complete'
         ? 'complete'
@@ -130,6 +152,14 @@ export function turnActivity(
     phase = 'error';
     label = 'Needs attention';
     detail = String(error.data.message || 'The run reported an error.');
+  } else if (asking) {
+    phase = 'working';
+    label = 'Getting a second opinion';
+    detail = `Asking ${start.data.model || 'another model'}.`;
+  } else if (comparing && !finish) {
+    phase = 'working';
+    label = 'Comparing models';
+    detail = 'Each one works in its own copy.';
   } else if (activeCalls.length) {
     phase = 'working';
     ({ label, detail } = toolActivity(activeCalls.at(-1)!.data));

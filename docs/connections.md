@@ -21,7 +21,7 @@ missing, its row gives the installation command; Smok does not install it or col
 
 Selecting a local, API, OpenAI account, or Anthropic account model keeps the same
 composer, conversation, draft, Review panel, and workspace. Smok continues to run
-its tool, approval, checkpoint, budget, and workflow loop. Workbench and the other
+its tool, approval, checkpoint, budget, and workflow loop. Tasks, comparisons and the other
 chat controls remain available. Selecting a model in a saved chat resumes that
 chat when its writer lock is available; selection itself never starts generation.
 **Run a task inside Codex or Claude Code**, at the bottom of the page, remains an explicit
@@ -60,7 +60,7 @@ No sign-in action performs model generation.
 | --- | --- | --- | --- |
 | Smok chat with a local model | Smok | Local server; no hosted subscription required | Smok tools, approvals, budgets, journals, checkpoints, and verification view |
 | Smok chat with a hosted API | Smok | Your provider API key and account; API charges or account credits apply | The same Smok controls, within the documented execution limits |
-| Smok chat with a connected subscription | Smok, using the official unmodified Codex or Claude Code CLI as its model transport | The CLI's own subscription sign-in; no API billing fallback | The same chat history, Smok tools, approvals, checkpoints, Workbench, and workflows; token/output accounting limits are described below |
+| Smok chat with a connected subscription | Smok, using the official unmodified Codex or Claude Code CLI as its model transport | The CLI's own subscription sign-in; no API billing fallback | The same chat history, Smok tools, approvals, checkpoints, tasks, and workflows; token/output accounting limits are described below |
 | Advanced native agent run | The installed, unmodified Codex CLI or Claude Code | The CLI's own sign-in and your account's entitlements or explicitly enabled API billing | A separate run with native permissions; it is not a Smok chat or Smok checkpoint |
 
 Choose **Run a task inside Codex or Claude Code** explicitly for the last path. It has its own permission

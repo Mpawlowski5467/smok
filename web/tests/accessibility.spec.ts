@@ -66,20 +66,23 @@ test('keyboard focus shows a ring on buttons and returns to the opener when a di
   await expect(review).toBeFocused();
   expect(await ring('Review')).toBe('solid 2px');
   expect(await ring('Share session')).not.toBe('solid 2px');
-  for (const label of ['New session', 'Settings', 'Open workbench']) {
+  for (const label of ['New session', 'Settings', 'Tasks and notes']) {
     await page.getByRole('button', { name: label, exact: true }).focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     expect(await ring(label), label).toBe('solid 2px');
   }
 
-  const workbench = page.getByRole('button', { name: 'Open workbench', exact: true });
-  await workbench.focus();
+  // A page over the chat takes focus to its title and gives it back to what opened it.
+  const tasks = page.getByRole('button', { name: 'Tasks and notes', exact: true });
+  await tasks.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks and notes' })).toBeFocused();
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(workbench).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks and notes' })).toHaveCount(0);
+  await expect(tasks).toBeFocused();
 
   // Settings has sections, and still returns to the control that opened it.
   const settings = page.getByRole('button', { name: 'Settings', exact: true });

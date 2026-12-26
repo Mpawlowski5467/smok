@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveSession, releaseIdleSessions } from './support/live-session';
 import { openReview } from './support/review';
+import { backToChat, openTasks, startFrom } from './support/work';
 
 test.afterEach(async ({ page }) => releaseIdleSessions(page));
 
@@ -111,25 +112,30 @@ test('real checks require shell approval and report unmet and passing turns sepa
     'Not run',
   );
   await page.screenshot({ path: testInfo.outputPath('required-checks-receipt.png') });
-  await page.getByRole('button', { name: 'Open workbench' }).click();
-  const task = page
-    .locator('.wb-task')
+  const work = await openTasks(page);
+  const task = work
+    .locator('.setting-row')
     .filter({ hasText: 'Run the required checks fixture.' })
     .last();
-  await expect(task).toContainText('Continue in Build to require these checks again');
+  await expect(task).toContainText('From the last attempt');
+  await expect(task).toContainText('These have to pass again when you continue it in Build.');
   await expect(task.locator('.check-results')).toContainText('1 of 2 passed');
-  const taskId = (await task.getAttribute('id'))!.replace('wb-task-', '');
-  await page.getByRole('tab', { name: 'Review', exact: true }).click();
-  await expect(
-    page.getByRole('tabpanel', { name: 'Review' }).locator('.check-results'),
-  ).toContainText('1 of 2 passed');
-  await page.getByRole('tab', { name: 'Handoff', exact: true }).click();
-  await page.getByLabel('Continue task (optional)').selectOption(taskId);
-  await page.getByRole('button', { name: 'Preview exact payload' }).click();
-  const handoff = page.getByRole('tabpanel', { name: 'Handoff' });
-  await expect(handoff.locator('.check-results')).toContainText('printf missing');
-  await expect(handoff).toContainText('Smok includes these commands in the model request');
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  // Review stays beside the page and shows the same result.
+  await expect(receipt).toContainText('1 of 2 passed');
+  const snapshot = await page.request.get('/api/workbench').then((reply) => reply.json());
+  const taskId = snapshot.tasks.findLast(
+    (item: { title: string }) => item.title === 'Run the required checks fixture.',
+  ).id;
+  await backToChat(page);
+  const handOff = await startFrom(page, 'Hand off');
+  await page.getByRole('radio', { name: 'This chat in Smok', exact: true }).check();
+  await page.getByLabel('The task it belongs to (optional)', { exact: true }).selectOption(taskId);
+  await page.getByRole('button', { name: 'Show me the message', exact: true }).click();
+  await expect(handOff.locator('.work-outgoing')).toContainText('printf missing');
+  await expect(handOff).toContainText('Smok adds these to your message.');
+  await page.getByRole('radio', { name: 'Codex', exact: true }).check();
+  await expect(handOff).toContainText('Only Smok itself, in Build, can meet the checks');
+  await backToChat(page);
   await run('printf checked');
   await expect(page.locator('.chat-complete')).toBeVisible();
   await expect(page.locator('.check-results').last()).toContainText('1 of 1 passed');

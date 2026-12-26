@@ -56,6 +56,17 @@ one made while a turn is running waits and is saved when the turn ends. Choosing
 provider no longer opens its website by itself. An MCP server can be turned off without
 deleting it, and saving an unrelated setting no longer disconnects running ones.
 
+## Workbench moved to where it is used — 26 December 2026
+
+The Workbench window is gone. Its features are now where they are used: a **+** beside the
+message box opens a comparison of two models, a second opinion, an experiment or a
+hand-off; **Tasks and notes** in the sidebar holds tasks, questions, rules and notes; and
+**Review → Checks** holds the project's kept checks and what the work should do. Comparing
+models and asking for a second opinion moved there from **Tools** as well. A comparison
+shows both versions side by side, applies one with a click, and takes it out again with
+one undo. Questions from the model appear above the message box. The records in
+`.smok/workbench` and all commands are unchanged. See [the guide](workbench.md).
+
 ## Harness hardening — 30 November 2026
 
 **Context handling.** The repository outline and todo list are now sent after the

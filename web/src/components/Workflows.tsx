@@ -1,70 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
-import { api, type Data } from '@/lib/api';
+import { GitSetup, useGitSetup } from './work/GitSetup';
+import type { Data } from '@/lib/api';
 export function Workflows({
   view,
-  models,
   onClose,
   run,
 }: {
   view: Data;
-  models: Data[];
   onClose: () => void;
   run: (a: string, d: Data) => void;
 }) {
   const [action, setAction] = useState('review'),
     [text, setText] = useState(''),
     [role, setRole] = useState('explore'),
-    [selected, setSelected] = useState<string[]>([]),
     [check, setCheck] = useState(''),
     [name, setName] = useState(''),
     [base, setBase] = useState(''),
-    [candidate, setCandidate] = useState(1),
     [values, setValues] = useState<Data>({});
-  const [git, setGit] = useState<Data>(),
-    [gitBusy, setGitBusy] = useState(false),
-    [gitError, setGitError] = useState('');
-  const needsGit = action === 'council' || (action === 'delegate' && role === 'edit');
-  useEffect(() => {
-    if (!needsGit) return;
-    let alive = true;
-    setGit(undefined);
-    setGitError('');
-    api('/project/git')
-      .then((value) => {
-        if (alive) setGit(value);
-      })
-      .catch((error) => {
-        if (alive) setGitError(String(error));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [needsGit]);
-  const initializeGit = async () => {
-    setGitBusy(true);
-    setGitError('');
-    try {
-      setGit(await api('/project/git', 'POST'));
-    } catch (error) {
-      setGitError(String(error).replace(/^Error: /, ''));
-    } finally {
-      setGitBusy(false);
-    }
-  };
+  const needsGit = action === 'delegate' && role === 'edit';
+  const git = useGitSetup(needsGit);
   const submit = () => {
-    if (needsGit && !git?.ready) return;
+    if (!git.ready) return;
     let data: Data = {};
     if (action === 'review') data = { base };
-    if (action === 'oracle') data = { question: text };
     if (action === 'delegate') data = { tasks: [{ role, task: text }] };
-    if (action === 'council') data = { task: text, models: selected, check };
     if (action === 'start_process') data = { command: text };
     if (action === 'mcp') data = { name };
     if (['skill', 'recipe', 'command'].includes(action)) data = { name, arguments: text, values };
     if (action === 'replay') data = { session: name, base, check };
-    if (action === 'accept') data = { run: name, candidate: candidate - 1 };
     run(action, data);
     onClose();
   };
@@ -73,10 +38,7 @@ export function Workflows({
     ['reload', 'Reload extensions'],
     ['compact', 'Compact context'],
     ['handoff', 'Export handoff'],
-    ['oracle', 'Ask an oracle'],
     ['delegate', 'Delegate a task'],
-    ['council', 'Model council'],
-    ['accept', 'Accept council candidate'],
     ['replay', 'Replay a session'],
     ['start_process', 'Start background command'],
     ['mcp', 'Connect MCP server'],
@@ -92,20 +54,7 @@ export function Workflows({
       description="Run the same workflows available in the CLI."
     >
       <div className="settings-body">
-        {needsGit && (
-          <div role="status" className="event-banner">
-            <p>{git?.message || 'Checking Git setup…'}</p>
-            {git?.can_initialize && (
-              <>
-                <p>This creates local Git metadata. It does not stage, commit, or publish files.</p>
-                <Button disabled={gitBusy} onClick={initializeGit}>
-                  Initialize Git for this project
-                </Button>
-              </>
-            )}
-            {gitError && <p role="alert">{gitError}</p>}
-          </div>
-        )}
+        {needsGit && <GitSetup git={git} />}
         <label>
           Workflow
           <select
@@ -123,9 +72,7 @@ export function Workflows({
             ))}
           </select>
         </label>
-        {['oracle', 'delegate', 'council', 'start_process', 'skill', 'recipe', 'command'].includes(
-          action,
-        ) && (
+        {['delegate', 'start_process', 'skill', 'recipe', 'command'].includes(action) && (
           <label>
             {action === 'start_process'
               ? 'Command'
@@ -151,48 +98,15 @@ export function Workflows({
             <input value={base} onChange={(e) => setBase(e.target.value)} />
           </label>
         )}
-        {['replay', 'accept'].includes(action) && (
+        {action === 'replay' && (
           <label>
-            {action === 'replay' ? 'Session ID' : 'Council run ID'}
+            Session ID
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
         )}
-        {action === 'accept' && (
+        {action === 'replay' && (
           <label>
-            Candidate (1–3)
-            <input
-              type="number"
-              min="1"
-              max="3"
-              value={candidate}
-              onChange={(e) => setCandidate(+e.target.value)}
-            />
-          </label>
-        )}
-        {action === 'council' && (
-          <fieldset>
-            <legend>Select 2–3 model profiles</legend>
-            {models.map((m) => (
-              <label key={m.name} className="check">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(m.name)}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked
-                        ? [...selected, m.name]
-                        : selected.filter((v) => v !== m.name),
-                    )
-                  }
-                />
-                {m.name}
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {['replay', 'council'].includes(action) && (
-          <label>
-            Check command {action === 'council' ? '(required)' : '(optional)'}
+            Check command (optional)
             <input
               value={check}
               onChange={(e) => setCheck(e.target.value)}
@@ -265,18 +179,16 @@ export function Workflows({
             Creates an editable session summary in the workspace metadata folder.
           </p>
         )}
-        {action === 'accept' && (
-          <p className="muted">
-            Applies the selected candidate only if the source workspace still matches the council
-            baseline.
-          </p>
-        )}
+        <p className="muted">
+          Comparing models, second opinions, experiments and handing off to another app are under
+          the + beside the message.
+        </p>
       </div>
       <div className="dialog-footer">
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button disabled={needsGit && (!git?.ready || gitBusy)} onClick={submit}>
+        <Button disabled={!git.ready} onClick={submit}>
           Run workflow
         </Button>
       </div>

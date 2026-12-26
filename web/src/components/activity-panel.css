@@ -47,6 +47,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.activity-silent {
+  color: #e3c5b3;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: normal;
+}
 .activity-meta {
   display: grid;
   justify-items: end;

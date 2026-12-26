@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight, CircleAlert, Cpu, Pause, Terminal } from 'lucide-react';
 import type { Data, SmokEvent } from '../lib/api';
 import { toolActivity, turnActivity } from '../lib/activity';
+import { activityKey } from '../lib/polling';
 import './activity-panel.css';
 
 function duration(seconds: number) {
@@ -34,6 +35,11 @@ export function ActivityPanel({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [busy, activity.start?.data.started_at]);
+  // Silence is worth saying, but only when nobody is being waited for.
+  const moment = activityKey(events);
+  const [movedAt, setMovedAt] = useState(() => Date.now());
+  useEffect(() => setMovedAt(Date.now()), [moment, busy, pending.length]);
+  const silent = busy && !pending.length ? (now - movedAt) / 1000 : 0;
   // A fresh turn begins compact; opening notes never moves focus or forces a scroll.
   useEffect(() => {
     setOpen(false);
@@ -89,6 +95,13 @@ export function ActivityPanel({
           <span className="activity-detail" title={activity.detail}>
             {activity.detail}
           </span>
+          {silent >= 90 && (
+            <span className="activity-silent" role="status">
+              Nothing new for over{' '}
+              {silent < 120 ? 'a minute' : `${Math.floor(silent / 60)} minutes`}. It may still be
+              working; you can wait or stop it.
+            </span>
+          )}
         </span>
         <span className="activity-meta">
           {elapsed !== undefined && (

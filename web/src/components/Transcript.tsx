@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   CircleAlert,
+  Columns2,
   GitBranch,
   History,
   Minus,
@@ -20,8 +21,9 @@ import {
 import { Button } from './ui/button';
 import { CodeBlock, CopyButton } from './CodeBlock';
 import { RequiredChecks } from './RequiredChecks';
-import { toolDetail } from '@/lib/activity';
+import { toolArguments, toolDetail } from '@/lib/activity';
 import { number, type Data, type SmokEvent } from '@/lib/api';
+import { asked, letter } from '@/lib/comparison';
 import { partialAcceptance } from '@/lib/diff';
 import { recoveryRow } from '@/lib/turns';
 import './transcript-motion.css';
@@ -201,6 +203,7 @@ type RowProps = {
   branchFrom?: number;
   onEditBranch?: (checkpoint: number, prompt: string, checks?: string[]) => void;
   actionsDisabled?: boolean;
+  onOpenComparison?: (id: string) => void;
 };
 
 // Every prop is a primitive or an object whose identity survives a streamed token, so a
@@ -217,6 +220,7 @@ const Row = memo(function Row({
   branchFrom,
   onEditBranch,
   actionsDisabled = false,
+  onOpenComparison,
 }: RowProps) {
   const entrance = e.live ? ' transcript-live-entry' : '';
   const recovery = onRetry && (
@@ -383,11 +387,61 @@ const Row = memo(function Row({
         {recovery}
       </div>
     );
-  if (e.type === 'turn_finished' && e.data.reason !== 'complete')
+  // A comparison without a passing version says so itself.
+  if (e.type === 'turn_finished' && !['complete', 'no_candidate'].includes(e.data.reason))
     return (
       <div className={'muted turn-end' + entrance}>
         <span>Turn ended · {e.data.reason?.replaceAll('_', ' ')}</span>
         {recovery}
+      </div>
+    );
+  if (e.type === 'action_result' && e.data.action === 'oracle') {
+    const { model, summary, errors } = toolArguments(e.data.content);
+    return (
+      <section className={'second-opinion' + entrance} aria-label="Second opinion">
+        <strong>Second opinion{model ? ` from ${model}` : ''}</strong>
+        <Prose text={summary || errors?.[0] || 'It gave no answer.'} />
+      </section>
+    );
+  }
+  if (e.type === 'council_started')
+    return (
+      <article className={'message user-message' + entrance}>
+        <div className="avatar user-avatar">
+          <User size={16} />
+        </div>
+        <div className="message-body">
+          <div className="message-label">You asked {e.data.models?.length || 'several'} models</div>
+          <div className="user-text">{asked(e.data.task) || 'Compare their versions.'}</div>
+        </div>
+      </article>
+    );
+  if (e.type === 'council_finished') {
+    const passed = (e.data.candidates || []).filter((item: Data) => item.check?.ok).length;
+    return (
+      <div className={'event-banner comparison-banner' + entrance}>
+        <Columns2 size={16} aria-hidden="true" />
+        <span>
+          <strong>{e.data.candidates?.length || 'The'} versions are ready.</strong>{' '}
+          {passed === 0
+            ? 'None passed the check.'
+            : passed === 1
+              ? 'One passed the check.'
+              : `${passed} passed the check. Pick one.`}
+        </span>
+        {onOpenComparison && (
+          <Button variant="outline" size="sm" onClick={() => onOpenComparison(e.data.id)}>
+            See the versions
+          </Button>
+        )}
+      </div>
+    );
+  }
+  if (e.type === 'candidate_accepted')
+    return (
+      <div className={'event-banner comparison-banner' + entrance}>
+        <Columns2 size={16} aria-hidden="true" />
+        <span>Version {letter(Number(e.data.candidate) || 0)} is in your files.</span>
       </div>
     );
   if (e.type === 'checkpoint_restored')
@@ -437,15 +491,7 @@ const Row = memo(function Row({
         </div>
       </div>
     );
-  if (
-    [
-      'action_result',
-      'council_finished',
-      'shadow_finished',
-      'replay_finished',
-      'handoff_exported',
-    ].includes(e.type)
-  )
+  if (['action_result', 'shadow_finished', 'replay_finished', 'handoff_exported'].includes(e.type))
     return (
       <details className={'tool-call tool-motion' + entrance}>
         <summary>
@@ -469,6 +515,7 @@ export const Transcript = memo(function Transcript({
   onEditBranch,
   branchable,
   actionsDisabled = false,
+  onOpenComparison,
 }: {
   events: SmokEvent[];
   pending: Data[];
@@ -482,6 +529,8 @@ export const Transcript = memo(function Transcript({
   /** Checkpoints a branch can start from. */
   branchable?: ReadonlySet<number>;
   actionsDisabled?: boolean;
+  /** Shows the versions that several models made. */
+  onOpenComparison?: (id: string) => void;
 }) {
   // Derived once per change to the log, not once per composer keystroke.
   const { visible, results, diffs, perms, toolEndings, latestActivity, recovery, before } =
@@ -561,6 +610,7 @@ export const Transcript = memo(function Transcript({
             branchFrom={canBranch ? branchFrom : undefined}
             onEditBranch={canBranch ? onEditBranch : undefined}
             actionsDisabled={(recoverable || canBranch) && actionsDisabled}
+            onOpenComparison={e.type === 'council_finished' ? onOpenComparison : undefined}
           />
         );
       })}

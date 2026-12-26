@@ -7,7 +7,7 @@ release exit checks and future features.
 ## Engineering priorities for 15 December 2026
 
 The shared coding loop now supports [required checks](cli.md#required-checks) in
-Build prompts. The CLI, chat and Workbench distinguish a model finishing an answer
+Build prompts. The CLI, chat and task list distinguish a model finishing an answer
 from the selected commands passing on the observed files. An unmet check keeps
 the task in review. The next work should establish how reliably this helps people
 finish real tasks.

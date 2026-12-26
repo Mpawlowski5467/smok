@@ -175,7 +175,7 @@ class Workbench:
             fcntl.flock(descriptor, fcntl.LOCK_EX)
             state = self.snapshot()
             if revision is not None and state["revision"] != revision:
-                raise ValueError("Workbench changed in another window. Reload before saving.")
+                raise ValueError("This changed in another window. Look at it again, then save.")
             previous = copy.deepcopy(state)
             result = callback(state)
             if state != previous:

@@ -66,6 +66,8 @@ class Team:
         self.escalated = False
         self.primary = agent.config
         self.active_config = self.primary
+        # A model the user picked for one action, ahead of the configured routes.
+        self.chosen = {}
         self.root = agent.tools.workspace.root
         agent.tools.team = self
         # A configured lower shared cap remains in force across every role and workflow.
@@ -79,7 +81,7 @@ class Team:
             raise ValueError("Shadow mode requires a local model profile.")
 
     def routed(self, role):
-        name = self.config.routes.get(role)
+        name = self.chosen.get(role) or self.config.routes.get(role)
         return self.resolve(name) if name else self.primary
 
     def check_mode(self, name, args):
@@ -136,7 +138,14 @@ class Team:
                     continue
                 try:
                     report = json.loads(path.read_text())
-                    rows.append({k: report.get(k) for k in ("id", "kind", "selected", "report")})
+                    rows.append(
+                        {
+                            **{k: report.get(k) for k in ("id", "kind", "selected", "report")},
+                            "status": report.get("status"),
+                            "task": str(report.get("task") or "")[:300],
+                            "versions": len(report.get("candidates") or ()),
+                        }
+                    )
                     if report.get("kind") == "shadow" and report.get("eligible"):
                         scores.append(report["score"])
                 except (ValueError, OSError):

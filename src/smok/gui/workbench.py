@@ -36,6 +36,18 @@ class Mutation(Body):
     revision: int = Field(strict=True, ge=0)
 
 
+# What the app calls each experiment, also in the list of tasks.
+EXPERIMENTS = {
+    "hypotheses": "Test two explanations",
+    "undo": "Undo just one part",
+    "compare": "Check an earlier version",
+    "browser": "Try it in a browser",
+    "promise": "Try out a check",
+    "consumers": "Check what depends on this",
+    "failure": "Rehearse a failure",
+}
+
+
 class Experiment(Body):
     kind: Literal["compare", "hypotheses", "promise", "undo", "consumers", "failure", "browser"]
     data: dict = Field(default_factory=dict)
@@ -125,7 +137,7 @@ class Runtime:
     def view(self, identifier):
         self.path(identifier)
         if identifier not in self.runs:
-            raise ValueError("Workbench run is unavailable.")
+            raise ValueError("This run is no longer available.")
         if identifier not in self.tasks and self.runs[identifier]["status"] in ACTIVE:
             # Another live GUI owns this run. Read its new receipt instead of freezing
             # the watch-only state at this process's startup snapshot.
@@ -289,7 +301,7 @@ class Runtime:
                     **empty_report(completion=completion),
                     "task_id": run["task_id"],
                     "outcome": run["status"],
-                    "detail": "Workbench outcome: "
+                    "detail": "Outcome: "
                     + run["status"].replace("_", " ")
                     + ". Its separate evidence records the tested scope; "
                     "it does not verify all workspace contents.",
@@ -357,8 +369,7 @@ class Runtime:
                 run.update(
                     status="timed_out" if isinstance(exc, TimeoutError) else "failed",
                     error=(
-                        "The workbench run reached its time limit. "
-                        "Inspect its evidence before retrying."
+                        "The run reached its time limit. Inspect its evidence before retrying."
                         if isinstance(exc, TimeoutError)
                         else str(exc)[:2000]
                         if isinstance(exc, (ValueError, OSError))
@@ -378,7 +389,7 @@ class Runtime:
     async def cancel(self, identifier):
         self.path(identifier)
         if identifier not in self.runs:
-            raise ValueError("Workbench run is unavailable.")
+            raise ValueError("This run is no longer available.")
         task = self.tasks.get(identifier)
         if task:
             task.cancel()
@@ -428,7 +439,7 @@ def attach_workbench(app: FastAPI, service, origin):
             service.require_no_background_jobs()
             session = service.owned(body.session_id)
             if session.agent.tools.mode == "plan":
-                raise ValueError("Switch to Build mode before running a workbench experiment.")
+                raise ValueError("Switch to Build mode before running an experiment.")
             data = dict(body.data)
             promise_id = data.pop("promise_id", None)
             if promise_id:
@@ -467,7 +478,11 @@ def attach_workbench(app: FastAPI, service, origin):
                 blocked_origins=(origin,),
             )
             run = runtime.begin(
-                session, body.kind, promise_id=promise_id, command=data.get("command")
+                session,
+                body.kind,
+                title=EXPERIMENTS[body.kind],
+                promise_id=promise_id,
+                command=data.get("command"),
             )
             return runtime.launch(session, run, lambda: lab.run(body.kind, data, session.approve))
 
@@ -548,7 +563,8 @@ def attach_workbench(app: FastAPI, service, origin):
                     session,
                     "handoff",
                     task_id=body.task_id,
-                    title=f"Continue with {body.engine}",
+                    title="Continue with "
+                    + {"codex": "Codex", "claude-code": "Claude Code"}[body.engine],
                     engine=body.engine,
                 )
                 try:
@@ -590,7 +606,7 @@ def attach_workbench(app: FastAPI, service, origin):
                 session,
                 "consultation",
                 task_id=body.task_id,
-                title="Reviewed model consultation",
+                title="Get a second opinion",
                 model=config.name,
                 payload_sha256=hashlib.sha256(body.prompt.encode()).hexdigest(),
             )

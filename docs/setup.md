@@ -93,7 +93,7 @@ plaintext fallback. Environment-only credentials remain supported.
 
 ## Optional browser lab
 
-The Workbench browser experiment requires the optional Python Playwright package
+The browser experiment requires the optional Python Playwright package
 and its matching Chromium installation. In a source checkout:
 
 ```sh
@@ -103,8 +103,9 @@ uv run --extra browser smok --gui -C /path/to/project
 ```
 
 Chromium is a separate local download; normal Smok setup does not install it or
-start your project server. Start the local application, open **Workbench → Lab**,
-and enter its loopback URL and explicit actions. See the [browser journey limits](gui.md#workbench-browser-journeys).
+start your project server. Start the local application, choose **+ → Run an experiment →
+Try it in a browser**, and enter its loopback URL and explicit actions. See the
+[browser journey limits](gui.md#browser-journeys).
 Packaged builds without Playwright cannot gain it by installing a package into an
 unrelated Python environment; use a source launch or a build that includes the
 `browser` extra. A native build that includes Playwright still needs its matching
@@ -183,7 +184,7 @@ site packages; Smok preserves incompatible or incomplete environments and report
 why they cannot be selected. Install the project's dependencies into this environment
 as usual.
 
-After selection, host shell commands, hooks, background jobs, Workbench experiments,
+After selection, host shell commands, hooks, background jobs, experiments,
 and workers use its `bin` directory first on PATH. Branches and disposable experiments
 reuse the originating project's environment. Python's inherited `PYTHONHOME` and
 `PYTHONPATH` are omitted in this explicit mode. Docker and explicit language-server

@@ -1,16 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import {
-  ArrowUp,
-  Clock,
-  ImagePlus,
-  ListChecks,
-  ListPlus,
-  Mic,
-  Sparkles,
-  Square,
-  X,
-} from 'lucide-react';
+import { ArrowUp, Clock, ListChecks, ListPlus, Mic, Sparkles, Square, X } from 'lucide-react';
 import { Button } from './ui/button';
+import { StartMenu } from './StartMenu';
+import type { WorkPageName } from './work/WorkPage';
 import { api } from '@/lib/api';
 import { insertMention, mentionAt, type Mention } from '@/lib/mentions';
 import type { QueuedMessage } from '@/lib/project-navigation';
@@ -75,6 +67,7 @@ export function Composer({
   onStop,
   onVoice,
   onTools,
+  onOpen,
   onSendQueued,
   onCancelQueued,
 }: {
@@ -103,6 +96,8 @@ export function Composer({
   onStop: () => void;
   onVoice: () => void;
   onTools: () => void;
+  /** Opens one of the bigger ways to get something done. */
+  onOpen: (page: WorkPageName) => void;
   onSendQueued: () => void;
   onCancelQueued: () => void;
 }) {
@@ -135,6 +130,17 @@ export function Composer({
     setCaret(next.caret);
     setChosen(0);
     onPrompt(next.text);
+  };
+  // Puts an @ where the caret is and lets the suggestions take over from there.
+  const mentionFile = () => {
+    const at = Math.min(caret, prompt.length);
+    const before = prompt.slice(0, at);
+    const start = before + (/\S$/.test(before) ? ' @' : '@');
+    pendingCaret.current = start.length;
+    setCaret(start.length);
+    setDismissed('');
+    onPrompt(start + prompt.slice(at));
+    textareaRef.current?.focus();
   };
   const { error: checkError } = requiredChecks(checks, build);
   const queuedChecks = requiredChecks(queued?.checks, build);
@@ -367,18 +373,14 @@ export function Composer({
             }}
           />
           <div className="composer-tools">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={!editable}
-              aria-label="Attach images"
-              title={
-                vision ? 'Attach images (or drag and drop)' : 'Choose a model with image support'
-              }
-              onClick={() => fileInput.current?.click()}
-            >
-              <ImagePlus size={17} />
-            </Button>
+            <StartMenu
+              disabled={selecting}
+              writable={editable}
+              vision={vision}
+              onImage={() => fileInput.current?.click()}
+              onMention={mentionFile}
+              onOpen={onOpen}
+            />
             <Button
               variant="ghost"
               size="icon"

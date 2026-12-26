@@ -127,7 +127,7 @@ changed execution scope. These are capability checks, not host OS isolation.
 `secrets` keeps model-provider credentials out of processes that the model or a
 project can start. Host `run_shell` commands, extension hooks, background jobs,
 language servers, the Git commands Smok runs itself (checkpoints, worktrees, review,
-and the Workbench lab), and the doctor's Python startup check start without any
+and experiments), and the doctor's Python startup check start without any
 environment variable named as a provider `api_key_env`: the bundled profiles, each
 custom profile once it has been resolved, and keys saved in the GUI, plus
 `SMOK_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. Git is included because a repository's own

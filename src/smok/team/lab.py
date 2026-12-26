@@ -35,7 +35,7 @@ async def council(team, task, models, *, check=None, judge=None):
         "candidates": [{"candidate": i, "reason": "pending"} for i in range(len(configs))],
     }
     team.report("council", retained, worktrees.id)
-    yield Event("council_started", {"id": worktrees.id, "models": models})
+    yield Event("council_started", {"id": worktrees.id, "models": models, "task": str(task)[:4000]})
 
     async def candidate(index, config):
         try:
@@ -189,18 +189,26 @@ async def accept(team, run, candidate):
         lambda: git(team.root, "apply", "--check", "--binary", "-", input=raw)
     )
     checkpoints = team.agent.checkpoints
+    record = None
     if checkpoints:
         await checkpoint_operation(checkpoints.begin)
     try:
         await checkpoint_operation(lambda: git(team.root, "apply", "--binary", "-", input=raw))
     finally:
         if checkpoints:
-            await checkpoint_operation(checkpoints.finish)
+            record = await checkpoint_operation(checkpoints.finish)
     team.agent.tools.workspace.read_hashes.clear()
     team.agent.tools.revision += 1
     team.agent.tools.diffs.append(patch_text(patch)[:12000])
     return Event(
-        "candidate_accepted", {"id": run, "candidate": candidate, "patch_chars": len(patch)}
+        "candidate_accepted",
+        {
+            "id": run,
+            "candidate": candidate,
+            "patch_chars": len(patch),
+            # Without one, undo would take back something older instead.
+            "checkpoint": record["id"] if record else None,
+        },
     )
 
 

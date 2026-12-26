@@ -420,7 +420,17 @@ class Session:
                             else item
                             for item in data[collection]
                         ]
-            result = await self.team.action(agent, action, data)
+            model = None
+            if action == "oracle":
+                # Only a person chooses this. The tool the model calls has no such field.
+                data = dict(data)
+                model = data.pop("model", None)
+            if model:
+                self.team.chosen["oracle"] = self.team.resolve(model).name
+            try:
+                result = await self.team.action(agent, action, data)
+            finally:
+                self.team.chosen.pop("oracle", None)
             agent.messages.append(
                 Message(
                     "user",
