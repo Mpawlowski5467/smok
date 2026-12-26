@@ -386,12 +386,16 @@ class ToolRegistry:
         required = spec.requires_approval
         if call.name in {"write_file", "edit_file"}:
             self.instructions.require_before_edit(args["path"])
-            prepare = (
-                self.workspace.prepare_write
+            write = (
+                self.workspace.prepare_write(
+                    **args,
+                    whole_file=True,
+                    # A whole-file profile has no edit_file to point to.
+                    can_edit=any(s.name == "edit_file" for s in self.specs),
+                )
                 if call.name == "write_file"
-                else self.workspace.prepare_edit
+                else self.workspace.prepare_edit(**args)
             )
-            write = prepare(**args)
         elif call.name.startswith("lsp_"):
             server = self.languages.select(args["path"])
             required = not self.languages.started(server)

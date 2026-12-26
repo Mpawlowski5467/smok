@@ -182,6 +182,8 @@ reports findings with file/line references; its findings and severity are model 
 - `edit_file` replaces one exact, unique string and shows a unified diff. Ambiguous
   matches, stale reads, and files changed during approval are refused. `write_file`
   supports new files and complete replacements. Both write atomically.
+  A `write_file` call that would cut a file of 40 lines or more to under half its
+  length is refused once with the reason; the same call sent again is applied.
 - Successful writes retain their exact known contents for follow-up edits. External
   changes still require a fresh read; hooks, context resets, and resumed sessions
   invalidate that knowledge.

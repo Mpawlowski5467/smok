@@ -144,3 +144,37 @@ async def test_shell_cancellation_cleans_process_group(tmp_path):
         await task
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
+
+
+def test_write_file_refuses_once_to_cut_most_of_a_long_file(tmp_path):
+    original = "".join(f"line {number}\n" for number in range(1, 61))
+    (tmp_path / "long.py").write_text(original)
+    (tmp_path / "short.py").write_text("one\ntwo\nthree\n")
+    registry = ToolRegistry(Workspace(tmp_path))
+    registry.workspace.read_file("long.py")
+    registry.workspace.read_file("short.py")
+
+    def write(path, content):
+        return registry.prepare(
+            ToolCall("c", "write_file", json.dumps({"path": path, "content": content}))
+        )
+
+    fragment = "line 1\nline 2 changed\n"
+    with pytest.raises(ToolError, match="cut long.py from 60 lines to 2"):
+        write("long.py", fragment)
+    # A different fragment is a new mistake; the same call again is a decision.
+    with pytest.raises(ToolError, match="use edit_file"):
+        write("long.py", "line 1\n")
+    assert write("long.py", fragment).write.content == fragment
+    # Complete rewrites, short files and edits are never held up.
+    assert write("long.py", original.replace("line 30", "line thirty")).write.content
+    assert write("long.py", "".join(f"{number}\n" for number in range(30))).write.content
+    assert write("short.py", "one\n").write.content == "one\n"
+    removed = registry.prepare(
+        ToolCall(
+            "c",
+            "edit_file",
+            json.dumps({"path": "long.py", "old_text": original[7:], "new_text": ""}),
+        )
+    )
+    assert removed.write.content == "line 1\n"

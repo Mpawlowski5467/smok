@@ -7,6 +7,8 @@ from pathlib import Path
 
 MAX_FILE_BYTES = 16 * 1_048_576
 MAX_OUTPUT_CHARS = 24_000
+# write_file on a file at least this long, keeping under half its lines, is refused once.
+SHRINK_GUARD_LINES = 40
 PROTECTED_NAMES = frozenset({".git", ".smok"})
 
 
@@ -56,6 +58,8 @@ class Workspace:
         if not self.root.is_dir():
             raise ValueError("Workspace must be a directory.")
         self.read_hashes: dict[Path, str] = {}
+        # Shrinking whole-file writes already refused once: (file, hash of the new content).
+        self.shrink_refused: set[tuple[Path, str]] = set()
         self.read_views: dict[Path, tuple[str, set[tuple[int, int]]]] = {}
         self.output_limit = MAX_OUTPUT_CHARS
 
@@ -136,7 +140,34 @@ class Workspace:
             output += "\n[Listing truncated at 200 entries.]"
         return bounded(output)
 
-    def prepare_write(self, path: str, content: str) -> PendingWrite:
+    def _refuse_first_shrinking_write(self, path, resolved, old, content, can_edit):
+        """A model sometimes sends write_file only the part it changed, deleting the rest.
+
+        In long sessions this was the usual start of a collapse: a 240-line module replaced
+        by 42 lines. The first such write is refused with the reason. The same call sent
+        again goes through, so a deliberate replacement is still possible.
+        """
+        before, after = len(old.splitlines()), len(content.splitlines())
+        if before < SHRINK_GUARD_LINES or after * 2 >= before:
+            return
+        key = (resolved, hashlib.sha256(content.encode("utf-8")).hexdigest())
+        if key in self.shrink_refused:
+            return
+        self.shrink_refused.add(key)
+        advice = (
+            "To change part of the file, use edit_file."
+            if can_edit
+            else "Send the complete file, including the lines that stay the same."
+        )
+        raise ToolError(
+            f"write_file replaces the whole file: this would cut {path} from {before} lines to "
+            f"{after} and delete the rest. {advice} To "
+            "replace the whole file on purpose, send the same write_file call again."
+        )
+
+    def prepare_write(
+        self, path: str, content: str, *, whole_file: bool = False, can_edit: bool = True
+    ) -> PendingWrite:
         resolved = self.resolve(path)
         if len(content.encode("utf-8")) > MAX_FILE_BYTES:
             raise ToolError("Write exceeds the 16 MiB limit.")
@@ -150,6 +181,8 @@ class Workspace:
                     "Read the file with read_file before overwriting it; it may have changed."
                 )
             old = raw.decode("utf-8")
+            if whole_file:
+                self._refuse_first_shrinking_write(path, resolved, old, content, can_edit)
         diff = unified_diff(
             old.splitlines(keepends=True),
             content.splitlines(keepends=True),

@@ -78,6 +78,17 @@ async def test_edit_formats_and_model_switch_revalidate_pending_changes(tmp_path
     await active.tools.close()
 
 
+async def test_a_cutting_write_is_refused_without_naming_a_tool_the_profile_lacks(tmp_path):
+    (tmp_path / "long.py").write_text("".join(f"line {number}\n" for number in range(1, 61)))
+    active = agent(tmp_path, edit_format="whole_file")
+    active.tools.workspace.read_file("long.py")
+    with pytest.raises(ToolError, match="Send the complete file") as refused:
+        active.tools.prepare(call("write_file", path="long.py", content="line 1\n"))
+    assert "edit_file" not in str(refused.value)
+    assert "send the same write_file call again" in str(refused.value)
+    await active.tools.close()
+
+
 def test_gui_profiles_and_session_state_retain_tuning(tmp_path):
     config = Configuration(tmp_path)
     settings = config.update(
