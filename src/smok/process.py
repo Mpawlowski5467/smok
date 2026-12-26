@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import os
 import signal
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,19 +23,36 @@ class ProcessResult:
 TERMINATE_GRACE_SECONDS = 1.0
 
 
-async def _group_gone(process, seconds):
-    """Wait briefly for a signalled group; True once no member is left."""
+def _has_living_member(group):
+    """Whether a member of the group is still running; if that is unknown, say yes."""
+    try:
+        listing = subprocess.run(
+            ["ps", "-A", "-o", "pgid=", "-o", "stat="],
+            env={"PATH": os.defpath},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True
+    rows = (line.split() for line in listing.splitlines())
+    states = [row[1] for row in rows if len(row) == 2 and row[0] == str(group)]
+    # Z and X have exited; macOS marks a member that is on its way out with E.
+    return any(state[0] not in "ZX" and "E" not in state for state in states)
+
+
+async def _group_left(process, seconds):
+    """Ask a group to exit and wait briefly; True once no member is left."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + seconds
-    if process.returncode is None:
-        try:
-            await asyncio.wait_for(process.wait(), seconds)
-        except TimeoutError:
-            return False
     pause = 0.002
+    asked = False
     while True:
         try:
-            os.killpg(process.pid, 0)
+            os.killpg(process.pid, 0 if asked else signal.SIGTERM)
+            asked = True
         except ProcessLookupError:
             return True
         except PermissionError:
@@ -42,8 +60,31 @@ async def _group_gone(process, seconds):
         remaining = deadline - loop.time()
         if remaining <= 0:
             return False
-        await asyncio.sleep(min(pause, remaining))
-        pause = min(pause * 2, 0.05)
+        if asked and process.returncode is None:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(process.wait(), remaining)
+        else:
+            await asyncio.sleep(min(pause, remaining))
+            pause = min(pause * 2, 0.05)
+
+
+async def _kill_group(process):
+    """Kill what is left of a group; an error means that a living member remains."""
+    for last_try in (False, True):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+        except ProcessLookupError:
+            return
+        except PermissionError as exc:
+            # Either every member has exited and waits to be reaped (macOS), or a
+            # living one belongs to another user. Only the second is a failure.
+            if not await asyncio.to_thread(_has_living_member, process.pid):
+                return
+            if last_try:
+                raise PermissionError(
+                    exc.errno, f"Could not stop every process in group {process.pid}"
+                ) from exc
 
 
 async def terminate_process_group(process, *, grace=TERMINATE_GRACE_SECONDS):
@@ -51,22 +92,16 @@ async def terminate_process_group(process, *, grace=TERMINATE_GRACE_SECONDS):
 
     Members first receive SIGTERM and a short grace to flush output and remove
     their own temporary state. A group that is already gone, or leaves at once,
-    costs no waiting; whatever remains after the grace is killed.
+    costs no waiting; whatever remains after the grace is killed. Raises
+    PermissionError if a member is still running and may not be signalled.
     """
-    asked = False
-    if grace > 0:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGTERM)
-            asked = True
     gone = False
     try:
-        gone = asked and await _group_gone(process, grace)
+        gone = grace > 0 and await _group_left(process, grace)
     finally:
         if not gone:
             # Also reached when this cleanup is itself cancelled during the grace.
-            ignored = (ProcessLookupError, PermissionError) if asked else (ProcessLookupError,)
-            with contextlib.suppress(*ignored):
-                os.killpg(process.pid, signal.SIGKILL)
+            await _kill_group(process)
     await process.wait()
 
 

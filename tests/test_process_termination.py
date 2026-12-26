@@ -3,6 +3,7 @@
 import asyncio
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -10,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from smok.process import TERMINATE_GRACE_SECONDS, capture, terminate_process_group
+from smok.tools.files import Workspace
+from smok.tools.registry import ToolRegistry
 
 # Writes "ready" once its SIGTERM behaviour is installed. mode: clean | ignore.
 MEMBER = r"""
@@ -143,3 +146,111 @@ async def test_timed_out_capture_lets_the_command_clean_up(tmp_path):
     assert result.timed_out
     assert (tmp_path / "member.cleaned").exists()
     assert time.monotonic() - started < 2 + TERMINATE_GRACE_SECONDS
+
+
+def deny_signals(monkeypatch, times=None):
+    """Fail os.killpg like macOS does for exited members: the first `times` calls, or all."""
+    real, denied = os.killpg, []
+
+    def killpg(group, number):
+        if times is None or len(denied) < times:
+            denied.append(number)
+            raise PermissionError(1, "Operation not permitted")
+        real(group, number)
+
+    monkeypatch.setattr(os, "killpg", killpg)
+    return denied
+
+
+def exited_member(group):
+    """Add a member that has exited but stays unreaped: its parent is this test."""
+    child = subprocess.Popen(["/bin/sh", "-c", "exit 0"], process_group=group)
+    state = ["ps", "-o", "stat=", "-p", str(child.pid)]
+    deadline = time.monotonic() + 8
+    while not subprocess.run(state, capture_output=True, text=True).stdout.startswith("Z"):
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    return child
+
+
+@pytest.mark.parametrize("code", [0, 7])
+async def test_finished_command_keeps_its_result_when_signals_are_denied(
+    tmp_path, monkeypatch, code
+):
+    denied = deny_signals(monkeypatch, times=3)
+    result = await capture(["/bin/sh", "-c", f"printf out; exit {code}"], tmp_path)
+    assert (result.output, result.code, result.timed_out) == (b"out", code, False)
+    assert denied == [signal.SIGTERM] * 3  # It asked again and never had to kill.
+
+
+async def test_finished_job_keeps_its_result_when_signals_are_denied(tmp_path, monkeypatch):
+    tools = ToolRegistry(Workspace(tmp_path))
+    try:
+        deny_signals(monkeypatch, times=3)
+        await tools.jobs.start("printf out; exit 7")
+        (job,) = tools.jobs.jobs.values()
+        await asyncio.wait_for(job["task"], 8)
+        assert (job["status"], job["exit_code"], bytes(job["output"])) == ("finished", 7, b"out")
+        assert tools.shell_evidence[-1]["output"] == "out"
+    finally:
+        await tools.close()
+
+
+@pytest.mark.parametrize("grace", [0, 0.1])
+@pytest.mark.parametrize("denied", [False, True])
+async def test_group_of_exited_unreaped_members_is_not_a_failure(monkeypatch, denied, grace):
+    # macOS denies every signal to such a group by itself; elsewhere only the fake does.
+    leader = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "input()", stdin=asyncio.subprocess.PIPE, process_group=0
+    )
+    exited = exited_member(leader.pid)
+    try:
+        await leader.communicate(b"\n")
+        if denied:
+            deny_signals(monkeypatch)
+        await terminate_process_group(leader, grace=grace)
+        assert leader.returncode == 0
+    finally:
+        exited.wait()
+
+
+@pytest.mark.parametrize("grace, code", [(5, 0), (0, -signal.SIGKILL)])
+async def test_living_group_is_still_stopped_after_a_denied_signal(
+    tmp_path, monkeypatch, grace, code
+):
+    process = await member(tmp_path, "clean")
+    denied = deny_signals(monkeypatch, times=1)
+    started = time.monotonic()
+    await terminate_process_group(process, grace=grace)
+    assert time.monotonic() - started < 3  # Asked again at once, not after the grace.
+    assert len(denied) == 1
+    assert process.returncode == code
+    assert (tmp_path / "member.cleaned").exists() == (code == 0)
+
+
+@pytest.mark.parametrize("grace", [0, 0.1])
+async def test_living_group_that_cannot_be_signalled_is_reported(tmp_path, monkeypatch, grace):
+    process = await member(tmp_path, "clean")
+    try:
+        with monkeypatch.context() as patch:
+            deny_signals(patch)
+            with pytest.raises(PermissionError, match=f"process in group {process.pid}"):
+                await terminate_process_group(process, grace=grace)
+        assert process.returncode is None
+    finally:
+        await terminate_process_group(process, grace=0)
+
+
+async def test_denied_signal_is_reported_when_the_members_cannot_be_listed(monkeypatch):
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "pass", start_new_session=True
+    )
+    await process.wait()
+    deny_signals(monkeypatch)
+
+    def unavailable(*args, **kwargs):
+        raise FileNotFoundError("ps")
+
+    monkeypatch.setattr(subprocess, "run", unavailable)
+    with pytest.raises(PermissionError):
+        await terminate_process_group(process, grace=0)
