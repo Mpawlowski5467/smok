@@ -371,10 +371,8 @@ call order. A response containing any other tool, an approval request, or a matc
 hook runs sequentially as before, so a read after a write observes that write.
 Re-reading a file range that was already returned, while the file bytes and its read
 record are unchanged, returns a one-line "unchanged" note in place of the content.
-The note still satisfies read-before-edit. It is given once per range: a further
-request for the same range returns the content, and so does the next read of a file
-after an edit of it failed to match. Compaction, pruning of that read, context drops,
-undo, a write, and resume all cause the next read to return the content.
+The note still satisfies read-before-edit. Compaction, pruning of that read, context
+drops, undo, a write, and resume all cause the next read to return the content.
 
 These four behaviors are covered by scripted-model tests
 (`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,

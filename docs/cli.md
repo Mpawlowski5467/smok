@@ -174,8 +174,6 @@ reports findings with file/line references; its findings and severity are model 
   16 MiB are supported, with bounded output. Existing files must be read before edits.
   Reading the same range again while the file is unchanged returns a one-line
   "unchanged" note instead of the content; the earlier result stays valid for edits.
-  Asking once more returns the content, as does a read after an edit of that file
-  failed to match.
 - A response that contains only read-only lookups (`read_file`, `list_dir`, `grep`,
   `glob`, `read_output`, `repo_map`) runs them concurrently. Any other tool, approval
   request, or matching hook in the response keeps the whole response sequential.

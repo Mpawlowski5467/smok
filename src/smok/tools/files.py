@@ -57,8 +57,6 @@ class Workspace:
             raise ValueError("Workspace must be a directory.")
         self.read_hashes: dict[Path, str] = {}
         self.read_views: dict[Path, tuple[str, set[tuple[int, int]]]] = {}
-        # Ranges answered with the "unchanged" note since their text was last returned.
-        self.read_noted: dict[Path, set[tuple[int, int]]] = {}
         self.output_limit = MAX_OUTPUT_CHARS
 
     def output(self, text):
@@ -93,20 +91,11 @@ class Workspace:
         # (compaction, drops, undo), which also invalidates these served ranges.
         served_digest, ranges = self.read_views.get(resolved, (None, set()))
         current = self.read_hashes.get(resolved) == digest == served_digest
-        noted = self.read_noted.setdefault(resolved, set())
-        if not current:
-            noted.clear()
-        if current and (offset, limit) in ranges and (offset, limit) not in noted:
-            # Only once per range. In long sessions a model that was sent this note often
-            # asked for the same range again, up to six times running, so a repeated
-            # request is taken to mean it cannot work from the earlier result.
-            noted.add((offset, limit))
+        if current and (offset, limit) in ranges:
             return (
                 f"{path}: unchanged since your earlier read_file of this range (offset "
-                f"{offset}, limit {limit}). That result above is still current; use it. "
-                "Ask for the same range again only if you need the text repeated."
+                f"{offset}, limit {limit}). That result above is still current; use it."
             )
-        noted.discard((offset, limit))
         self.read_hashes[resolved] = digest
         self.read_views[resolved] = (digest, (ranges if current else set()) | {(offset, limit)})
         lines = text.splitlines()
@@ -246,9 +235,6 @@ class Workspace:
         repeated = first != -1 and content.find(old_text, first + 1) != -1
         if first == -1 or repeated:
             count = "multiple" if repeated else "no"
-            # The model's copy of this text is not exact, so its next read of the file
-            # returns the text itself, not the "unchanged" note.
-            self.read_views.pop(resolved, None)
             raise ToolError(
                 f"old_text must match exactly once; found {count} matches. Include more context."
             )
