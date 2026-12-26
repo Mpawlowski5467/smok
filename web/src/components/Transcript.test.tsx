@@ -40,7 +40,6 @@ afterEach(() => {
   host.remove();
 });
 
-const decide = () => {};
 const pending: never[] = [];
 const turn: SmokEvent[] = [
   { type: 'turn_started', data: { prompt: 'Rename the helper.' }, uiKey: 1 },
@@ -56,14 +55,14 @@ const turn: SmokEvent[] = [
 
 describe('Transcript', () => {
   it('re-renders only the row being written when a token arrives', async () => {
-    await show(<Transcript events={turn} pending={pending} decide={decide} busy />);
+    await show(<Transcript events={turn} pending={pending} busy />);
     expect(renders).toEqual({
       markdown: ['I will read the file first.', 'The helper'],
       user: 1,
       tool: 1,
     });
     const next = mergeEvent(turn, { type: 'text_delta', data: { text: ' is renamed.' } });
-    await show(<Transcript events={next} pending={pending} decide={decide} busy />);
+    await show(<Transcript events={next} pending={pending} busy />);
     expect(host.textContent).toContain('The helper is renamed.');
     expect(renders).toEqual({
       markdown: ['I will read the file first.', 'The helper', 'The helper is renamed.'],
@@ -73,8 +72,8 @@ describe('Transcript', () => {
   });
 
   it('renders nothing again when its parent re-renders with the same log', async () => {
-    await show(<Transcript events={turn} pending={pending} decide={decide} />);
-    await show(<Transcript events={turn} pending={pending} decide={decide} />);
+    await show(<Transcript events={turn} pending={pending} />);
+    await show(<Transcript events={turn} pending={pending} />);
     expect(renders).toEqual({
       markdown: ['I will read the file first.', 'The helper'],
       user: 1,
@@ -84,9 +83,9 @@ describe('Transcript', () => {
 
   it('updates a tool row when its result arrives and leaves the other rows alone', async () => {
     const waiting = turn.slice(0, 3);
-    await show(<Transcript events={waiting} pending={pending} decide={decide} busy />);
+    await show(<Transcript events={waiting} pending={pending} busy />);
     expect(host.querySelector('.tool-status')?.textContent).toBe('Working');
-    await show(<Transcript events={turn.slice(0, 4)} pending={pending} decide={decide} busy />);
+    await show(<Transcript events={turn.slice(0, 4)} pending={pending} busy />);
     expect(host.querySelector('.tool-status')?.textContent).toBe('Done');
     expect(renders).toEqual({ markdown: ['I will read the file first.'], user: 1, tool: 2 });
   });
@@ -98,7 +97,7 @@ describe('Transcript', () => {
       { type: 'tool_call', data: { id: 'c', name: 'grep', arguments: '{"pattern":"TODO' } },
       { type: 'tool_call', data: { id: 'd', name: 'todo', arguments: { items: [] } } },
     ];
-    await show(<Transcript events={events} pending={pending} decide={decide} />);
+    await show(<Transcript events={events} pending={pending} />);
     const summaries = [...host.querySelectorAll('.tool-call summary')].map((summary) => [
       summary.querySelector('.tool-name')?.textContent,
       summary.querySelector('.tool-detail')?.textContent,
@@ -113,13 +112,13 @@ describe('Transcript', () => {
   });
 
   it('offers to copy a finished answer but not one still being written', async () => {
-    await show(<Transcript events={turn} pending={pending} decide={decide} busy />);
+    await show(<Transcript events={turn} pending={pending} busy />);
     const copyButtons = () =>
       [...host.querySelectorAll('.assistant-message')].map(
         (message) => !!message.querySelector('button[aria-label="Copy message"]'),
       );
     expect(copyButtons()).toEqual([true, false]);
-    await show(<Transcript events={turn} pending={pending} decide={decide} />);
+    await show(<Transcript events={turn} pending={pending} />);
     expect(copyButtons()).toEqual([true, true]);
   });
 });

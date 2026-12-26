@@ -42,6 +42,8 @@ export type RequiredCheck = {
 export type VerificationReport = {
   required_checks?: RequiredCheck[];
   task_id?: string | null;
+  /** What made these changes: a prompt, a workflow, or "undo" and "restore". */
+  action?: string | null;
   checkpoint: number | null;
   checkpoints?: number[];
   changed_files: string[];

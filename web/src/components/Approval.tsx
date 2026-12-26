@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Check, X } from 'lucide-react';
+import { Button } from './ui/button';
+import { DiffLines, EditBlock } from './DiffView';
+import type { Data } from '@/lib/api';
+import { approvalDiffLimit, parseDiff, reviewableHunks } from '@/lib/diff';
+import './review.css';
+
+export type Decide = (id: string, decision: string, hunks?: number[]) => Promise<void>;
+
+const none: ReadonlySet<number> = new Set();
+
+/**
+ * The request that is waiting for an answer, and which of its edits are still ticked.
+ * The card and the Review panel show the same request, so they share this state.
+ */
+export function useApprovalReview(pending: Data[]) {
+  const item: Data | undefined = pending[0];
+  const id: string = item?.request_id || '';
+  const [skips, setSkips] = useState<{ id: string; edits: ReadonlySet<number> }>({
+    id: '',
+    edits: none,
+  });
+  const skipped = skips.id === id ? skips.edits : none;
+  const diff = item?.diff;
+  const count = item?.hunks;
+  // A file change with several separate edits can be accepted in part.
+  const edits = useMemo(() => reviewableHunks(diff, count)?.length || 0, [diff, count]);
+  const keep = (index: number, kept: boolean) => {
+    const next = new Set(skipped);
+    if (kept) next.delete(index);
+    else next.add(index);
+    setSkips({ id, edits: next });
+  };
+  // The next request appears in the same place as the last one. A second click meant for
+  // the last one must not answer it, so the buttons start working after a short moment.
+  const [ready, setReady] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(id), 400);
+    return () => clearTimeout(timer);
+  }, [id]);
+  return { item, id, ready: ready === id, waiting: pending.length, edits, skipped, keep };
+}
+export type ApprovalReview = ReturnType<typeof useApprovalReview>;
+
+export function approvalTitle(item: Data) {
+  if (item.diff)
+    return `${String(item.diff).startsWith('--- /dev/null') ? 'Create' : 'Change'} ${item.path || 'this file'}?`;
+  if (typeof item.arguments?.command === 'string')
+    return item.name === 'start_process'
+      ? 'Start this command in the background?'
+      : 'Run this command?';
+  return `Allow ${item.name || item.tool || 'this action'}?`;
+}
+
+/** Always given in full: the card scrolls instead of cutting a command short. */
+function Request({ item }: { item: Data }) {
+  const { command, ...rest } = item.arguments || {};
+  if (typeof command === 'string')
+    return (
+      <>
+        <pre className="approval-command" tabIndex={0}>
+          {command}
+        </pre>
+        <p>
+          {item.backend === 'docker' ? `Runs in Docker (${item.image})` : 'Runs on this computer'}
+          {item.workspace && (
+            <>
+              , in <code>{item.workspace}</code>
+            </>
+          )}
+          {typeof rest.timeout_seconds === 'number' &&
+            `. Stops after ${rest.timeout_seconds} seconds`}
+          .
+        </p>
+      </>
+    );
+  return (
+    <>
+      <pre className="approval-command" tabIndex={0}>
+        {JSON.stringify(item.arguments || item, null, 2)}
+      </pre>
+      {item.server_command && (
+        <p>
+          Starts <code>{item.server_command.join(' ')}</code>
+        </p>
+      )}
+    </>
+  );
+}
+
+export function ApprovalActions({
+  review: { item, id, ready, edits, skipped },
+  decide,
+  disabled,
+}: {
+  review: ApprovalReview;
+  decide: Decide;
+  disabled: boolean;
+}) {
+  const [sending, setSending] = useState(false);
+  if (!item) return null;
+  const locked = disabled || sending || !ready;
+  const kept = Array.from({ length: edits }, (_, index) => index).filter(
+    (index) => !skipped.has(index),
+  );
+  const partial = kept.length < edits;
+  const answer = async (decision: string, hunks?: number[]) => {
+    setSending(true);
+    try {
+      await decide(id, decision, hunks);
+    } finally {
+      setSending(false);
+    }
+  };
+  const command = typeof item.arguments?.command === 'string';
+  return (
+    <div className="approval-actions">
+      <Button
+        disabled={locked || (edits > 0 && !kept.length)}
+        // With every edit ticked this is the ordinary acceptance.
+        onClick={() => void (partial ? answer('partial', kept) : answer('allow'))}
+      >
+        <Check size={16} aria-hidden="true" />
+        {partial
+          ? `Accept ${kept.length} of ${edits} edits`
+          : edits
+            ? edits === 2
+              ? 'Accept both edits'
+              : `Accept all ${edits} edits`
+            : item.diff
+              ? 'Accept change'
+              : command
+                ? 'Run it'
+                : 'Allow once'}
+      </Button>
+      <Button
+        variant="outline"
+        disabled={locked || partial}
+        title={
+          partial
+            ? 'This accepts the whole change. Tick every edit to use it.'
+            : item.diff
+              ? 'Accept this change and later ones to the same file'
+              : 'Allow this exact request now and next time'
+        }
+        onClick={() => void answer('always')}
+      >
+        {item.diff
+          ? 'Always allow this file'
+          : command
+            ? 'Always allow this command'
+            : 'Always allow'}
+      </Button>
+      <Button variant="ghost" disabled={locked} onClick={() => void answer('deny')}>
+        <X size={16} aria-hidden="true" />
+        {item.diff ? 'Turn it down' : command ? 'Don’t run it' : 'Don’t allow'}
+      </Button>
+    </div>
+  );
+}
+
+/** Stays above the message box until it is answered, however far the chat is scrolled. */
+export function ApprovalCard({
+  review,
+  decide,
+  disabled,
+  changesVisible,
+  onShowChanges,
+}: {
+  review: ApprovalReview;
+  decide: Decide;
+  disabled: boolean;
+  /** The edits are on screen in the Review panel. */
+  changesVisible: boolean;
+  onShowChanges: () => void;
+}) {
+  const { item, id, waiting, edits } = review;
+  const cut = typeof item?.diff === 'string' && item.diff.length >= approvalDiffLimit;
+  return (
+    <>
+      <p className="screen-reader" role="status">
+        {item ? 'Smok needs you. ' + approvalTitle(item) : ''}
+      </p>
+      {item && (
+        <section className="approval-card" aria-label="Permission requested" key={id}>
+          <div className="approval-request">
+            <div className="approval-heading">
+              <h2>{approvalTitle(item)}</h2>
+              {waiting > 1 && <span>1 of {waiting} waiting</span>}
+            </div>
+            {item.diff ? (
+              <p>
+                {edits
+                  ? `${edits} edits, shown under Changes. Untick any you don’t want.`
+                  : cut
+                    ? 'This change is very long. Only its first part is shown under Changes.'
+                    : 'The edit is shown under Changes.'}
+              </p>
+            ) : (
+              <Request item={item} />
+            )}
+            {item.hooks?.length > 0 && (
+              <p>
+                Also runs {item.hooks.length} project {item.hooks.length === 1 ? 'hook' : 'hooks'},
+                listed under Details.
+              </p>
+            )}
+            <details>
+              <summary>Details</summary>
+              <pre>{JSON.stringify(item, null, 2)}</pre>
+            </details>
+          </div>
+          <div className="approval-choices">
+            {item.diff && !changesVisible && (
+              <Button variant="outline" className="approval-show" onClick={onShowChanges}>
+                {edits ? 'See the edits' : 'See the edit'}
+              </Button>
+            )}
+            <ApprovalActions review={review} decide={decide} disabled={disabled} />
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** The waiting change itself, in the Review panel. */
+export function PendingChange({
+  review: { item, edits, skipped, keep },
+  disabled,
+}: {
+  review: ApprovalReview;
+  disabled: boolean;
+}) {
+  const diff = item?.diff;
+  const sections = useMemo(
+    () => (typeof diff === 'string' ? parseDiff(diff).flatMap((file) => file.sections) : []),
+    [diff],
+  );
+  if (!item?.diff) return null;
+  return (
+    <section className="pending-change" aria-label="Waiting for you">
+      <div className="pending-heading">
+        <code>{item.path}</code>
+        <span>Not written yet</span>
+      </div>
+      <div role="group" aria-label="Changes in this file">
+        {sections.map((section, index) => (
+          <EditBlock
+            key={index}
+            heading={
+              edits ? (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!skipped.has(index)}
+                    disabled={disabled}
+                    onChange={(event) => keep(index, event.target.checked)}
+                  />
+                  Edit {index + 1} of {edits}
+                  <span className="muted">line {section.start}</span>
+                </label>
+              ) : (
+                `Line ${section.start}`
+              )
+            }
+          >
+            <div className={skipped.has(index) ? 'edit-skipped' : undefined}>
+              <DiffLines section={section} />
+            </div>
+          </EditBlock>
+        ))}
+        {!sections.length && <pre className="approval-command">{item.diff}</pre>}
+      </div>
+    </section>
+  );
+}

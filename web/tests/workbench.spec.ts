@@ -467,7 +467,6 @@ test('behavior cards open their recorded diff and mobile controls stay within th
       },
     }),
   );
-  await page.getByRole('button', { name: 'Close context panel', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open workbench', exact: true }).click();
   await page.getByRole('tab', { name: 'Review', exact: true }).click();

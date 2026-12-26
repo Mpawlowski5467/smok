@@ -38,6 +38,18 @@ def test_selected_hunks_match_the_diff_numbering(tmp_path):
     assert space.hunk_count(created) == 1 and space.select_hunks(created, [0]) is created
 
 
+def test_a_line_without_a_final_newline_keeps_its_own_row(tmp_path):
+    (tmp_path / "a.txt").write_text("one\nold")
+    space = Workspace(tmp_path)
+    space.read_file("a.txt")
+    mark = "\\ No newline at end of file\n"
+    assert space.prepare_write("a.txt", "one\nnew").diff.endswith(f" one\n-old\n{mark}+new\n{mark}")
+    # Only the side that lacks the newline is marked.
+    assert space.prepare_write("a.txt", "one\nold\n").diff.endswith(f"-old\n{mark}+old\n")
+    # Python also ends a line at a form feed; that is not the end of the file.
+    assert "+a\f\n+b\n" in space.prepare_write("b.txt", "a\fb\n").diff
+
+
 async def test_loop_applies_the_selection_and_tells_the_model(tmp_path):
     (tmp_path / "a.txt").write_text(OLD)
 

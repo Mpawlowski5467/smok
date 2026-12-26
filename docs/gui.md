@@ -7,7 +7,7 @@ Smok provides a local browser app and a Tauri macOS wrapper. The React client
 uses accessible Radix/shadcn component patterns, the supplied dragon artwork, and
 the same core events and approval policy as the CLI.
 
-![Smok's reviewed diff and approval controls](screenshots/approval-desktop.png)
+![An edit waiting for approval, with its changes in the Review panel](screenshots/approval-desktop.png)
 
 The browser checks also capture the [desktop welcome screen](screenshots/workspace-desktop.png)
 and [mobile layout](screenshots/workspace-mobile.png).
@@ -116,13 +116,18 @@ external distribution. Apple Silicon macOS is the verified native target.
   the previous checkpoint of that chat and puts the prompt back in the composer.
 - Tool calls expand to show arguments, outputs, diffs, and approval results; the row
   shows the file path or command, and code blocks have syntax highlighting and a copy
-  button. Pending edits offer **Accept change**, **Always allow**, and **Reject
-  change**. Saved rules and auto-edit/full-auto modes can approve changes without
+  button.
+- A request for permission appears in a card above the message box and stays there
+  until you answer it, however far you scroll. For a file change the choices are
+  **Accept change**, **Always allow this file**, and **Turn it down**; for a command,
+  **Run it**, **Always allow this command**, and **Don’t run it**. The buttons start
+  working a moment after a new request appears, so a double click cannot answer the
+  next one. Saved rules and auto-edit/full-auto modes can approve changes without
   another prompt.
-- When a proposed change has two or more separate edits, each is shown with a
-  checkbox and **Accept selected** writes only the checked ones. The model is told
-  which were applied and must re-read the file before editing it again. A diff longer
-  than 100,000 characters is reviewed as one piece.
+- The proposed edits are in the **Review** panel, under **Changes**. When there are two
+  or more separate edits, each has a checkbox and only the ticked ones are written. The
+  model is told which were applied and must re-read the file before editing it again. A
+  diff longer than 100,000 characters is reviewed as one piece.
 - **Load earlier messages** fetches a longer window of the chat (1,200, then 3,600,
   then 6,000 events). The search box in the chat list also searches message text
   across this project's chats, excluding Trash and tool output, and says when the
@@ -171,7 +176,7 @@ controls; they are not a model-quality recommendation.*
 
 Models default to **Automatic** in Settings. **Working context** shows the budget
 Smok uses, including its response allowance. Expand **Context limits and sources**
-in the context panel, model picker, or Settings to inspect exact token counts and
+in **Review → Context**, the model picker, or Settings to inspect exact token counts and
 their sources. Model capacity, last reported allocation, CLI default context,
 requested size, and the working budget are separate values. **Unknown** means the
 connection has not reported that fact; a fallback is never presented as a verified
@@ -232,17 +237,28 @@ changes first and records the restoration as a new checkpoint, so it can be undo
 Background processes in the same GUI workspace must be stopped first. Changes made
 outside Smok can prevent automatic restoration.
 
-**Changes and verification** shows the latest action's checkpoint changes, command
-results, completion status, and restore controls. Checkpoint comparisons include
-shell-written files and applied worker patches within the checkpoint's capture limits.
-Isolated worker changes have their own workspace labels; they do not imply that a
+**Review**, at the top right, opens a panel beside the chat. In windows wider than
+1,000 pixels it appears by itself once a chat has messages; in smaller ones it lies
+over the chat until you close it. It has three tabs:
+
+- **Changes** shows an edit that is waiting for you, then the files the latest task
+  changed, **Undo latest changes…**, worker workspaces, and earlier checkpoints with
+  **Restore** and **Branch**.
+- **Checks** shows whether the required checks still hold for the files as they are
+  now, the recorded commands, and your acceptance checklist.
+- **Context** shows the working context, pinned files, model routing, and usage.
+
+Checkpoint comparisons include shell-written files and applied worker patches within
+the checkpoint's capture limits. Isolated worker changes have their own workspace labels; they do not imply that a
 patch was applied to your project. The latest completed receipt is saved with the
 workspace and remains available after restarting or resuming a session. Older
 sessions may have no saved receipt.
 
 For a prompt with **Checks**, the transcript shows each result at the time of the
-turn. Open **Changes and verification** to compare the latest receipt against the
-files now. Smok uses the latest exact foreground attempt for each command. A
+turn. **Review → Checks** compares the latest receipt against the files now: when the
+panel opens, when a turn ends, when you return to the window, and when you choose
+**Compare with the files now**. **Ask Smok to run it again** starts a new turn with the
+same checks. Smok uses the latest exact foreground attempt for each command. A
 missing, failed or stale check can prompt one more attempt within the same budget.
 A denial, unavailable comparison or running background job blocks a passing result.
 Unresolved checks leave the task open for review. See the

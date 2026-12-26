@@ -62,7 +62,7 @@ endpoints back file suggestions, text search across chats, and a longer history
 window.
 
 **Interface.** The web UI now uses these: per-change review of a proposed edit
-(**Accept selected**), file suggestions on `@`, message search across chats, and
+(a checkbox for each edit), file suggestions on `@`, message search across chats, and
 **Load earlier messages**. It also adds Retry and Change model on errors, Escape to
 stop, a command palette, one queued follow-up while a turn runs, Edit and branch
 from an earlier message, copy buttons and code highlighting, and notices for an
@@ -312,8 +312,8 @@ integration limits. The earlier sections below retain their original results.
 - Native macOS reopening restores the hidden window; shutdown allows enough time
   for the server's graceful cleanup. Bundled-server checks exercise parent death
   and normal shutdown while a real background child is running.
-- Changes and verification joins diffs, touched files, recorded commands, completion,
-  checkpoint restore, and a browser-local acceptance checklist. Recorded command
+- The Review panel joins diffs, touched files, recorded commands, required checks,
+  checkpoint restore, and an acceptance checklist saved in the project. Recorded command
   success is explicitly separate from proof that final file bytes were tested.
 - Model settings distinguish hidden profiles and local overrides. Blank prices
   remain unknown. Secondary dialogs load separately.

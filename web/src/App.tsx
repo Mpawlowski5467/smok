@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { version } from '../package.json';
 import {
@@ -24,7 +25,6 @@ import {
   Mic,
   PanelRightClose,
   PanelRightOpen,
-  Pin,
   Plug,
   Plus,
   Search,
@@ -36,11 +36,9 @@ import {
   Unplug,
   Wrench,
   X,
-  Zap,
 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Dialog } from './components/ui/dialog';
-import { ContextLimits, exactTokens } from './components/ContextLimits';
 const Settings = lazy(() => import('./components/Settings').then((m) => ({ default: m.Settings })));
 const Connections = lazy(() =>
   import('./components/Connections').then((m) => ({ default: m.Connections })),
@@ -56,9 +54,6 @@ const SharedSession = lazy(() =>
 );
 const Workflows = lazy(() =>
   import('./components/Workflows').then((m) => ({ default: m.Workflows })),
-);
-const Verification = lazy(() =>
-  import('./components/Verification').then((m) => ({ default: m.Verification })),
 );
 const Workbench = lazy(() =>
   import('./components/Workbench').then((m) => ({ default: m.Workbench })),
@@ -78,6 +73,9 @@ const CommandPalette = lazy(() =>
 import { Transcript } from './components/Transcript';
 import { Composer } from './components/Composer';
 import { ActivityPanel } from './components/ActivityPanel';
+import { ApprovalCard, useApprovalReview } from './components/Approval';
+import { ReviewContext } from './components/ReviewContext';
+import { ReviewPanel, type Checkpoint, type ReviewTab } from './components/ReviewPanel';
 import { SessionList, type SessionChange } from './components/SessionList';
 import { ToolLimits } from './components/ToolLimits';
 import type { ModelChoice } from './components/ModelPicker';
@@ -94,6 +92,12 @@ import {
 } from './hooks/useSessionWorkspace';
 
 const noPending: Data[] = [];
+/** Wide enough for the chat and the Review panel side by side; index.css has the same limit. */
+const wideWindow = window.matchMedia('(min-width: 1001px)');
+const onResize = (changed: () => void) => {
+  wideWindow.addEventListener('change', changed);
+  return () => wideWindow.removeEventListener('change', changed);
+};
 
 export default function App() {
   const share = location.pathname.match(/^\/share\/([\w-]+)$/);
@@ -115,8 +119,9 @@ function WorkspaceApp() {
     [error, setError] = useState(''),
     [modal, storeModal] = useState(''),
     [search, setSearch] = useState(''),
-    [pin, setPin] = useState(''),
-    [showContext, setShowContext] = useState(() => window.innerWidth > 1000),
+    [reviewChoice, setReviewChoice] = useState<boolean>(),
+    [reviewTab, setReviewTab] = useState<ReviewTab>('changes'),
+    [shownRequest, setShownRequest] = useState(''),
     [showSessions, setShowSessions] = useState(false),
     [showProjects, setShowProjects] = useState(false),
     [freshSession, setFreshSession] = useState(''),
@@ -129,6 +134,8 @@ function WorkspaceApp() {
     [catalogIssue, setCatalogIssue] = useState(''),
     [changingModel, setChangingModel] = useState(false),
     [job, setJob] = useState<Data>({});
+  const wide = useSyncExternalStore(onResize, () => wideWindow.matches);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const changingModelRef = useRef(false);
   const creatingSession = useRef(false);
   const modelChoiceSequence = useRef(0);
@@ -240,7 +247,8 @@ function WorkspaceApp() {
     setVoice(false);
     setShowSessions(false);
     setModal('');
-    setPin('');
+    // Over a small window the panel would hide the chat that was just chosen.
+    if (!wideWindow.matches) setReviewChoice(undefined);
     setError('');
     setCompletion(undefined);
     setFreshSession('');
@@ -442,7 +450,11 @@ function WorkspaceApp() {
   );
   // Stable callbacks for the memoized Workbench.
   const closeModal = useCallback(() => setModal(''), [setModal]);
-  const openVerification = useCallback(() => setModal('verification'), [setModal]);
+  const openVerification = useCallback(() => {
+    setModal('');
+    setReviewTab('checks');
+    setReviewChoice(true);
+  }, [setModal]);
   // Saves one field over the model's settings. The server applies it to open chats.
   const allowAllTools = async () => {
     const scope = capture();
@@ -658,12 +670,25 @@ function WorkspaceApp() {
         applyView(scope, (v) =>
           v ? { ...v, pending: v.pending.filter((p: Data) => p.request_id !== id) } : v,
         );
+        // Over a small window the panel covers the chat; show what happens next.
+        if (!wideWindow.matches) setReviewChoice(undefined);
       } catch (error) {
         reportFor(scope, error);
       }
     },
     [capture, selecting, applyView, reportFor],
   );
+  const approval = useApprovalReview(view?.pending || noPending);
+  const runChecksAgain = (commands: string[]) => {
+    const scope = capture();
+    if (canPrompt(scope))
+      void postPrompt(
+        scope,
+        'Run the required checks again on the files as they are now, and tell me the results. Do not change any files.',
+        [],
+        recordedChecks(commands),
+      );
+  };
   const releaseSession = async () => {
     const scope = capture();
     try {
@@ -761,8 +786,7 @@ function WorkspaceApp() {
       report(e);
     }
   };
-  const ctx = view?.context || {},
-    usage = view?.state?.usage || {},
+  const usage = view?.state?.usage || {},
     editable = !!view?.owned && !view?.busy && !selecting && !changingModel,
     model = view?.state?.model || bootstrap?.settings?.default_model || 'Choose model',
     savedModels: Data[] | undefined = bootstrap?.settings?.models,
@@ -774,8 +798,16 @@ function WorkspaceApp() {
         ),
       ),
     writing = !!view?.busy && !view.pending?.length && events.at(-1)?.type === 'text_delta',
-    fraction = ctx.fraction_with_output || 0,
     project = (view?.workspace || bootstrap?.workspace || 'Workspace').split('/').at(-1);
+  // Left alone, the panel appears beside a chat once there is something in it, where the
+  // window has room for both.
+  const reviewOpen = !!selected && (reviewChoice ?? (wide && activeEvents));
+  // A proposed edit is read in the panel, so bring it up when one starts waiting.
+  if (approval.item?.diff && approval.id !== shownRequest) {
+    setShownRequest(approval.id);
+    setReviewTab('changes');
+    if (wide) setReviewChoice(undefined);
+  }
   const catalogModels = useMemo<ModelChoice[]>(
     () =>
       catalog?.models ||
@@ -881,6 +913,14 @@ function WorkspaceApp() {
         run: () => setModal('workbench'),
       },
       {
+        id: 'review',
+        group: 'Actions',
+        label: reviewOpen ? 'Close review' : 'Open review',
+        keywords: 'changes diff checks verification context panel',
+        disabled: !selected,
+        run: () => setReviewChoice(!reviewOpen),
+      },
+      {
         id: 'compact',
         group: 'Actions',
         label: 'Compact context',
@@ -925,7 +965,7 @@ function WorkspaceApp() {
     );
   if (bootstrap.mode === 'projects') return <ProjectHome />;
   return (
-    <div className={'app-shell ' + (!showContext ? 'context-hidden' : '')}>
+    <div className={'app-shell ' + (reviewOpen ? '' : 'review-hidden')}>
       <aside className={'sidebar ' + (showSessions ? 'mobile-open' : '')}>
         <div className="brand">
           <img src="/brand/dragon_cli.png" alt="" />
@@ -1095,16 +1135,6 @@ function WorkspaceApp() {
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Changes and verification"
-              title="Changes and verification"
-              disabled={!selected || selecting}
-              onClick={() => setModal('verification')}
-            >
-              <ShieldCheck size={17} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
               aria-label="Release session"
               title="Release this session and stop its background processes; keep the history"
               disabled={!editable}
@@ -1123,11 +1153,15 @@ function WorkspaceApp() {
             </Button>
             <Button
               variant="ghost"
-              size="icon"
-              aria-label="Toggle context panel"
-              onClick={() => setShowContext(!showContext)}
+              size="sm"
+              ref={reviewButton}
+              disabled={!selected}
+              aria-expanded={reviewOpen}
+              title="Changes, checks and context"
+              onClick={() => setReviewChoice(!reviewOpen)}
             >
-              {showContext ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
+              {reviewOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+              Review
             </Button>
           </div>
         </header>
@@ -1329,9 +1363,7 @@ function WorkspaceApp() {
                 <Transcript
                   events={events}
                   pending={view?.pending || noPending}
-                  decide={decide}
                   busy={!!view?.busy && connection === 'Connected'}
-                  disabled={connection !== 'Connected' || selecting}
                   onRetry={view?.owned && !view.busy ? retry : undefined}
                   onChooseModel={chooseAnotherModel}
                   onEditBranch={view?.owned ? editAndBranch : undefined}
@@ -1384,6 +1416,16 @@ function WorkspaceApp() {
               </button>
             </div>
           )}
+          <ApprovalCard
+            review={approval}
+            decide={decide}
+            disabled={connection !== 'Connected' || selecting}
+            changesVisible={reviewOpen && reviewTab === 'changes'}
+            onShowChanges={() => {
+              setReviewTab('changes');
+              setReviewChoice(true);
+            }}
+          />
           {/* Always mounted, so a dismissal survives moving between chats. */}
           <ToolLimits
             model={view?.state?.model || ''}
@@ -1452,280 +1494,42 @@ function WorkspaceApp() {
           />
         )}
       </Suspense>
-      {showContext && (
-        <aside className="context-panel">
-          <header>
-            <span>WORKSPACE CONTEXT</span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close context panel"
-              onClick={() => setShowContext(false)}
-            >
-              <X size={14} />
-            </Button>
-          </header>
-          <section>
-            <div className="row-between">
-              <h2>Working context</h2>
-              <span className="pill">
-                {ctx.source === 'provider_count' ? 'COUNTED' : 'ESTIMATE'}
-              </span>
-            </div>
-            <div className="context-number">
-              {exactTokens(ctx.input_tokens)}
-              <span> / {exactTokens(ctx.working_context_limit)} tokens</span>
-            </div>
-            <div
-              className="context-meter"
-              role="meter"
-              aria-label="Working context used"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.min(100, Math.max(0, Math.round(fraction * 100)))}
-              aria-valuetext={Math.round(fraction * 100) + ' percent with output allowance'}
-            >
-              {Object.entries(ctx.breakdown_estimated_tokens || {}).map(([key, value], i) => (
-                <span
-                  key={key}
-                  title={key}
-                  style={{
-                    width:
-                      Math.max(0, (+String(value) / (ctx.working_context_limit || 32768)) * 100) +
-                      '%',
-                    background: [
-                      '#E8562A',
-                      '#C68C6B',
-                      '#7D8D81',
-                      '#9A86A8',
-                      '#BD9F78',
-                      '#D9C4B4',
-                      '#67656E',
-                      '#99B5B7',
-                    ][i % 8],
-                  }}
-                />
-              ))}
-            </div>
-            <div className="context-caption">
-              {Math.round(fraction * 100)}% with output allowance
-              {' · '}
-              {ctx.context_limits?.mode === 'manual'
-                ? 'Manual budget'
-                : ctx.context_limits?.mode === 'auto'
-                  ? 'Automatic budget'
-                  : 'Configured budget'}
-            </div>
-            <ContextLimits
-              limits={ctx.context_limits}
-              workingTokens={ctx.working_context_limit}
-              outputReserve={ctx.output_allowance}
+      {reviewOpen && (
+        <ReviewPanel
+          key={selected}
+          id={selected}
+          busy={!!view?.busy}
+          editable={editable && !sending}
+          connected={connection === 'Connected' && !selecting}
+          events={events}
+          checkpoints={(checkpoints || noPending) as Checkpoint[]}
+          approval={approval}
+          decide={decide}
+          tab={reviewTab}
+          onTab={setReviewTab}
+          onClose={() => {
+            setReviewChoice(false);
+            reviewButton.current?.focus();
+          }}
+          undo={() => run('undo')}
+          restore={(checkpoint) => run('restore', { checkpoint })}
+          branch={(checkpoint) => {
+            prepareNavigation();
+            void branchSession(checkpoint).then(refreshSessions);
+          }}
+          runChecks={runChecksAgain}
+          context={
+            <ReviewContext
+              view={view}
+              model={model}
+              editable={editable}
+              started={events.length > 0}
+              request={sessionRequest}
+              onCompact={() => run('compact')}
+              onBudget={() => setModal('budget')}
             />
-            <div className="context-breakdown">
-              {Object.entries(ctx.breakdown_estimated_tokens || {})
-                .filter(([, n]) => Number(n) > 0)
-                .map(([k, n]) => (
-                  <div key={k}>
-                    <span>{k.replaceAll('_', ' ')}</span>
-                    <span>{number(Number(n))}</span>
-                  </div>
-                ))}
-            </div>
-            <Button
-              variant="ghost"
-              className="text-button"
-              size="sm"
-              disabled={!editable || !events.length}
-              onClick={() => run('compact')}
-            >
-              Compact context <ArrowUp size={12} />
-            </Button>
-          </section>
-          <section>
-            <div className="row-between">
-              <h2>Pinned files</h2>
-              <Pin size={14} />
-            </div>
-            {(ctx.pinned_files || []).map((p: string) => (
-              <div className="pin-row" key={p}>
-                <code>{p}</code>
-                <button
-                  disabled={!editable}
-                  aria-label={'Drop ' + p}
-                  onClick={() => sessionRequest('/context', 'POST', { action: 'drop', target: p })}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
-            {!ctx.pinned_files?.length && (
-              <p className="muted small">Keep essential files in every turn.</p>
-            )}
-            <form
-              className="pin-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                sessionRequest('/context', 'POST', { action: 'pin', target: pin }).then(
-                  (result) => {
-                    if (result) setPin('');
-                  },
-                );
-              }}
-            >
-              <input
-                aria-label="Pin file path"
-                placeholder="path/to/file"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-              />
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label="Pin file"
-                disabled={!editable || !pin}
-              >
-                <Plus size={14} />
-              </Button>
-            </form>
-            <details className="context-groups">
-              <summary>
-                History groups <span>{ctx.groups?.length || 0}</span>
-              </summary>
-              {(ctx.groups || []).slice(-30).map((g: Data) => (
-                <div key={g.id}>
-                  <span>
-                    {g.id} · {number(g.estimated_tokens)} tokens
-                  </span>
-                  <button
-                    disabled={!editable}
-                    aria-label={'Drop ' + g.id}
-                    onClick={() =>
-                      sessionRequest('/context', 'POST', { action: 'drop', target: g.id })
-                    }
-                  >
-                    Drop
-                  </button>
-                </div>
-              ))}
-            </details>
-          </section>
-          <section>
-            <div className="row-between">
-              <h2>Model routing</h2>
-              <Zap size={14} />
-            </div>
-            <div className="routing-row">
-              <span className="local-dot" />
-              <span>{model.split('/').slice(1).join('/')}</span>
-              <span className="small muted">ACTIVE</span>
-            </div>
-            {(view?.team?.ladder || []).map((m: string, i: number) => (
-              <div className="ladder-row" key={m}>
-                {i + 1}
-                <span>{m}</span>
-              </div>
-            ))}
-            {!view?.team?.ladder?.length && (
-              <p className="muted small">
-                Using the selected model. Role routes follow your team configuration.
-              </p>
-            )}
-          </section>
-          <section>
-            <div className="row-between">
-              <h2>Checkpoints</h2>
-              <History size={14} />
-            </div>
-            {(view?.checkpoints || [])
-              .slice(-6)
-              .reverse()
-              .map((c: Data) => (
-                <div className="checkpoint" key={c.id}>
-                  <div>
-                    <span className="checkpoint-dot" />
-                    <strong>Checkpoint {c.id}</strong>
-                    <span>
-                      {c.undone
-                        ? 'Undone'
-                        : c.abandoned
-                          ? 'Interrupted'
-                          : c.changes.length + ' files'}
-                    </span>
-                  </div>
-                  <div className="checkpoint-actions">
-                    <button
-                      disabled={!editable || c.undone || c.abandoned}
-                      onClick={() => run('restore', { checkpoint: c.id })}
-                    >
-                      Restore
-                    </button>
-                    <button
-                      disabled={!editable || c.abandoned}
-                      onClick={() => {
-                        prepareNavigation();
-                        branchSession(c.id).then(refreshSessions);
-                      }}
-                    >
-                      <GitBranch size={11} />
-                      Branch
-                    </button>
-                  </div>
-                </div>
-              ))}
-            {!view?.checkpoints?.length && (
-              <p className="muted small">Your next turn starts a checkpoint.</p>
-            )}
-          </section>
-          <section className="session-cost">
-            <div className="row-between">
-              <h2>Session usage</h2>
-              <Coins size={14} />
-            </div>
-            <div className="cost-total">{money(usage.known_cost_usd)}</div>
-            <div className="small muted">
-              {usage.unpriced_requests
-                ? `${usage.unpriced_requests} unpriced requests · total incomplete`
-                : 'Recorded API cost · configured prices'}
-            </div>
-            <div className="usage-grid">
-              <div>
-                <strong>{number(usage.input_tokens)}</strong>
-                <span>Input tokens</span>
-              </div>
-              <div>
-                <strong>{number(usage.output_tokens)}</strong>
-                <span>Output tokens</span>
-              </div>
-            </div>
-            <div className="small muted">
-              {usage.requests || 0} requests · {usage.estimated_requests || 0} estimated
-            </div>
-            <details className="context-groups">
-              <summary>Next request estimate</summary>
-              {(view?.estimates || []).map((m: Data) => (
-                <div key={m.model}>
-                  <span>{m.model}</span>
-                  <strong>
-                    {m.estimated_request_usd === null ? 'Unpriced' : money(m.estimated_request_usd)}
-                  </strong>
-                </div>
-              ))}
-            </details>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-button"
-              disabled={!editable}
-              onClick={() => setModal('budget')}
-            >
-              Set run budget
-            </Button>
-          </section>
-          <div className="context-brand">
-            Small dragon. Serious work.
-            <img src="/brand/dragon_cli.png" alt="" />
-          </div>
-        </aside>
+          }
+        />
       )}
       <Suspense
         fallback={
@@ -1808,17 +1612,6 @@ function WorkspaceApp() {
               setModal('');
               await chooseModel(choice.selector);
             }}
-          />
-        )}
-        {modal === 'verification' && (
-          <Verification
-            key={selected}
-            id={selected}
-            editable={editable}
-            checkpoints={view?.checkpoints || []}
-            onClose={() => setModal('')}
-            undo={() => run('undo')}
-            restore={(checkpoint) => run('restore', { checkpoint })}
           />
         )}
         {modal === 'workbench' && view && (

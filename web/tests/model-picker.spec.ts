@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
+import { openReview } from './support/review';
 
 function choice(selector: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -262,15 +263,10 @@ for (const selector of ['native:codex:gpt-fixture', 'native:claude-code:sonnet']
       'data-session-id',
       fixture.id,
     );
-    for (const name of [
-      'Open workbench',
-      'Changes and verification',
-      'Share session',
-      'Toggle context panel',
-      'Tools',
-    ])
+    for (const name of ['Open workbench', 'Review', 'Share session', 'Tools'])
       await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
     await expect(page.getByLabel('Session permission mode', { exact: true })).toBeEnabled();
+    await openReview(page, 'Context');
     await expect(page.getByRole('textbox', { name: 'Pin file path', exact: true })).toBeEnabled();
     const prompt = 'Explain the fixture project without changing files.';
     await page.getByRole('textbox', { name: 'Message Smok', exact: true }).fill(prompt);

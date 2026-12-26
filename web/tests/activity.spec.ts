@@ -184,7 +184,6 @@ test('reduced motion keeps live activity still and readable on mobile', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const fixture = await activityFixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Close context panel', exact: true }).click();
   fixture.start();
   fixture.emit('reasoning_delta', {
     text: 'Inspecting src/a-very-long-directory-name/another-long-directory-name/the-entry-point.ts before checking its callers.',

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openReview } from './support/review';
 
 const origin = { origin: process.env.SMOK_CONTEXT_TEST_ORIGIN || 'http://127.0.0.1:38765' };
 const selector = 'local/gui-test';
@@ -135,7 +136,7 @@ test('context display separates exact model capacity, runtime allocation and wor
     await route.fulfill({ response, json: data });
   });
   await start(page);
-  const panel = page.locator('.context-panel');
+  const panel = await openReview(page, 'Context');
   await expect(panel.getByRole('heading', { name: 'Working context', exact: true })).toBeVisible();
   await panel.getByText('Context limits and sources', { exact: true }).click();
   await expect(panel.locator('.context-number')).toContainText('12,345');

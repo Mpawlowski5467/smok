@@ -22,7 +22,7 @@ alternative billing and connection method. If the official CLI is missing, the c
 installation guidance; Smok does not install it or collect account passwords.
 
 Selecting a local, API, OpenAI account, or Anthropic account model keeps the same
-composer, conversation, draft, context panel, and workspace. Smok continues to run
+composer, conversation, draft, Review panel, and workspace. Smok continues to run
 its tool, approval, checkpoint, budget, and workflow loop. Workbench and the other
 chat controls remain available. Selecting a model in a saved chat resumes that
 chat when its writer lock is available; selection itself never starts generation.

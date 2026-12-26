@@ -23,7 +23,7 @@ reliability update, validation evidence, and remaining release gates.
 The desktop welcome screen supports [multiple projects and guided setup](docs/projects.md).
 Chats include [local previews and reversible Trash](docs/sessions.md).
 
-![Smok showing a proposed edit, approval controls, and workspace context](docs/screenshots/approval-desktop.png)
+![Smok asking to change a file, with the proposed edit in the Review panel](docs/screenshots/approval-desktop.png)
 
 *The browser interface, captured with a deterministic test model. This demonstrates
 the approval workflow; it is separate from the live model evaluations.*
@@ -39,7 +39,7 @@ the approval workflow; it is separate from the live model evaluations.*
 | **Model controls** | Local and hosted API adapters, connected Codex/Claude subscriptions in the same chat, configurable endpoints, prompt/tool/edit presets, optional reasoning and sampling controls, and explicit profile export. |
 | **Extensions** | MCP stdio/HTTP servers, skills, Markdown commands, recipes, approved hooks, web fetching/search, and Playwright MCP integration. |
 | **Team workflows** | Role routing, workers, councils in isolated worktrees, explicit candidate acceptance, background processes, and an optional SSH/Docker runner. |
-| **Interfaces** | Streaming CLI/JSONL, React browser UI, Tauri desktop wrapper, session/context panels, setup diagnostics, image input, and optional browser dictation. |
+| **Interfaces** | Streaming CLI/JSONL, React browser UI, Tauri desktop wrapper, session and review panels, setup diagnostics, image input, and optional browser dictation. |
 | **Evaluation** | 37 tasks across the Phase 7/10/11/12/13 suites, independent graders, final-file verification, bounded runs, paired comparisons, and recorded failures. |
 
 See [architecture](docs/architecture.md), [extensions](docs/extensions.md),

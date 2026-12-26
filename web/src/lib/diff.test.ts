@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { approvalDiffLimit, partialAcceptance, reviewableHunks, splitHunks } from './diff';
+import {
+  approvalDiffLimit,
+  parseDiff,
+  partialAcceptance,
+  reviewableHunks,
+  splitHunks,
+} from './diff';
 
 const diff = [
   '--- a/app.py',
@@ -83,5 +89,95 @@ describe('partialAcceptance', () => {
     expect(partialAcceptance('user')).toBeUndefined();
     expect(partialAcceptance('policy')).toBeUndefined();
     expect(partialAcceptance(undefined)).toBeUndefined();
+  });
+});
+
+describe('parseDiff', () => {
+  it('reads a receipt: checkpoint headings are not files, and unended lines are marked', () => {
+    const change = (path: string) =>
+      `--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n`;
+    const one = parseDiff('Checkpoint 2 (changes)\n' + change('a.txt') + change('b.txt'));
+    expect(one.map((file) => [file.path, file.added, file.removed])).toEqual([
+      ['a.txt', 1, 1],
+      ['b.txt', 1, 1],
+    ]);
+    expect(one[0].sections[0].lines.map((line) => !!line.unended)).toEqual([true, false]);
+    // Several checkpoints can hold the same file, so there the headings stay.
+    const two = parseDiff(
+      'Checkpoint 2 (changes)\n' + change('a.txt') + 'Checkpoint 3 (undo)\n' + change('a.txt'),
+    );
+    expect(two.map((file) => file.path || file.notes[0])).toEqual([
+      'Checkpoint 2 (changes)',
+      'a.txt',
+      'Checkpoint 3 (undo)',
+      'a.txt',
+    ]);
+  });
+  it('numbers lines and separates files, whatever prefix the server used', () => {
+    const files = parseDiff(
+      [
+        '--- before/app.py',
+        '+++ after/app.py',
+        '@@ -3,3 +3,3 @@',
+        ' import os',
+        '-DEBUG = True',
+        '+DEBUG = False',
+        ' ',
+        '--- /dev/null',
+        '+++ b/new.py',
+        '@@ -0,0 +1 @@',
+        '+print("hi")',
+        'Binary file changed: logo.png',
+        '--- a/old.py',
+        '+++ /dev/null',
+        '@@ -1 +0,0 @@',
+        '-gone',
+        '',
+      ].join('\n'),
+    );
+    expect(files.map((file) => [file.path, file.state, file.added, file.removed])).toEqual([
+      ['app.py', 'changed', 1, 1],
+      ['new.py', 'created', 1, 0],
+      ['logo.png', 'changed', 0, 0],
+      ['old.py', 'deleted', 0, 1],
+    ]);
+    expect(files[0].sections[0].lines.map((line) => [line.number, line.sign, line.text])).toEqual([
+      [3, ' ', 'import os'],
+      [undefined, '-', 'DEBUG = True'],
+      [4, '+', 'DEBUG = False'],
+      [5, ' ', ''],
+    ]);
+    expect(files[2].notes).toEqual(['Binary file changed: logo.png']);
+  });
+
+  it('keeps a remark about a file with that file, and a truncation remark apart', () => {
+    const files = parseDiff(
+      [
+        'Type or mode changed: run.sh',
+        '--- a/run.sh',
+        '+++ b/run.sh',
+        '@@ -1 +1 @@',
+        '-echo a',
+        '+echo b',
+        'File metadata changed: run.sh',
+        '[Diff preview truncated; changed-file list is complete.]',
+      ].join('\n'),
+    );
+    expect(files.map((file) => [file.path, file.notes.length, file.added])).toEqual([
+      ['run.sh', 2, 1],
+      ['', 1, 0],
+    ]);
+  });
+
+  it('does not take changed comment lines for a new file', () => {
+    const [file, ...others] = parseDiff(
+      '--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,2 @@\n--- old note\n+++ new note\n select 1;',
+    );
+    expect(others).toEqual([]);
+    expect(file.sections[0].lines.map((line) => line.sign + line.text)).toEqual([
+      '--- old note',
+      '+++ new note',
+      ' select 1;',
+    ]);
   });
 });

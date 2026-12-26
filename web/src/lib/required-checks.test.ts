@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordedChecks, requiredChecks } from './required-checks';
+import { overallCheck, recordedChecks, requiredChecks } from './required-checks';
 
 describe('required checks', () => {
   it('keeps shell syntax intact and ignores blank lines', () => {
@@ -30,5 +30,21 @@ describe('required checks', () => {
     expect(recordedChecks(['npm test', 'npm run build'])).toBe('npm test\nnpm run build');
     expect(() => recordedChecks(['first\nsecond'])).toThrow(/unreadable/);
     expect(() => recordedChecks([null])).toThrow(/unreadable/);
+  });
+});
+
+describe('overallCheck', () => {
+  const of = (...states: string[]) =>
+    overallCheck(states.map((status) => ({ command: 'npm test', status }) as never));
+  it('passes only when every check passes, and names the most pressing reason otherwise', () => {
+    expect(overallCheck(undefined)).toBe('none');
+    expect(of()).toBe('none');
+    expect(of('passed', 'passed')).toBe('passed');
+    expect(of('passed', 'stale')).toBe('stale');
+    expect(of('passed', 'missing')).toBe('missing');
+    expect(of('stale', 'missing', 'failed')).toBe('failed');
+    expect(of('denied')).toBe('failed');
+    expect(of('passed', 'unavailable')).toBe('unknown');
+    expect(of('background_running')).toBe('unknown');
   });
 });

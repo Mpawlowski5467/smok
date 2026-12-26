@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveSession, releaseIdleSessions } from './support/live-session';
+import { closeReview, openReview } from './support/review';
 
 test.afterEach(async ({ page }) => releaseIdleSessions(page));
 
@@ -40,6 +41,10 @@ const proposal = (request: string, extra: Record<string, any> = {}) => ({
   ...extra,
 });
 
+const card = (page: Page) => page.getByRole('region', { name: 'Permission requested' });
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Review', exact: true });
+const button = (page: Page, name: string) => card(page).getByRole('button', { name, exact: true });
+
 test('a file change with several edits can be accepted in part', async ({ page }, testInfo) => {
   const session = await liveSession(page);
   const decisions = await captureDecisions(page, session.id);
@@ -47,8 +52,8 @@ test('a file change with several edits can be accepted in part', async ({ page }
   session.emit('tool_call', { id: 'edit-1', name: 'edit_file', arguments: '{"path":"app.py"}' });
   session.emit('approval_pending', proposal('approval-1'));
 
-  const card = page.getByRole('region', { name: 'Permission requested' });
-  const changes = card.getByRole('group', { name: 'Changes in this file' });
+  // The edits are in the Review panel, the decision above the message box.
+  const changes = panel(page).getByRole('group', { name: 'Changes in this file' });
   const boxes = changes.getByRole('checkbox');
   await expect(boxes).toHaveCount(3);
   for (const box of await boxes.all()) await expect(box).toBeChecked();
@@ -57,24 +62,23 @@ test('a file change with several edits can be accepted in part', async ({ page }
   await expect(changes.getByLabel('Proposed changes').nth(0)).toContainText('+DEBUG = False');
   await expect(changes.getByLabel('Proposed changes').nth(1)).toContainText('+    setup()');
   await expect(changes.getByLabel('Proposed changes').nth(2)).toContainText('+print("goodbye")');
-  // The ordinary decisions are still there.
-  for (const name of ['Accept change', 'Always allow', 'Reject change'])
-    await expect(card.getByRole('button', { name, exact: true })).toBeEnabled();
-  const selected = card.getByRole('button', { name: /^Accept selected/ });
-  await expect(selected).toHaveText('Accept selected (3 of 3)');
+  await expect(panel(page)).toContainText('Not written yet');
+  for (const name of ['Accept all 3 edits', 'Always allow this file', 'Turn it down'])
+    await expect(button(page, name)).toBeEnabled();
 
-  await changes.getByRole('checkbox', { name: 'Change 2 of 3' }).uncheck();
-  await expect(selected).toHaveText('Accept selected (2 of 3)');
+  await changes.getByRole('checkbox', { name: /^Edit 2 of 3/ }).uncheck();
+  // "Always allow" means the whole change, so it waits until every edit is ticked again.
+  await expect(button(page, 'Always allow this file')).toBeDisabled();
   await page.screenshot({
     path: testInfo.outputPath('hunk-review-desktop.png'),
     fullPage: true,
     animations: 'disabled',
   });
-  await selected.click();
+  await button(page, 'Accept 2 of 3 edits').click();
   await expect
     .poll(() => decisions)
     .toEqual([{ request_id: 'approval-1', decision: 'partial', hunks: [0, 2] }]);
-  await expect(card).toHaveCount(0);
+  await expect(card(page)).toHaveCount(0);
 
   // The transcript records how the request was resolved.
   session.emit('approval_closed', { request_id: 'approval-1' });
@@ -89,34 +93,37 @@ test('a file change with several edits can be accepted in part', async ({ page }
   await expect(tool.locator('.tool-permission')).toHaveText('Approved · user, 2 of 3 changes');
 });
 
-test('accepting every selected change is an ordinary acceptance, and none cannot be sent', async ({
+test('accepting every ticked edit is an ordinary acceptance, and none cannot be sent', async ({
   page,
 }) => {
   const session = await liveSession(page);
   const decisions = await captureDecisions(page, session.id);
   session.start('Tidy app.py.');
   session.emit('approval_pending', proposal('approval-2'));
-  const card = page.getByRole('region', { name: 'Permission requested' });
-  const selected = card.getByRole('button', { name: /^Accept selected/ });
-  for (const box of await card.getByRole('checkbox').all()) await box.uncheck();
-  await expect(selected).toHaveText('Accept selected (0 of 3)');
-  await expect(selected).toBeDisabled();
-  for (const box of await card.getByRole('checkbox').all()) await box.check();
-  await selected.click();
+  const boxes = panel(page).getByRole('checkbox');
+  await expect(boxes).toHaveCount(3);
+  for (const box of await boxes.all()) await box.uncheck();
+  await expect(button(page, 'Accept 0 of 3 edits')).toBeDisabled();
+  for (const box of await boxes.all()) await box.check();
+  await button(page, 'Accept all 3 edits').click();
   await expect.poll(() => decisions).toEqual([{ request_id: 'approval-2', decision: 'allow' }]);
 
-  // Reject and Always allow never send a selection.
+  // Turning a change down never sends a selection, and a new request starts fully ticked.
   session.emit('approval_closed', { request_id: 'approval-2' });
   session.emit('approval_pending', proposal('approval-3'));
-  await card.getByRole('checkbox', { name: 'Change 1 of 3' }).uncheck();
-  await card.getByRole('button', { name: 'Reject change', exact: true }).click();
+  await panel(page)
+    .getByRole('checkbox', { name: /^Edit 1 of 3/ })
+    .uncheck();
+  await button(page, 'Turn it down').click();
   await expect.poll(() => decisions.at(-1)).toEqual({ request_id: 'approval-3', decision: 'deny' });
+  session.emit('approval_closed', { request_id: 'approval-3' });
+  session.emit('approval_pending', proposal('approval-4'));
+  await expect(button(page, 'Accept all 3 edits')).toBeEnabled();
 });
 
 test('single, miscounted and truncated diffs keep the one-piece review', async ({ page }) => {
   const session = await liveSession(page);
   session.start('Tidy app.py.');
-  const card = page.getByRole('region', { name: 'Permission requested' });
   const cases: [string, Record<string, any>][] = [
     ['one change', { diff: diff.split('@@ -20')[0], hunks: 1 }],
     ['no count from an older server', { hunks: undefined }],
@@ -126,13 +133,146 @@ test('single, miscounted and truncated diffs keep the one-piece review', async (
   ];
   for (const [label, extra] of cases) {
     session.emit('approval_pending', proposal('approval-' + label, extra));
-    await expect(card.getByLabel('Proposed changes'), label).toHaveCount(1);
-    await expect(card.getByRole('checkbox'), label).toHaveCount(0);
-    await expect(card.getByRole('button', { name: /^Accept selected/ }), label).toHaveCount(0);
-    await expect(card.getByRole('button', { name: 'Accept change', exact: true })).toBeEnabled();
+    await expect(panel(page).getByLabel('Proposed changes').first(), label).toBeVisible();
+    await expect(panel(page).getByRole('checkbox'), label).toHaveCount(0);
+    await expect(button(page, 'Accept change'), label).toBeEnabled();
     session.emit('approval_closed', { request_id: 'approval-' + label });
-    await expect(card).toHaveCount(0);
+    await expect(card(page)).toHaveCount(0);
   }
+});
+
+test('the card stays above the message box, and a second click never answers the next request', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  const decisions = await captureDecisions(page, session.id);
+  session.start('Tidy app.py, then test it.');
+  session.emit('text_delta', { text: 'A long answer.\n\n'.repeat(80) });
+  const command = 'pytest ' + 'tests/a_long_folder_name/test_everything.py '.repeat(60) + '--last';
+  session.emit('approval_pending', proposal('approval-1', { diff: diff.split('@@ -20')[0] }));
+  session.emit('approval_pending', {
+    request_id: 'approval-2',
+    id: 'run-1',
+    name: 'run_shell',
+    arguments: { command, timeout_seconds: 60 },
+    workspace: '/fixture',
+    backend: 'host',
+  });
+  await expect(card(page)).toContainText('1 of 2 waiting');
+  await page.locator('.chat-scroll').evaluate((node) => node.scrollTo(0, 0));
+  await expect(card(page)).toBeInViewport({ ratio: 1 });
+
+  // The next request takes the same place at once; the second click does nothing to it.
+  await button(page, 'Accept change').dblclick();
+  await expect(card(page)).toContainText('Run this command?');
+  await expect(button(page, 'Run it')).toBeEnabled();
+  expect(decisions).toEqual([{ request_id: 'approval-1', decision: 'allow' }]);
+  // However long the command is, all of it can be read and the buttons stay in view.
+  await expect(card(page).locator('.approval-command')).toHaveText(command);
+  for (const name of ['Run it', 'Always allow this command', 'Don’t run it'])
+    await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toBeInViewport({ ratio: 1 });
+  await button(page, 'Don’t run it').click();
+  await expect.poll(() => decisions.at(-1)).toEqual({ request_id: 'approval-2', decision: 'deny' });
+});
+
+test('a waiting edit brings its changes up, and on a phone it can be answered there', async ({
+  page,
+}, testInfo) => {
+  const session = await liveSession(page);
+  const decisions = await captureDecisions(page, session.id);
+  await expect(panel(page)).toHaveCount(0);
+  session.start('Tidy app.py.');
+  await openReview(page, 'Context');
+  await closeReview(page);
+  session.emit('approval_pending', proposal('approval-1'));
+  await expect(panel(page).getByRole('tab', { name: /^Changes/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  session.emit('approval_closed', { request_id: 'approval-1' });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(panel(page)).toHaveCount(0);
+  session.emit('approval_pending', proposal('approval-2'));
+  // Nothing covers the chat until the person asks to see the edits.
+  await expect(card(page)).toBeInViewport({ ratio: 1 });
+  await expect(panel(page)).toHaveCount(0);
+  await button(page, 'See the edits').click();
+  await expect(panel(page).getByRole('tab', { name: /^Changes/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toBeVisible();
+  await button(page, 'See the edits').click();
+  await panel(page)
+    .getByRole('checkbox', { name: /^Edit 3 of 3/ })
+    .uncheck();
+  await page.screenshot({ path: testInfo.outputPath('review-phone.png'), animations: 'disabled' });
+  await panel(page).getByRole('button', { name: 'Accept 2 of 3 edits', exact: true }).click();
+  await expect
+    .poll(() => decisions)
+    .toEqual([{ request_id: 'approval-2', decision: 'partial', hunks: [0, 1] }]);
+  await expect(panel(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('a passed check goes out of date when files change, and can be asked for again', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  let status = 'passed';
+  let broken = true;
+  await page.route(`**/api/sessions/${session.id}/verification`, (route) => {
+    if (broken)
+      return route.fulfill({ status: 500, json: { detail: 'Fixture receipt unreadable.' } });
+    return route.fulfill({
+      json: {
+        checkpoint: 1,
+        checkpoints: [1],
+        changed_files: ['app.py'],
+        diff: diff.split('@@ -20')[0],
+        completion: 'complete',
+        final_bytes_verified: false,
+        checks: [],
+        detail: 'Matching observations do not establish correctness.',
+        busy: false,
+        required_checks: [{ command: 'pytest -q', status }],
+      },
+    });
+  });
+  const sent: unknown[] = [];
+  await page.route(`**/api/sessions/${session.id}/actions`, async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true } });
+  });
+  session.start('Tidy app.py.');
+  session.emit('text_delta', { text: 'Done.' });
+  session.finish();
+  await openReview(page, 'Checks');
+  // A result that cannot be read is not the same as having no checks.
+  await expect(panel(page).locator('.check-title')).toHaveText('Not confirmed');
+  await expect(panel(page).getByRole('alert')).toContainText('Fixture receipt unreadable.');
+  broken = false;
+  await panel(page).getByRole('button', { name: 'Compare with the files now' }).click();
+  await expect(panel(page).getByRole('tab', { name: 'Checks Checked' })).toBeVisible();
+  await expect(panel(page).getByRole('button', { name: /^Ask Smok/ })).toHaveCount(0);
+
+  // Coming back to the window after editing elsewhere is enough to notice.
+  status = 'stale';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(panel(page).locator('.check-title')).toHaveText('Out of date');
+  await expect(panel(page).getByRole('tab', { name: 'Checks Out of date' })).toBeVisible();
+  // Arrow keys move between the tabs.
+  await panel(page)
+    .getByRole('tab', { name: /^Checks/ })
+    .press('ArrowRight');
+  await expect(panel(page).getByRole('tab', { name: 'Context' })).toBeFocused();
+  await expect(panel(page).getByRole('heading', { name: 'Working context' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await panel(page).getByRole('button', { name: 'Ask Smok to run it again' }).click();
+  await expect.poll(() => sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ action: 'prompt', data: { required_checks: ['pytest -q'] } });
 });
 
 test('checkpoint and context notices appear as compact rows', async ({ page }, testInfo) => {

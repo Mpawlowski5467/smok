@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -15,7 +15,6 @@ import {
   SlidersHorizontal,
   Terminal,
   User,
-  X,
   Zap,
 } from 'lucide-react';
 import { Button } from './ui/button';
@@ -23,7 +22,7 @@ import { CodeBlock, CopyButton } from './CodeBlock';
 import { RequiredChecks } from './RequiredChecks';
 import { toolDetail } from '@/lib/activity';
 import { number, type Data, type SmokEvent } from '@/lib/api';
-import { partialAcceptance, reviewableHunks } from '@/lib/diff';
+import { partialAcceptance } from '@/lib/diff';
 import { recoveryRow } from '@/lib/turns';
 import './transcript-motion.css';
 
@@ -86,105 +85,6 @@ export function Diff({ diff }: { diff: string }) {
     </pre>
   );
 }
-export type Decide = (id: string, decision: string, hunks?: number[]) => void;
-export function Approval({
-  item,
-  decide,
-  disabled,
-}: {
-  item: Data;
-  decide: Decide;
-  disabled: boolean;
-}) {
-  // A file change with several separate edits can be accepted in part.
-  const hunks = useMemo(() => reviewableHunks(item.diff, item.hunks), [item.diff, item.hunks]);
-  const [rejected, setRejected] = useState<ReadonlySet<number>>(new Set());
-  const accepted = hunks ? hunks.map((_, index) => index).filter((i) => !rejected.has(i)) : [];
-  return (
-    <section className="approval" aria-label="Permission requested">
-      <div className="approval-title">
-        <CircleAlert size={17} />
-        <strong>{item.diff ? 'Review this change' : 'Smok needs your permission'}</strong>
-      </div>
-      <code>{item.name || item.tool || 'Action'}</code>
-      {item.path && <div className="file-path">{item.path}</div>}
-      {item.workspace && <div className="muted small">Workspace: {item.workspace}</div>}
-      {hunks ? (
-        <div className="hunk-review" role="group" aria-label="Changes in this file">
-          {hunks.map((hunk, index) => (
-            <div className={'hunk-card' + (rejected.has(index) ? ' hunk-skipped' : '')} key={index}>
-              <label className="hunk-choice">
-                <input
-                  type="checkbox"
-                  checked={!rejected.has(index)}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    setRejected((previous) => {
-                      const next = new Set(previous);
-                      if (event.target.checked) next.delete(index);
-                      else next.add(index);
-                      return next;
-                    })
-                  }
-                />
-                Change {index + 1} of {hunks.length}
-              </label>
-              <Diff diff={hunk} />
-            </div>
-          ))}
-        </div>
-      ) : item.diff ? (
-        <Diff diff={item.diff} />
-      ) : (
-        <pre className="arguments">{JSON.stringify(item.arguments || item, null, 2)}</pre>
-      )}
-      <details className="approval-details">
-        <summary>Permission scope and execution details</summary>
-        <pre>{JSON.stringify(item, null, 2)}</pre>
-      </details>
-      <div className="muted small">
-        {item.backend === 'docker' ? 'Docker shell · ' + item.image : 'Shell backend: host'} ·
-        Always allow saves this exact action or file scope.
-      </div>
-      <div className="button-row">
-        <Button disabled={disabled} onClick={() => decide(item.request_id, 'allow')}>
-          <Check size={15} />
-          {item.diff ? 'Accept change' : 'Allow once'}
-        </Button>
-        {hunks && (
-          <Button
-            variant="outline"
-            disabled={disabled || !accepted.length}
-            title={
-              accepted.length === hunks.length
-                ? 'Every change is selected; this accepts the whole change'
-                : 'Apply only the selected changes and reject the rest'
-            }
-            onClick={() =>
-              // With everything selected this is the ordinary acceptance.
-              accepted.length === hunks.length
-                ? decide(item.request_id, 'allow')
-                : decide(item.request_id, 'partial', accepted)
-            }
-          >
-            Accept selected ({accepted.length} of {hunks.length})
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          disabled={disabled}
-          onClick={() => decide(item.request_id, 'always')}
-        >
-          Always allow
-        </Button>
-        <Button variant="ghost" disabled={disabled} onClick={() => decide(item.request_id, 'deny')}>
-          <X size={15} />
-          {item.diff ? 'Reject change' : 'Deny'}
-        </Button>
-      </div>
-    </section>
-  );
-}
 const toolStatus = {
   error: 'Needs attention',
   denied: 'Denied',
@@ -213,7 +113,6 @@ const streamEvents = new Set([
   'turn_time_limit',
 ]);
 const noPending: Data[] = [];
-const noDecision = () => {};
 
 function RestoredHistory({ messages }: { messages: Data[] }) {
   const events = useMemo<SmokEvent[]>(
@@ -234,7 +133,7 @@ function RestoredHistory({ messages }: { messages: Data[] }) {
       ),
     [messages],
   );
-  return <Transcript events={events} pending={noPending} decide={noDecision} />;
+  return <Transcript events={events} pending={noPending} />;
 }
 
 /** Offered on the row that ended the latest turn badly; absent everywhere else. */
@@ -564,8 +463,6 @@ const Row = memo(function Row({
 export const Transcript = memo(function Transcript({
   events,
   pending,
-  decide,
-  disabled = false,
   busy = false,
   onRetry,
   onChooseModel,
@@ -575,8 +472,6 @@ export const Transcript = memo(function Transcript({
 }: {
   events: SmokEvent[];
   pending: Data[];
-  decide: Decide;
-  disabled?: boolean;
   busy?: boolean;
   /** Resend the last user prompt. Omit while a turn runs or the session is read-only. */
   onRetry?: () => void;
@@ -669,9 +564,6 @@ export const Transcript = memo(function Transcript({
           />
         );
       })}
-      {pending.map((item) => (
-        <Approval key={item.request_id} item={item} decide={decide} disabled={disabled} />
-      ))}
     </>
   );
 });

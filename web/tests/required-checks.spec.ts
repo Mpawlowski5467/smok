@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveSession, releaseIdleSessions } from './support/live-session';
+import { openReview } from './support/review';
 
 test.afterEach(async ({ page }) => releaseIdleSessions(page));
 
@@ -42,7 +43,6 @@ test('invalid checks and Plan mode prevent submission, while rejected sends keep
   await expect(checks(page)).toHaveValue('npm test\n  npm run lint  ');
   await expect(prompt(page)).toHaveValue('Fix parser');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Close context panel', exact: true }).click();
   await expect(checks(page)).toBeInViewport();
   await expect(send).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('required-checks-mobile.png') });
@@ -97,20 +97,20 @@ test('real checks require shell approval and report unmet and passing turns sepa
     await prompt(page).press('Enter');
     const approval = page.getByRole('region', { name: 'Permission requested' });
     await expect(approval).toContainText('printf checked');
-    await approval.getByRole('button', { name: 'Allow once', exact: true }).click();
+    await approval.getByRole('button', { name: 'Run it', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
   };
   await run('printf checked\nprintf missing');
   await expect(page.locator('.turn-end')).toContainText('checks unmet');
   await expect(page.locator('.chat-complete')).toHaveCount(0);
   await expect(page.locator('.check-results').last()).toContainText('1 of 2 passed');
-  await page.getByRole('button', { name: 'Changes and verification' }).click();
-  const receipt = page.getByRole('dialog').locator('.check-results');
+  const review = await openReview(page, 'Checks');
+  const receipt = review.locator('.check-results');
+  await expect(review.locator('.check-title')).toHaveText('Not run');
   await expect(receipt.locator('li').filter({ hasText: 'printf missing' })).toContainText(
     'Not run',
   );
   await page.screenshot({ path: testInfo.outputPath('required-checks-receipt.png') });
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await page.getByRole('button', { name: 'Open workbench' }).click();
   const task = page
     .locator('.wb-task')
@@ -133,6 +133,6 @@ test('real checks require shell approval and report unmet and passing turns sepa
   await run('printf checked');
   await expect(page.locator('.chat-complete')).toBeVisible();
   await expect(page.locator('.check-results').last()).toContainText('1 of 1 passed');
-  await page.getByRole('button', { name: 'Changes and verification' }).click();
   await expect(receipt).toContainText('1 of 1 passed');
+  await expect(review.locator('.check-title')).toHaveText('Checked');
 });

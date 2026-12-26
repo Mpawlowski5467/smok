@@ -1,6 +1,5 @@
 """Durable user assessments and bounded, explicitly attributed action receipts."""
 
-import difflib
 import fcntl
 import json
 import os
@@ -12,6 +11,7 @@ from smok.evidence import file_signature, valid_signature
 from smok.journal import ID_PATTERN
 from smok.required_checks import validate_checks
 from smok.state import state_path, write_json
+from smok.tools.files import unified_diff
 
 MAX_DIFF = 100_000
 MAX_SAVED = 8_000_000
@@ -292,13 +292,11 @@ def _diff(checkpoints, before, after, paths, limit):
             if b"\0" in previous or b"\0" in current:
                 text += f"Binary file changed: {name}\n"
             else:
-                text += "".join(
-                    difflib.unified_diff(
-                        previous.decode(errors="replace").splitlines(True),
-                        current.decode(errors="replace").splitlines(True),
-                        fromfile="a/" + name if old else "/dev/null",
-                        tofile="b/" + name if new else "/dev/null",
-                    )
+                text += unified_diff(
+                    previous.decode(errors="replace").splitlines(True),
+                    current.decode(errors="replace").splitlines(True),
+                    fromfile="a/" + name if old else "/dev/null",
+                    tofile="b/" + name if new else "/dev/null",
                 )
                 if previous == current and old != new:
                     text += f"File metadata changed: {name}\n"

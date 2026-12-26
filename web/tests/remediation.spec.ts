@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openReview } from './support/review';
 
 async function freshSession(page: Page) {
   await page.goto('/#token=browser-test');
@@ -328,19 +329,19 @@ test('verification distinguishes successful commands from current file attributi
       },
     }),
   );
-  await page.getByRole('button', { name: 'Changes and verification', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'successful command' })).toContainText(
-    'Review their assertions and coverage.',
+  const review = await openReview(page, 'Checks');
+  await expect(review.getByRole('status').filter({ hasText: 'successful command' })).toContainText(
+    'Read what they test before you rely on them.',
   );
-  await expect(page.getByRole('dialog')).toContainText('does not establish test coverage');
+  await expect(review).toContainText('does not establish test coverage');
   await page.locator('.verification-check summary').click();
   await expect(page.locator('.verification-check')).toContainText('Succeeded');
   await expect(page.locator('.verification-check')).toContainText('does not establish correctness');
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   current = false;
-  await page.getByRole('button', { name: 'Changes and verification', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'No recorded commands' })).toBeVisible();
-  await page.locator('.verification-check summary').click();
+  await review.getByRole('button', { name: 'Compare with the files now', exact: true }).click();
+  await expect(
+    review.getByRole('status').filter({ hasText: 'No recorded command matches' }),
+  ).toBeVisible();
   await expect(page.locator('.verification-check')).toContainText('Succeeded');
   await expect(page.locator('.verification-check')).toContainText(
     'source changed after this command',

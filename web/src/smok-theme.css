@@ -109,15 +109,6 @@
   background: #4a3122;
   color: #f7bf94;
 }
-.context-panel {
-  background: #1c1917;
-  border: 1px solid #382e28;
-  border-radius: 16px;
-}
-.context-panel > header,
-.context-panel > section {
-  border-color: #382e28;
-}
 .welcome {
   padding-top: clamp(16px, 5vh, 60px);
 }

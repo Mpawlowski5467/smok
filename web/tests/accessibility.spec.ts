@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { liveSession, releaseIdleSessions } from './support/live-session';
+import { openReview } from './support/review';
 
 test.afterEach(async ({ page }) => releaseIdleSessions(page));
 
@@ -39,6 +40,7 @@ test('mode buttons report their pressed state and the context meter its value', 
   await expect(plan).toHaveAttribute('aria-pressed', 'true');
   await expect(build).toHaveAttribute('aria-pressed', 'false');
 
+  await openReview(page, 'Context');
   const meter = page.getByRole('meter', { name: 'Working context used' });
   await expect(meter).toHaveAttribute('aria-valuemin', '0');
   await expect(meter).toHaveAttribute('aria-valuemax', '100');
@@ -57,26 +59,27 @@ test('keyboard focus shows a ring on buttons and returns to the opener when a di
       const style = getComputedStyle(node);
       return `${style.outlineStyle} ${style.outlineWidth}`;
     });
-  const verification = page.getByRole('button', { name: 'Changes and verification', exact: true });
+  const review = page.getByRole('button', { name: 'Review', exact: true });
   // A pointer click leaves no ring; reaching the button by keyboard draws one.
-  await page.getByRole('button', { name: 'Open workbench', exact: true }).focus();
+  await page.getByRole('button', { name: 'Share session', exact: true }).focus();
   await page.keyboard.press('Tab');
-  await expect(verification).toBeFocused();
-  expect(await ring('Changes and verification')).toBe('solid 2px');
-  expect(await ring('Open workbench')).not.toBe('solid 2px');
-  for (const label of ['New session', 'Settings', 'Toggle context panel']) {
+  await expect(review).toBeFocused();
+  expect(await ring('Review')).toBe('solid 2px');
+  expect(await ring('Share session')).not.toBe('solid 2px');
+  for (const label of ['New session', 'Settings', 'Open workbench']) {
     await page.getByRole('button', { name: label, exact: true }).focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     expect(await ring(label), label).toBe('solid 2px');
   }
 
-  await verification.focus();
+  const workbench = page.getByRole('button', { name: 'Open workbench', exact: true });
+  await workbench.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(verification).toBeFocused();
+  await expect(workbench).toBeFocused();
 
   // A dialog opened from another dialog still returns to the control that began it.
   const setup = page.getByRole('button', { name: 'Setup checks', exact: true });

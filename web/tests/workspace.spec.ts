@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
+import { closeReview, openReview } from './support/review';
 
 test.afterEach(async ({ page }) => {
   // The fixture server spans tests; release old writer sessions so unrelated
@@ -81,12 +82,13 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await page.reload();
   await expect(page.getByRole('button', { name: 'Accept change', exact: true })).toBeVisible();
   const diffBox = await page.getByLabel('Proposed changes').last().boundingBox();
-  const addedBox = await page.locator('.approval .diff .added').boundingBox();
+  const addedBox = await page.locator('.pending-change .added').first().boundingBox();
   expect(addedBox!.y + addedBox!.height).toBeLessThanOrEqual(diffBox!.y + diffBox!.height);
   await page.screenshot({ path: 'test-results/approval-desktop.png', fullPage: true });
-  await page.getByRole('button', { name: 'Always allow', exact: true }).click();
+  await page.getByRole('button', { name: 'Always allow this file', exact: true }).click();
   await expect(page.getByText('The workspace is ready.', { exact: true }).last()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
+  await openReview(page, 'Context');
   await page.getByRole('button', { name: 'Set run budget', exact: true }).click();
   await page.getByLabel('Turn time limit in seconds', { exact: true }).fill('180');
   await page.getByRole('button', { name: 'Set limits', exact: true }).click();
@@ -133,14 +135,13 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await shared.close();
   await page.getByRole('button', { name: 'Revoke share', exact: true }).last().click();
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await page.getByRole('button', { name: 'Changes and verification', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('hello.py');
-  await expect(page.getByRole('dialog')).toContainText(
-    'No recorded commands are attributed to the current file contents',
-  );
+  const review = await openReview(page, 'Changes');
+  await expect(review.locator('.file-change')).toContainText('hello.py');
   await expect(
     page.getByRole('button', { name: 'Undo latest changes…', exact: true }),
   ).toBeVisible();
+  await openReview(page, 'Checks');
+  await expect(review.getByText('No checks set', { exact: true })).toBeVisible();
   await page
     .getByRole('textbox', { name: 'Acceptance criterion', exact: true })
     .fill('Review the changed file');
@@ -149,7 +150,8 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await page
     .getByRole('textbox', { name: 'Remaining work', exact: true })
     .fill('Run the project tests.');
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(page.getByText('Notes saved in this project.', { exact: true })).toBeVisible();
+  await closeReview(page);
   const acceptanceSession = await page
     .locator('.session-row.selected')
     .getAttribute('data-session-id');
@@ -160,17 +162,16 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   expect(savedAcceptance.items).toEqual([{ text: 'Review the changed file', done: true }]);
   expect(savedAcceptance.remaining).toBe('Run the project tests.');
   await page.evaluate((id) => localStorage.removeItem('smok:acceptance:' + id), acceptanceSession);
-  await page.getByRole('button', { name: 'Changes and verification', exact: true }).click();
+  await openReview(page, 'Checks');
   await expect(
     page.getByRole('checkbox', { name: 'Review the changed file', exact: true }),
   ).toBeChecked();
   await expect(page.getByRole('textbox', { name: 'Remaining work', exact: true })).toHaveValue(
     'Run the project tests.',
   );
-  await expect(
-    page.getByRole('button', { name: 'Restore selected checkpoint…', exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await openReview(page, 'Changes');
+  await page.getByText('Go back to a checkpoint', { exact: false }).click();
+  await expect(page.getByRole('button', { name: 'Restore', exact: true }).first()).toBeEnabled();
   await page.getByRole('button', { name: 'Branch', exact: true }).first().click();
   await expect(page.locator('.session-heading h1')).toContainText('Branch');
   expect(errors).toEqual([]);
@@ -200,7 +201,7 @@ test('acceptance notes migrate safely and conflicting edits remain visible witho
       ),
     id,
   );
-  await page.getByRole('button', { name: 'Changes and verification', exact: true }).click();
+  await openReview(page, 'Checks');
   await expect(
     page.getByRole('checkbox', { name: 'Imported criterion', exact: true }),
   ).toBeChecked();
@@ -225,14 +226,22 @@ test('acceptance notes migrate safely and conflicting edits remain visible witho
   expect((await page.request.get(path).then((response) => response.json())).remaining).toBe(
     'Saved by another window',
   );
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  // The draft outlives the panel, and is still not written over the other window's notes.
+  await closeReview(page);
+  await openReview(page, 'Checks');
+  await expect(page.getByRole('textbox', { name: 'Remaining work', exact: true })).toHaveValue(
+    'Keep this unsaved draft',
+  );
+  await expect(page.getByRole('alert')).toContainText('Acceptance notes changed in another window');
   await page.getByRole('button', { name: 'Discard unsaved notes and reload', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Remaining work', exact: true })).toHaveValue(
     'Saved by another window',
   );
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await closeReview(page);
+  await openReview(page, 'Checks');
+  await expect(page.getByRole('textbox', { name: 'Remaining work', exact: true })).toHaveValue(
+    'Saved by another window',
+  );
 });
 
 test('delayed session updates and navigation never replace another session or its draft', async ({

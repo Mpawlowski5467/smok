@@ -33,13 +33,11 @@ test('Esc stops the running turn from the composer or the transcript, and nowher
   await page.getByRole('textbox', { name: 'Search sessions' }).focus();
   await page.keyboard.press('Escape');
   // An open dialog closes on Esc and the turn keeps running.
-  await page.getByRole('button', { name: 'Changes and verification', exact: true }).click();
+  await page.getByRole('button', { name: 'Open workbench', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: 'Changes and verification', exact: true }),
-  ).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Open workbench', exact: true })).toBeFocused();
   // So does the command palette.
   await composer.focus();
   await page.keyboard.press(`${modifier}+k`);

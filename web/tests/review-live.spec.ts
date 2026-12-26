@@ -12,11 +12,12 @@ test('accepting two of three proposed changes writes only those two', async ({ p
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
 
   const card = page.getByRole('region', { name: 'Permission requested' });
-  const changes = card.getByRole('group', { name: 'Changes in this file' });
+  const review = page.getByRole('complementary', { name: 'Review', exact: true });
+  const changes = review.getByRole('group', { name: 'Changes in this file' });
   await expect(changes.getByRole('checkbox')).toHaveCount(3);
   await expect(changes.getByLabel('Proposed changes').nth(1)).toContainText('+note twenty');
-  await changes.getByRole('checkbox', { name: 'Change 2 of 3' }).uncheck();
-  await card.getByRole('button', { name: 'Accept selected (2 of 3)', exact: true }).click();
+  await changes.getByRole('checkbox', { name: /^Edit 2 of 3/ }).uncheck();
+  await card.getByRole('button', { name: 'Accept 2 of 3 edits', exact: true }).click();
 
   await expect(page.getByText('Tidy applied as approved.', { exact: true }).last()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
@@ -24,6 +25,15 @@ test('accepting two of three proposed changes writes only those two', async ({ p
   await expect(tool.locator('.tool-partial')).toHaveText('2 of 3 changes');
   await tool.locator('summary').click();
   await expect(tool).toContainText('applied only 2 of your 3 proposed changes');
+
+  // The panel then shows what was really written, and can undo it.
+  await expect(review.locator('.file-change')).toContainText('notes.txt');
+  await expect(review.locator('.edit-lines .added')).toHaveCount(2);
+  await expect(review).not.toContainText('note twenty');
+  await review.getByRole('button', { name: 'Undo latest changes…', exact: true }).click();
+  await review.getByRole('button', { name: 'Undo latest changes', exact: true }).click();
+  await expect(review.getByRole('heading', { name: 'Changes undone' })).toBeVisible();
+  await expect(review.locator('.undone-files')).toHaveText('notes.txt');
 
   // The saved conversation holds the same result the model received.
   const id = await page.locator('.session-row.selected').getAttribute('data-session-id');

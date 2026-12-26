@@ -1,3 +1,5 @@
+import type { RequiredCheck } from './api';
+
 /** Keep the edited text intact in drafts. Normalize only for a prompt submission. */
 export function requiredChecks(text: string | undefined, build: boolean) {
   const lines = text?.split('\n') ?? [];
@@ -28,4 +30,18 @@ export function recordedChecks(value: unknown): string | undefined {
   )
     throw new Error('The saved checks are unreadable. Enter the message and checks again.');
   return value.join('\n') || undefined;
+}
+
+export type CheckState = 'none' | 'passed' | 'failed' | 'stale' | 'missing' | 'unknown';
+
+/** One answer for a set of checks: they count as passed only when every one of them does. */
+export function overallCheck(checks: RequiredCheck[] | undefined): CheckState {
+  if (!checks?.length) return 'none';
+  const some = (...states: RequiredCheck['status'][]) =>
+    checks.some((check) => states.includes(check.status));
+  if (checks.every((check) => check.status === 'passed')) return 'passed';
+  if (some('failed', 'denied')) return 'failed';
+  if (some('stale')) return 'stale';
+  if (some('missing')) return 'missing';
+  return 'unknown';
 }

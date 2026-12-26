@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openReview } from './support/review';
 
 async function freshSession(page: Page) {
   await page.goto('/#token=browser-test');
@@ -28,7 +29,7 @@ test('a workflow before the first message exposes its approval and completes aft
   await page.getByRole('button', { name: 'Run workflow', exact: true }).click();
   await expect(page.getByLabel('Permission requested', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Give your next idea a spark.' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Allow once', exact: true }).click();
+  await page.getByRole('button', { name: 'Run it', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Output', exact: true }).click();
   await expect(page.getByRole('dialog').locator('pre')).toContainText('smok-workflow-approval');
@@ -39,6 +40,7 @@ test('a workflow before the first message exposes its approval and completes aft
 
 test('run budget stays open until its saved values are available', async ({ page }) => {
   const id = await freshSession(page);
+  await openReview(page, 'Context');
   await page.getByRole('button', { name: 'Set run budget', exact: true }).click();
   const timeout = page.getByLabel('Turn time limit in seconds', { exact: true });
   await timeout.fill('180');

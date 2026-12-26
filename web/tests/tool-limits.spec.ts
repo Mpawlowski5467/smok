@@ -16,7 +16,6 @@ test('a model with fewer tools says so, and one click turns them all on', async 
   await expect(notice).toContainText('Search, extension, MCP and team tools are off');
   await page.screenshot({ path: testInfo.outputPath('tool-limits.png') });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Close context panel', exact: true }).click();
   await expect(notice).toBeInViewport();
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('tool-limits-mobile.png') });

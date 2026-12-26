@@ -26,6 +26,21 @@ def bounded(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
     return text[:limit] + "\n[Output truncated; use a smaller range.]"
 
 
+def unified_diff(before: list[str], after: list[str], fromfile: str, tofile: str) -> str:
+    """A unified diff of two lists of lines that keep their endings.
+
+    ``difflib`` repeats a line exactly, so one without a final newline would run into the
+    next: ``-old+new``. Such a line is ended here and marked the way ``diff`` marks it.
+    """
+    output = []
+    for line in difflib.unified_diff(before, after, fromfile=fromfile, tofile=tofile):
+        output.append(line)
+        if not line.endswith("\n"):
+            ended = line.splitlines() != [line]
+            output.append("\n" if ended else "\n\\ No newline at end of file\n")
+    return "".join(output)
+
+
 @dataclass(frozen=True)
 class PendingWrite:
     path: str
@@ -123,13 +138,11 @@ class Workspace:
                     "Read the file with read_file before overwriting it; it may have changed."
                 )
             old = raw.decode("utf-8")
-        diff = "".join(
-            difflib.unified_diff(
-                old.splitlines(keepends=True),
-                content.splitlines(keepends=True),
-                fromfile=f"a/{path}" if expected else "/dev/null",
-                tofile=f"b/{path}",
-            )
+        diff = unified_diff(
+            old.splitlines(keepends=True),
+            content.splitlines(keepends=True),
+            fromfile=f"a/{path}" if expected else "/dev/null",
+            tofile=f"b/{path}",
         )
         return PendingWrite(path, content, expected, diff, resolved)
 
@@ -173,13 +186,11 @@ class Workspace:
             else:
                 lines += before[i1:i2]
         content = "".join(lines)
-        diff = "".join(
-            difflib.unified_diff(
-                before,
-                lines,
-                fromfile=f"a/{pending.path}" if pending.expected_hash else "/dev/null",
-                tofile=f"b/{pending.path}",
-            )
+        diff = unified_diff(
+            before,
+            lines,
+            fromfile=f"a/{pending.path}" if pending.expected_hash else "/dev/null",
+            tofile=f"b/{pending.path}",
         )
         return PendingWrite(
             pending.path, content, pending.expected_hash, diff, pending.resolved_path

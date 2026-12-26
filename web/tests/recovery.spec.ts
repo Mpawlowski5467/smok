@@ -110,7 +110,6 @@ test('recovery actions fit a phone screen and saved read-only sessions offer non
 }, testInfo) => {
   const session = await liveSession(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Close context panel', exact: true }).click();
   session.start('Explain the failure on a small screen.');
   session.emit('error', {
     message:
