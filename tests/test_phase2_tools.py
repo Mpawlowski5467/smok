@@ -241,6 +241,62 @@ def test_edit_names_the_space_copied_from_the_line_number_separator(tmp_path):
     assert "        return 3\n" in edit.content
 
 
+def test_edit_says_what_an_earlier_edit_put_in_place_of_old_text(tmp_path):
+    (tmp_path / "a.py").write_text("def pick():\n    return 1\n\n\ndef hold():\n    return 2\n")
+    workspace = Workspace(tmp_path)
+    workspace.read_file("a.py")
+
+    def edit(old, new):
+        return workspace.prepare_edit("a.py", old, new)
+
+    workspace.apply_write(edit("    return 1\n", "    return sorted(batches)\n"))
+    # A revision of that change, sent with the text from before it.
+    with pytest.raises(ToolError) as refused:
+        edit("    return 1\n", "    return sorted(batches, key=expiry)\n")
+    assert str(refused.value) == (
+        "old_text is not in a.py any more: an earlier edit_file call changed it. That place "
+        "now reads at line 2:\n    return sorted(batches)\n"
+        "Send the edit again with this text as old_text."
+    )
+    # The same edit again.
+    with pytest.raises(ToolError, match="already applied.*has new_text at line 2"):
+        edit("    return 1\n", "    return sorted(batches)\n")
+    # A second edit of the place, then a larger block that still holds the first text.
+    workspace.apply_write(edit("sorted(batches)", "sorted(batches, key=expiry)"))
+    with pytest.raises(ToolError) as refused:
+        edit("def pick():\n    return 1\n", "def pick():\n    return None\n")
+    assert "now reads at lines 1-2:\ndef pick():\n    return sorted(batches, key=expiry)\n" in str(
+        refused.value
+    )
+    # Text an edit removed.
+    workspace.apply_write(edit("\n\ndef hold():\n    return 2\n", ""))
+    with pytest.raises(ToolError, match="an earlier edit_file call removed it"):
+        edit("\n\ndef hold():\n    return 2\n", "x")
+    # Text that was never there keeps the general answer.
+    with pytest.raises(ToolError, match="found no matches"):
+        edit("    return 3\n", "x")
+    # A block the size of a whole function is quoted.
+    function = "".join(f"    step_{number} = {number}\n" for number in range(100))
+    workspace.apply_write(edit("    return sorted(batches, key=expiry)\n", function))
+    with pytest.raises(ToolError, match="now reads at lines 2-101:") as refused:
+        edit("    return sorted(batches, key=expiry)\n", "x")
+    assert function in str(refused.value)
+    # A block longer than a default read is pointed to, not quoted.
+    long = "".join(f"    line_{number} = {number}\n" for number in range(600))
+    workspace.apply_write(edit(function, long))
+    with pytest.raises(ToolError, match=r"Read that place again \(lines 2-601\)") as refused:
+        edit("    return sorted(batches, key=expiry)\n", "x")
+    assert "line_7" not in str(refused.value)
+    # A whole-file write starts over, and so does a change made outside the tools.
+    workspace.apply_write(workspace.prepare_write("a.py", "def pick():\n    return 0\n"))
+    with pytest.raises(ToolError, match="found no matches"):
+        edit("    return 1\n", "x")
+    workspace.apply_write(edit("    return 0\n", "    return 5\n"))
+    (tmp_path / "a.py").write_text("def pick():\n    return 6\n")
+    with pytest.raises(ToolError, match="found no matches"):
+        edit("    return 0\n", "x")
+
+
 def test_large_file_range_stays_bounded_and_detects_changes_outside_range(tmp_path):
     file = tmp_path / "large"
     file.write_text("unchanged\n" * 200_000 + "target\n")

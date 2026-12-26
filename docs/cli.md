@@ -183,7 +183,9 @@ reports findings with file/line references; its findings and severity are model 
 - `edit_file` replaces one exact, unique string and shows a unified diff. Ambiguous
   matches, stale reads, and files changed during approval are refused. When the text
   would match once with one leading space removed from every line, the refusal says so:
-  that space is the one after `|` in `read_file` output, copied by mistake. `write_file`
+  that space is the one after `|` in `read_file` output, copied by mistake. When the
+  text is what the file held before an earlier `edit_file` call, the refusal shows what
+  stands in its place now, or says that the same edit is already applied. `write_file`
   supports new files and complete replacements. Both write atomically.
   A `write_file` call that would cut a file of 40 lines or more to under half its
   length is refused once with the reason; the same call sent again is applied.

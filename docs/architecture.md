@@ -560,6 +560,32 @@ found in one of 24 sessions that day, so this shows that the text helps when the
 happens, not how often it does. See
 [evidence](evidence/long-session-edit-message-gemma4-26b.json).
 
+`edit_file` also says what its own earlier edit put in place of the text it is asked
+for. Of the 126 edits that found no match in the 24 sessions recorded that day, 54 asked
+for text that an earlier edit in the same prompt had replaced, or repeated an edit
+already applied, in 21 prompts of 16 sessions. The workspace now remembers the last
+eight edits applied to each file. When the text asked for is what one of them replaced,
+the refusal quotes what stands there now and asks for the edit again with that text, or
+says that the same edit is already applied. It was replayed from the first such edit of
+18 prompts. A first version quoted the text only up to 2,000 characters and otherwise
+pointed to its lines. It did not meet the comparison fixed beforehand: the next edit of
+that file was applied in 10 of 36 continuations against 7 of 36, and the prompt passed
+in 15 against 16. Pointed to the lines, the model read the file and then often sent its
+old text again. With the limit at 8,000 characters, about one default read, and three
+continuations with each text, the next edit of that file was applied in 20 of 54 against
+5 of 54, and the prompt's hidden check passed in 27 against 22. The comparison asked for
+more of the first and at least as many of the second; the difference in passes alone
+could be chance (Fisher exact p = 0.44). The old text was sent again 24 times against
+152, and the continuations used 380 model requests against 455. The gain is where the
+text is quoted: 20 of 42 against 3 of 42. Where the answer says the edit is already
+applied, at four of the 18 moments, 1 of 12 continuations passed against 3 of 12, and 2
+of 20 against 5 of 20 over both replays. That is too few to tell either way, and it does
+not show that this answer helps. Six edits that used the quoted text were refused all
+the same, because pruning had dropped the file's read from the conversation and an edit
+then needs a fresh one. The limit was chosen knowing the blocks at these same moments
+and has not been tried on other sessions. See
+[evidence](evidence/long-session-edit-after-edit-gemma4-26b.json).
+
 The guard was then tested where it applies. The sessions recorded that day hold six
 whole-file writes that cut a module to under half its lines, for example 296 lines to
 42. Each was replayed: the conversation and the files were restored as they stood just

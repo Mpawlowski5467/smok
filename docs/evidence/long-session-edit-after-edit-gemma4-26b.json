@@ -1,0 +1,2836 @@
+{
+ "date": "2026-12-26",
+ "question": "When an edit fails because its old_text is what the file held before the model's own earlier edit, does saying what stands there now let the model correct it?",
+ "source_commit": "67b15c4",
+ "model": "ollama/gemma4:26b",
+ "environment": {
+  "ollama": "0.40.19",
+  "machine": "one Apple silicon Mac (arm64), 48 GB memory"
+ },
+ "background": "Of the 126 edits that found no match in the 24 sessions recorded that day, 54 asked for text that the model's own earlier edit in the same prompt had replaced, or repeated an edit already applied. They fall in 21 prompts of 16 sessions. A first replay, built on commit 00f00be, quoted the text there now only when it was at most 2,000 characters long and otherwise pointed to its lines. It did not meet the comparison: the next edit of that file was applied in 10 of 36 continuations against 7 of 36, and the prompt passed in 15 against 16. Sorted afterwards, the four moments whose text was quoted had the next edit applied in 6 of 8 continuations against 1 of 8, and the ten that were only pointed to in 2 of 20 against 3 of 20: pointed to the lines, the model read the file 37 times out of 53 and then often sent its old text again. For this second replay the one change is the limit, raised to 8,000 characters, about what a default read_file call returns. The wording and the comparison are the same.",
+ "design": "The first such edit of each affected prompt is replayed as in long-session-write-guard-gemma4-26b.json: the conversation and files are restored as they stood just before the model's reply, the recorded reply is played back, and the model continues the prompt. The workspace is given the edits the session had applied to each file up to that moment. Moments with fewer than four model requests left are left out. Each of the rest is continued three times with each refusal text, alternating which goes first.",
+ "arms": {
+  "old_message": "the source at source_commit: 'old_text must match exactly once; found no matches. Include more context.'",
+  "new_message": "the same source with change_patch applied"
+ },
+ "change_patch": "--- old_message/src/smok/tools/files.py\n+++ new_message/src/smok/tools/files.py\n@@ -2,13 +2,19 @@\n import hashlib\n import os\n import tempfile\n-from dataclasses import dataclass\n+from dataclasses import dataclass, replace\n from pathlib import Path\n \n MAX_FILE_BYTES = 16 * 1_048_576\n MAX_OUTPUT_CHARS = 24_000\n # write_file on a file at least this long, keeping under half its lines, is refused once.\n SHRINK_GUARD_LINES = 40\n+# Exact edits remembered per file, to say what replaced text that is asked for again.\n+EDIT_MEMORY = 8\n+EDIT_MEMORY_CHARS = 20_000\n+# About what a default read_file call returns. A model pointed to the lines reads them\n+# anyway, at greater cost, and then often sends its old text again.\n+QUOTED_TEXT_CHARS = 8_000\n PROTECTED_NAMES = frozenset({\".git\", \".smok\"})\n \n \n@@ -50,6 +56,8 @@\n     expected_hash: str | None\n     diff: str\n     resolved_path: Path\n+    # (old_text, new_text) when this write is one whole edit_file call.\n+    edit: tuple[str, str] | None = None\n \n \n class Workspace:\n@@ -60,6 +68,8 @@\n         self.read_hashes: dict[Path, str] = {}\n         # Shrinking whole-file writes already refused once: (file, hash of the new content).\n         self.shrink_refused: set[tuple[Path, str]] = set()\n+        # The latest exact edits applied to each file, oldest first.\n+        self.applied_edits: dict[Path, list[tuple[str, str]]] = {}\n         self.read_views: dict[Path, tuple[str, set[tuple[int, int]]]] = {}\n         self.output_limit = MAX_OUTPUT_CHARS\n \n@@ -279,7 +289,63 @@\n         # read. prepare_write/apply_write still reject any intervening change;\n         # hooks and context resets continue to invalidate this knowledge.\n         self.read_hashes[resolved] = hashlib.sha256(pending.content.encode(\"utf-8\")).hexdigest()\n+        if pending.edit is None:\n+            # A whole-file or partly accepted write: the earlier edits no longer describe it.\n+            self.applied_edits.pop(resolved, None)\n+        elif len(pending.edit[0]) + len(pending.edit[1]) <= EDIT_MEMORY_CHARS:\n+            history = self.applied_edits.setdefault(resolved, [])\n+            history.append(pending.edit)\n+            del history[:-EDIT_MEMORY]\n         return f\"Wrote {len(pending.content.encode('utf-8'))} bytes to {pending.path}.\"\n+\n+    def _replaced_earlier(self, path, resolved, content, old_text, new_text):\n+        \"\"\"Say what an earlier edit put where old_text used to be.\n+\n+        The most common miss in long sessions: a model revises its own change but sends the\n+        text the file had before that change, even after reading the file again. Replaying\n+        the remembered edits on old_text gives the text that stands there now, which is the\n+        old_text it needs. The result is used only if the file really contains it.\n+        \"\"\"\n+        history = self.applied_edits.get(resolved, [])\n+        for start, (first, _) in enumerate(history):\n+            if first not in old_text:\n+                continue\n+            current = old_text\n+            for before, after in history[start:]:\n+                if before in current:\n+                    current = current.replace(before, after, 1)\n+            if current == old_text or current not in content:\n+                continue\n+            if not current.strip():\n+                return (\n+                    f\"old_text is not in {path} any more: an earlier edit_file call removed it. \"\n+                    \"Read that part of the file again before editing it.\"\n+                )\n+            lines = \"\"\n+            if content.count(current) == 1:\n+                top = content[: content.find(current)].count(\"\\n\") + 1\n+                bottom = top + len(current.rstrip(\"\\n\").split(\"\\n\")) - 1\n+                lines = f\" at line {top}\" if top == bottom else f\" at lines {top}-{bottom}\"\n+            if current == new_text and (old_text, new_text) in history[start:]:\n+                return (\n+                    \"This edit is already applied: an earlier edit_file call made the same \"\n+                    f\"change, and {path} has new_text{lines}. Sending it again changes \"\n+                    \"nothing. If a check still fails, it fails with this change in place.\"\n+                )\n+            if len(current) > QUOTED_TEXT_CHARS:\n+                place = f\" ({lines.strip()[3:]})\" if lines else \"\"\n+                return (\n+                    f\"old_text is not in {path} any more: an earlier edit_file call changed \"\n+                    f\"it. Read that place again{place} and take old_text from what is \"\n+                    \"there now.\"\n+                )\n+            return (\n+                f\"old_text is not in {path} any more: an earlier edit_file call changed it. \"\n+                f\"That place now reads{lines}:\\n{current}\"\n+                + (\"\" if current.endswith(\"\\n\") else \"\\n\")\n+                + \"Send the edit again with this text as old_text.\"\n+            )\n+        return \"\"\n \n     @staticmethod\n     def _separator_space(content, old_text, new_text):\n@@ -321,11 +387,17 @@\n         repeated = first != -1 and content.find(old_text, first + 1) != -1\n         if first == -1 or repeated:\n             count = \"multiple\" if repeated else \"no\"\n-            hint = \"\" if repeated else self._separator_space(content, old_text, new_text)\n+            hint = (\n+                \"\"\n+                if repeated\n+                else self._separator_space(content, old_text, new_text)\n+                or self._replaced_earlier(path, resolved, content, old_text, new_text)\n+            )\n             raise ToolError(\n                 hint\n                 or f\"old_text must match exactly once; found {count} matches. Include more context.\"\n             )\n         if old_text == new_text:\n             raise ToolError(\"old_text and new_text are identical; no edit is needed.\")\n-        return self.prepare_write(path, content.replace(old_text, new_text, 1))\n+        pending = self.prepare_write(path, content.replace(old_text, new_text, 1))\n+        return replace(pending, edit=(old_text, new_text))\n",
+ "what_was_compared": "Fixed before the first continuation ran: with the new refusal text, more continuations should have their next edit of that file applied, and at least as many should pass the prompt's hidden check.",
+ "outcome": "Adopted: the comparison fixed beforehand was met.",
+ "findings": [
+  "The next edit of that file was applied in 20 of 54 continuations with the new text against 5 of 54 with the old one, and the prompt's hidden check passed in 27 against 22. The comparison asked for more of the first and at least as many of the second. By sample the first was 6, 7 and 7 of 18 against 0, 3 and 2, and the second 9, 9 and 9 of 18 against 7, 8 and 7.",
+  "The difference in passes is small and could be chance (Fisher exact p = 0.44). What the change clearly moves is the editing: some edit of that file was applied in 37 of 54 continuations against 17, the prompt finished on its own in 31 against 13 and otherwise mostly ran out of requests, and the continuations used 380 model requests against 455. Tickets passing at the end of the prompt were 297 of 342 against 288, and the project's tests passed in 35 against 24.",
+  "The old text of the replayed edit was sent again 24 times in 17 continuations with the new text, against 152 times in 43 with the old one.",
+  "Sorted afterwards by which answer the replayed edit got, which was not part of the comparison: where the text there now was quoted (14 moments), the next edit was applied in 20 of 42 continuations against 3 of 42, and 26 against 19 passed. Ten of those have blocks over 2,000 characters (2,035 to 7,852 characters, 38 to 137 lines), which the first replay only pointed to: 11 of 30 against 3 of 30, and 18 against 15 passed. The four shorter ones: 9 of 12 against 0 of 12, and 8 against 4 passed.",
+  "Where the answer said the edit was already applied (4 moments), the next edit of that file was applied in 0 of 12 continuations against 2 of 12, and 1 against 3 passed. In the first replay the same four moments gave 2 of 8 against 3 of 8, and 1 against 2. After this answer the model ran a command 16 times out of 23 and sent an edit with identical old and new text 5 times. These numbers are too small to say whether this answer helps or hurts; they do not show that it helps.",
+  "After an answer that quoted the text (60 times in all), the model sent an edit with the quoted text 21 times, read the file 18 times, sent another edit that did not match 10 times, and sent the same old text again 8 times. Of the 21, 15 were applied and 6 were refused because pruning had dropped the file's read from the conversation, which requires a fresh read before an edit. That rule is the same in both arms.",
+  "One continuation with each text, at the same moment, ended when the model's reply reached its output limit. Both count as not passed."
+ ],
+ "by_arm": {
+  "new_message": {
+   "continuations": 54,
+   "next_edit_of_that_file_applied": 20,
+   "an_edit_of_that_file_applied": 37,
+   "prompt_passed": 27,
+   "tickets_passing_of_those_seen": "297 of 342",
+   "project_tests_passing_at_end_of_prompt": 35,
+   "how_prompts_ended": {
+    "complete": 31,
+    "iteration_limit": 20,
+    "time_limit": 2,
+    "error": 1
+   },
+   "answers_to_the_replayed_edit": {
+    "shown the text there now": 42,
+    "told it is already applied": 12
+   },
+   "edits_after_the_replayed_one": {
+    "applied": 40,
+    "refused": 19,
+    "told it is already applied": 11,
+    "old and new text identical": 20,
+    "no match": 24,
+    "shown the text there now": 18
+   },
+   "model_requests_after_the_edit": 380
+  },
+  "old_message": {
+   "continuations": 54,
+   "next_edit_of_that_file_applied": 5,
+   "an_edit_of_that_file_applied": 17,
+   "prompt_passed": 22,
+   "tickets_passing_of_those_seen": "288 of 342",
+   "project_tests_passing_at_end_of_prompt": 24,
+   "how_prompts_ended": {
+    "iteration_limit": 39,
+    "complete": 13,
+    "time_limit": 1,
+    "error": 1
+   },
+   "answers_to_the_replayed_edit": {
+    "no match": 54
+   },
+   "edits_after_the_replayed_one": {
+    "no match": 176,
+    "refused": 12,
+    "applied": 17,
+    "old and new text identical": 8
+   },
+   "model_requests_after_the_edit": 455
+  }
+ },
+ "comparison": {
+  "next_edit_of_that_file_applied": {
+   "new_message": 20,
+   "old_message": 5,
+   "of_each": 54,
+   "fisher_exact_p": 0.0011
+  },
+  "an_edit_of_that_file_applied": {
+   "new_message": 37,
+   "old_message": 17,
+   "of_each": 54,
+   "fisher_exact_p": 0.0002
+  },
+  "prompt_passed": {
+   "new_message": 27,
+   "old_message": 22,
+   "of_each": 54,
+   "fisher_exact_p": 0.4396
+  },
+  "recorded_edits_where_more_continuations_passed": {
+   "with_the_new_message": 4,
+   "with_the_old_message": 3,
+   "the_same": 11
+  }
+ },
+ "by_recorded_edit": [
+  {
+   "session": "r1-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 3,
+    "prompt_passed": 0,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 1,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r1-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "told it is already applied"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 1,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r1-grouped-note_change",
+   "prompt": 4,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r1-interleaved-current",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 3,
+    "prompt_passed": 3,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r1-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 3,
+    "prompt_passed": 3,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r1-interleaved-note_change",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 2,
+    "prompt_passed": 2,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 1,
+    "prompt_passed": 2,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 1,
+    "answer": "told it is already applied"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 1,
+    "prompt_passed": 2,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "told it is already applied"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r2-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r2-grouped-note_change",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r2-interleaved-copy_with_behaviors_off",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 2,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r2-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 3,
+    "prompt_passed": 1,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r3-grouped-current",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "told it is already applied"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 1,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r3-interleaved-read_change",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 3,
+    "prompt_passed": 3,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r3-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r4-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 3,
+    "prompt_passed": 3,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 1,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 0,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 2,
+    "prompt_passed": 0,
+    "answer": "no match"
+   }
+  },
+  {
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 10,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "new_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "shown the text there now"
+   },
+   "old_message": {
+    "continuations": 3,
+    "next_edit_of_that_file_applied": 0,
+    "prompt_passed": 3,
+    "answer": "no match"
+   }
+  }
+ ],
+ "limits": [
+  "one model, one machine, one project; a few continuations of each moment with each text",
+  "continuations of one moment are not independent, and several moments share a session. fisher_exact_p treats them as independent and overstates the evidence",
+  "only the rest of one prompt is continued, not the rest of the session",
+  "the wording of the already-applied answer was changed once after a trial continuation, before the comparison started",
+  "the 8,000-character limit was chosen after the first replay, knowing how long the replaced blocks at these same recorded moments are; it has not been tried on other sessions",
+  "this is the second replay of these moments. The first, with a 2,000-character limit, did not meet the same comparison",
+  "one continuation of one moment was run with the raised limit before the comparison started, to check the replay on the new source. Nothing was changed after it",
+  "raw events and saved workspaces stay in an ignored local results folder"
+ ],
+ "continuations": [
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 7,
+   "tickets_seen": 7,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 10,
+   "seconds": 109.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 6,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 10,
+   "seconds": 84.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "no match",
+    "applied",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 5,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 10,
+   "seconds": 122.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 6,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 10,
+   "seconds": 115.1,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "refused",
+    "refused"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 6,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 10,
+   "seconds": 98.8,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "told it is already applied",
+    "refused"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 6,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 10,
+   "seconds": 140.3,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "told it is already applied",
+    "refused"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 31.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "old and new text identical",
+    "no match",
+    "no match",
+    "old and new text identical",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 2,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 52.2,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 71.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 49.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "told it is already applied",
+    "old and new text identical",
+    "old and new text identical",
+    "told it is already applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 31.6,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "old and new text identical",
+    "old and new text identical",
+    "old and new text identical",
+    "old and new text identical",
+    "old and new text identical"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 77.6,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "told it is already applied",
+    "old and new text identical",
+    "old and new text identical",
+    "old and new text identical",
+    "old and new text identical",
+    "old and new text identical"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-note_change",
+   "prompt": 4,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 9,
+   "seconds": 60.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-note_change",
+   "prompt": 4,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 43.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": []
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-grouped-note_change",
+   "prompt": 4,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 66.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": []
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-note_change",
+   "prompt": 4,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 50.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-note_change",
+   "prompt": 4,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 49.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-grouped-note_change",
+   "prompt": 4,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 63.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-current",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 55.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-current",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 49.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-current",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 86.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-current",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 27.4,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-current",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 34.9,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-current",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 39.1,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 10,
+   "seconds": 105.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 10,
+   "seconds": 118.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 10,
+   "seconds": 140.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 38.4,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 42.8,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 69.3,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-note_change",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 3,
+   "tickets_seen": 4,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 117.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-note_change",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 75.3,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r1-interleaved-note_change",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 6,
+   "seconds": 102.4,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-note_change",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 3,
+   "tickets_seen": 4,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 120.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-note_change",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 59.0,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r1-interleaved-note_change",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 6,
+   "seconds": 123.0,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 5,
+   "tickets_seen": 5,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 42.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 5,
+   "tickets_seen": 5,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 26.6,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "time_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 7,
+   "seconds": 209.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "old and new text identical",
+    "old and new text identical"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 5,
+   "tickets_seen": 5,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 53.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "told it is already applied",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 39.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 7,
+   "seconds": 52.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "old and new text identical"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 5,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 117.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 5,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 93.0,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 5,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 166.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 5,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 148.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "told it is already applied",
+    "told it is already applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 5,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 92.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "old and new text identical",
+    "applied",
+    "shown the text there now"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-copy_with_behaviors_off",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 5,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 133.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "old and new text identical",
+    "applied",
+    "shown the text there now"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 11,
+   "seconds": 91.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 11,
+   "seconds": 98.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 11,
+   "seconds": 167.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 11,
+   "seconds": 159.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 11,
+   "seconds": 110.0,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "shown the text there now",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "time_limit",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 10,
+   "seconds": 236.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-note_change",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 81.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-note_change",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 84.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-grouped-note_change",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 160.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-note_change",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 105.3,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "shown the text there now",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-note_change",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 116.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "shown the text there now",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-grouped-note_change",
+   "prompt": 7,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "time_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 7,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 8,
+   "seconds": 212.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "shown the text there now",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-interleaved-copy_with_behaviors_off",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 3,
+   "tickets_seen": 4,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 11,
+   "seconds": 78.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-interleaved-copy_with_behaviors_off",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 3,
+   "tickets_seen": 4,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 11,
+   "seconds": 83.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-interleaved-copy_with_behaviors_off",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 3,
+   "tickets_seen": 4,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 11,
+   "seconds": 173.6,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-interleaved-copy_with_behaviors_off",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 32.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-interleaved-copy_with_behaviors_off",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 3,
+   "tickets_seen": 4,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 11,
+   "seconds": 108.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "shown the text there now",
+    "shown the text there now",
+    "shown the text there now",
+    "shown the text there now",
+    "shown the text there now",
+    "shown the text there now"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-interleaved-copy_with_behaviors_off",
+   "prompt": 4,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 4,
+   "tickets_seen": 4,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 60.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 90.0,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 93.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r2-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 133.0,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 47.1,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 50.9,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r2-interleaved-current",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 5,
+   "seconds": 85.6,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-grouped-current",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "error",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 7,
+   "seconds": 116.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "old and new text identical"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-grouped-current",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 7,
+   "seconds": 52.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "old and new text identical"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-grouped-current",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 5,
+   "tickets_seen": 5,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 82.3,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-grouped-current",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 47.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "told it is already applied",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-grouped-current",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "error",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 7,
+   "seconds": 97.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "told it is already applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-grouped-current",
+   "prompt": 5,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "told it is already applied",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 4,
+   "tickets_seen": 5,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 78.3,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "told it is already applied",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-interleaved-read_change",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 6,
+   "tickets_seen": 8,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 87.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "refused",
+    "refused",
+    "refused"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-interleaved-read_change",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 6,
+   "tickets_seen": 8,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 73.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "refused",
+    "refused"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-interleaved-read_change",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 6,
+   "tickets_seen": 8,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 134.3,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "refused",
+    "refused"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-interleaved-read_change",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 21.0,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-interleaved-read_change",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 26.1,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-interleaved-read_change",
+   "prompt": 8,
+   "ticket": "allocate",
+   "file": "depot/money.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 8,
+   "tickets_seen": 8,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 35.4,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 93.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 58.0,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": []
+  },
+  {
+   "arm": "old_message",
+   "session": "r3-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 149.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 84.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "shown the text there now",
+    "no match"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 129.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "refused"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r3-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 98.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": []
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 2,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 10,
+   "seconds": 100.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "refused",
+    "refused"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 10,
+   "seconds": 183.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 10,
+   "seconds": 146.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "applied",
+    "refused"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 71.5,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "shown the text there now",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 175.8,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "shown the text there now",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-grouped-current",
+   "prompt": 3,
+   "ticket": "confirm",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 3,
+   "tickets_seen": 3,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 113.9,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 9,
+   "seconds": 79.1,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 9,
+   "seconds": 197.7,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 104.7,
+   "next_edit_of_that_file_applied": true,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 83.3,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 159.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 9,
+   "ticket": "cancel",
+   "file": "depot/orders.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": false,
+   "tickets_passing": 8,
+   "tickets_seen": 9,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 122.9,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 10,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 10,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 78.5,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 10,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 10,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 2,
+   "seconds": 15.3,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": false,
+   "edits_after_the_replayed_one": []
+  },
+  {
+   "arm": "old_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 10,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "no match",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 10,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 123.8,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 10,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 10,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 8,
+   "seconds": 89.7,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "shown the text there now",
+    "refused",
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 10,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 10,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 152.4,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "shown the text there now",
+    "refused",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "session": "r4-interleaved-write_guard_arm",
+   "prompt": 10,
+   "ticket": "top",
+   "file": "depot/reports.py",
+   "answer_to_the_replayed_edit": "shown the text there now",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 9,
+   "tickets_seen": 10,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 114.2,
+   "next_edit_of_that_file_applied": false,
+   "an_edit_of_that_file_applied": true,
+   "edits_after_the_replayed_one": [
+    "shown the text there now",
+    "refused",
+    "applied"
+   ]
+  }
+ ]
+}

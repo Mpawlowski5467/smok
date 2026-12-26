@@ -70,6 +70,14 @@ because the model copied the space after the line-number separator into its text
 edits, four times each, 9 of 12 continuations passed with the new text against 0 of 12
 with the old one. See the [edit-message
 evidence](evidence/long-session-edit-message-gemma4-26b.json).
+`edit_file` also says what its own earlier edit put in place of the text it is asked
+for, or that the same edit is already applied: 54 of the 126 unmatched edits recorded
+that day were of this kind. Replayed from 18 recorded edits, three times each, the next
+edit of that file was applied in 20 of 54 continuations against 5 of 54, and the prompt
+passed in 27 against 22. A first version that quoted only short blocks did not meet the
+same comparison. Where the answer is that the edit is already applied, the replays do
+not show a gain. See the [edit-after-edit
+evidence](evidence/long-session-edit-after-edit-gemma4-26b.json).
 
 That round also corrects the comparison above. The current source passed 20 of 40
 prompts in it, after 37 of 40 in the morning, and a third arm whose added code never ran

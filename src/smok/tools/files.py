@@ -2,13 +2,19 @@ import difflib
 import hashlib
 import os
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 MAX_FILE_BYTES = 16 * 1_048_576
 MAX_OUTPUT_CHARS = 24_000
 # write_file on a file at least this long, keeping under half its lines, is refused once.
 SHRINK_GUARD_LINES = 40
+# Exact edits remembered per file, to say what replaced text that is asked for again.
+EDIT_MEMORY = 8
+EDIT_MEMORY_CHARS = 20_000
+# About what a default read_file call returns. A model pointed to the lines reads them
+# anyway, at greater cost, and then often sends its old text again.
+QUOTED_TEXT_CHARS = 8_000
 PROTECTED_NAMES = frozenset({".git", ".smok"})
 
 
@@ -50,6 +56,8 @@ class PendingWrite:
     expected_hash: str | None
     diff: str
     resolved_path: Path
+    # (old_text, new_text) when this write is one whole edit_file call.
+    edit: tuple[str, str] | None = None
 
 
 class Workspace:
@@ -60,6 +68,8 @@ class Workspace:
         self.read_hashes: dict[Path, str] = {}
         # Shrinking whole-file writes already refused once: (file, hash of the new content).
         self.shrink_refused: set[tuple[Path, str]] = set()
+        # The latest exact edits applied to each file, oldest first.
+        self.applied_edits: dict[Path, list[tuple[str, str]]] = {}
         self.read_views: dict[Path, tuple[str, set[tuple[int, int]]]] = {}
         self.output_limit = MAX_OUTPUT_CHARS
 
@@ -279,7 +289,63 @@ class Workspace:
         # read. prepare_write/apply_write still reject any intervening change;
         # hooks and context resets continue to invalidate this knowledge.
         self.read_hashes[resolved] = hashlib.sha256(pending.content.encode("utf-8")).hexdigest()
+        if pending.edit is None:
+            # A whole-file or partly accepted write: the earlier edits no longer describe it.
+            self.applied_edits.pop(resolved, None)
+        elif len(pending.edit[0]) + len(pending.edit[1]) <= EDIT_MEMORY_CHARS:
+            history = self.applied_edits.setdefault(resolved, [])
+            history.append(pending.edit)
+            del history[:-EDIT_MEMORY]
         return f"Wrote {len(pending.content.encode('utf-8'))} bytes to {pending.path}."
+
+    def _replaced_earlier(self, path, resolved, content, old_text, new_text):
+        """Say what an earlier edit put where old_text used to be.
+
+        The most common miss in long sessions: a model revises its own change but sends the
+        text the file had before that change, even after reading the file again. Replaying
+        the remembered edits on old_text gives the text that stands there now, which is the
+        old_text it needs. The result is used only if the file really contains it.
+        """
+        history = self.applied_edits.get(resolved, [])
+        for start, (first, _) in enumerate(history):
+            if first not in old_text:
+                continue
+            current = old_text
+            for before, after in history[start:]:
+                if before in current:
+                    current = current.replace(before, after, 1)
+            if current == old_text or current not in content:
+                continue
+            if not current.strip():
+                return (
+                    f"old_text is not in {path} any more: an earlier edit_file call removed it. "
+                    "Read that part of the file again before editing it."
+                )
+            lines = ""
+            if content.count(current) == 1:
+                top = content[: content.find(current)].count("\n") + 1
+                bottom = top + len(current.rstrip("\n").split("\n")) - 1
+                lines = f" at line {top}" if top == bottom else f" at lines {top}-{bottom}"
+            if current == new_text and (old_text, new_text) in history[start:]:
+                return (
+                    "This edit is already applied: an earlier edit_file call made the same "
+                    f"change, and {path} has new_text{lines}. Sending it again changes "
+                    "nothing. If a check still fails, it fails with this change in place."
+                )
+            if len(current) > QUOTED_TEXT_CHARS:
+                place = f" ({lines.strip()[3:]})" if lines else ""
+                return (
+                    f"old_text is not in {path} any more: an earlier edit_file call changed "
+                    f"it. Read that place again{place} and take old_text from what is "
+                    "there now."
+                )
+            return (
+                f"old_text is not in {path} any more: an earlier edit_file call changed it. "
+                f"That place now reads{lines}:\n{current}"
+                + ("" if current.endswith("\n") else "\n")
+                + "Send the edit again with this text as old_text."
+            )
+        return ""
 
     @staticmethod
     def _separator_space(content, old_text, new_text):
@@ -321,11 +387,17 @@ class Workspace:
         repeated = first != -1 and content.find(old_text, first + 1) != -1
         if first == -1 or repeated:
             count = "multiple" if repeated else "no"
-            hint = "" if repeated else self._separator_space(content, old_text, new_text)
+            hint = (
+                ""
+                if repeated
+                else self._separator_space(content, old_text, new_text)
+                or self._replaced_earlier(path, resolved, content, old_text, new_text)
+            )
             raise ToolError(
                 hint
                 or f"old_text must match exactly once; found {count} matches. Include more context."
             )
         if old_text == new_text:
             raise ToolError("old_text and new_text are identical; no edit is needed.")
-        return self.prepare_write(path, content.replace(old_text, new_text, 1))
+        pending = self.prepare_write(path, content.replace(old_text, new_text, 1))
+        return replace(pending, edit=(old_text, new_text))
