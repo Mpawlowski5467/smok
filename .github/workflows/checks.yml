@@ -1,7 +1,10 @@
 name: Checks
 
+# A commit on a pull request is tested once, by the pull_request run. Testing branch
+# pushes as well doubled the macOS jobs, and GitHub often had no machine for them.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:

@@ -109,11 +109,11 @@ task to a hosted provider also discloses it to that provider.
 
 ## Offline smoke gate
 
-`tests/test_eval_smoke.py` runs on every push. A recorded model (no provider, no
-network) drives the real agent loop through `run.py` and the real graders on three
-small tasks with three repeats, and asserts the verdicts, scope enforcement, flakiness,
-intervals, and metric fields. It checks that the harness and its reporting still work;
-it says nothing about any model's quality.
+`tests/test_eval_smoke.py` runs on every pull request and every push to `main`. A
+recorded model (no provider, no network) drives the real agent loop through `run.py` and
+the real graders on three small tasks with three repeats, and asserts the verdicts, scope
+enforcement, flakiness, intervals, and metric fields. It checks that the harness and its
+reporting still work; it says nothing about any model's quality.
 
 ```sh
 uv run pytest -q tests/test_eval_smoke.py
