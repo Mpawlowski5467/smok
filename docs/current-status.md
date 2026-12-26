@@ -58,6 +58,10 @@ gets a one-line explanation and does not count as a read. A [replay of the two r
 cases](evidence/long-session-read-past-end-gemma4-26b.json) showed fewer repeats (3 of 8
 continuations against 5 of 8) and no change in what got done: every edit there failed
 because the model copied the space after the line-number separator into its text.
+`edit_file` now names that mistake in its refusal. Replayed from the three recorded
+edits, four times each, 9 of 12 continuations passed with the new text against 0 of 12
+with the old one. See the [edit-message
+evidence](evidence/long-session-edit-message-gemma4-26b.json).
 
 That round also corrects the comparison above. The current source passed 20 of 40
 prompts in it, after 37 of 40 in the morning, and a third arm whose added code never ran

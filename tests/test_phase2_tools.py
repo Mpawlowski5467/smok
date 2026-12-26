@@ -212,6 +212,35 @@ def test_exact_edit_rejects_overlapping_occurrences(tmp_path):
         workspace.prepare_edit("a", "aa", "b")
 
 
+def test_edit_names_the_space_copied_from_the_line_number_separator(tmp_path):
+    (tmp_path / "a.py").write_text(
+        "class Ledger:\n    def pick(self):\n        return 1\n\n"
+        "    def hold(self):\n        return 2\n"
+    )
+    workspace = Workspace(tmp_path)
+    shown = workspace.read_file("a.py")
+    # What a model sends when it copies everything after "|", blank lines included.
+    copied = "\n".join(line.split("|", 1)[1] for line in shown.splitlines()[2:5])
+    assert copied == "     def pick(self):\n         return 1\n "
+    with pytest.raises(ToolError) as refused:
+        workspace.prepare_edit("a.py", copied, copied.replace("1", "3"))
+    message = str(refused.value)
+    assert "one leading space removed from every line" in message
+    assert "starts with 5 spaces and the file's starts with 4" in message
+    assert message.endswith("from every line of old_text and new_text.")
+    # A replacement that is already indented as the file is stays out of the advice.
+    with pytest.raises(ToolError, match=r"from every line of old_text\.$"):
+        workspace.prepare_edit("a.py", copied, "    def pick(self):\n        return 3\n")
+    # Other misses keep the general answer: absent text, or text ambiguous once trimmed.
+    with pytest.raises(ToolError, match="found no matches"):
+        workspace.prepare_edit("a.py", "     def absent(self):", "x")
+    with pytest.raises(ToolError, match="found no matches"):
+        workspace.prepare_edit("a.py", "         return", "x")
+    corrected = "    def pick(self):\n        return 1\n"
+    edit = workspace.prepare_edit("a.py", corrected, corrected.replace("1", "3"))
+    assert "        return 3\n" in edit.content
+
+
 def test_large_file_range_stays_bounded_and_detects_changes_outside_range(tmp_path):
     file = tmp_path / "large"
     file.write_text("unchanged\n" * 200_000 + "target\n")

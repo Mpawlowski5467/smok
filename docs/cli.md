@@ -181,7 +181,9 @@ reports findings with file/line references; its findings and severity are model 
   `glob`, `read_output`, `repo_map`) runs them concurrently. Any other tool, approval
   request, or matching hook in the response keeps the whole response sequential.
 - `edit_file` replaces one exact, unique string and shows a unified diff. Ambiguous
-  matches, stale reads, and files changed during approval are refused. `write_file`
+  matches, stale reads, and files changed during approval are refused. When the text
+  would match once with one leading space removed from every line, the refusal says so:
+  that space is the one after `|` in `read_file` output, copied by mistake. `write_file`
   supports new files and complete replacements. Both write atomically.
   A `write_file` call that would cut a file of 40 lines or more to under half its
   length is refused once with the reason; the same call sent again is applied.

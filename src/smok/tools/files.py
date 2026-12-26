@@ -278,6 +278,37 @@ class Workspace:
         self.read_hashes[resolved] = hashlib.sha256(pending.content.encode("utf-8")).hexdigest()
         return f"Wrote {len(pending.content.encode('utf-8'))} bytes to {pending.path}."
 
+    @staticmethod
+    def _separator_space(content, old_text, new_text):
+        """Name the mistake of copying the space after "|" in read_file output.
+
+        A model that does this sends every line with one space too many, blank lines as a
+        single space, and repeats it: in one recorded session no edit matched for three
+        prompts. "Include more context" does not help; saying what is wrong might.
+        """
+
+        def indent(text):
+            line = next((line for line in text.split("\n") if line.strip()), "")
+            return len(line) - len(line.lstrip(" "))
+
+        lines = old_text.split("\n")
+        trimmed = "\n".join(line[1:] if line.startswith(" ") else line for line in lines)
+        if trimmed == old_text or content.count(trimmed) != 1:
+            return ""
+        sent = indent(old_text)
+        where = (
+            f": its first line starts with {sent} spaces and the file's starts with {sent - 1}"
+            if sent
+            else ""
+        )
+        both = "old_text and new_text" if indent(new_text) == sent else "old_text"
+        return (
+            "old_text was not found, but it matches once with one leading space removed from "
+            f"every line{where}. read_file shows a line as `number | text`, and the space "
+            "after `|` is not part of the line. Send the edit again with that space removed "
+            f"from every line of {both}."
+        )
+
     def prepare_edit(self, path: str, old_text: str, new_text: str) -> PendingWrite:
         if not old_text:
             raise ToolError("old_text must not be empty. Use write_file to create a file.")
@@ -287,8 +318,10 @@ class Workspace:
         repeated = first != -1 and content.find(old_text, first + 1) != -1
         if first == -1 or repeated:
             count = "multiple" if repeated else "no"
+            hint = "" if repeated else self._separator_space(content, old_text, new_text)
             raise ToolError(
-                f"old_text must match exactly once; found {count} matches. Include more context."
+                hint
+                or f"old_text must match exactly once; found {count} matches. Include more context."
             )
         if old_text == new_text:
             raise ToolError("old_text and new_text are identical; no edit is needed.")

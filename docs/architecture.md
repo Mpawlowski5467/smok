@@ -529,8 +529,21 @@ request past the end in 3 of 8 continuations against 5 of 8, and by 7 such reads
 one of their 100 edits failed to match, because the model had copied the space that
 follows the `|` after the line number into every line of the text to replace. That
 mistake accounts for all 17 unmatched edits of that session and was found in none of the
-other 23; `edit_file` does not yet say so when it happens. See
-[evidence](evidence/long-session-read-past-end-gemma4-26b.json).
+other 23. See [evidence](evidence/long-session-read-past-end-gemma4-26b.json).
+
+`edit_file` now names that mistake. When the text to replace would match once with one
+leading space removed from every line, the refusal says so and points at the separator,
+in place of "found no matches. Include more context." It was replayed from the first
+such edit in each of that session's three prompts, four times with each text. With the
+old text no continuation applied an edit: all 86 further edits carried the extra space,
+all twelve continuations ended at the request limit, and none passed. With the new text
+11 of 12 applied an edit, the very next one in 9. 9 of 12 passed the prompt's hidden
+check, and 16 of 24 tickets seen were passing at the end of the prompt against 0 of 24.
+The text did not always work: one continuation repeated the mistake eight more times and
+never applied an edit. The three moments come from one conversation, and the mistake was
+found in one of 24 sessions that day, so this shows that the text helps when the mistake
+happens, not how often it does. See
+[evidence](evidence/long-session-edit-message-gemma4-26b.json).
 
 The guard was then tested where it applies. The sessions recorded that day hold six
 whole-file writes that cut a module to under half its lines, for example 296 lines to
