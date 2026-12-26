@@ -6,27 +6,26 @@ terms can change. This guide describes the connection boundary; the
 
 ## Connect a model to your chat
 
-Open **Model connections → Providers** and select a provider. OpenAI and Anthropic
-default to account sign-in: selection launches the installed official Codex or
-Claude Code browser flow. On the initially selected OpenAI card, press **Sign in
-with OpenAI**. Complete sign-in yourself in the provider's browser window; Smok
-tracks completion, cancellation and a five-minute deadline. Closing and reopening
-Connections restores an in-progress attempt. Switching providers cancels the
-previous attempt before starting the next one.
+Open **Settings → Accounts and keys** and choose **Sign in** beside Codex or Claude Code.
+This launches the browser flow of the installed official app. Complete sign-in yourself
+in the provider's browser window; Smok tracks completion, cancellation and a five-minute
+deadline. Coming back to the page finds a sign-in that is still waiting. Starting
+another one cancels it first.
 
-After subscription sign-in, **Use connected model** selects that account's model in
+After subscription sign-in, **Use in this chat** selects that account's model in
 the current chat. The **Active model** picker groups connected account models,
 installed local models, API models, and saved profiles. **Refresh models** updates
-the list without generating text. **API key** remains available as an
-alternative billing and connection method. If the official CLI is missing, the card gives
-installation guidance; Smok does not install it or collect account passwords.
+the list without generating text. **Add a key**, further down the page, remains
+available as an alternative billing and connection method. If the official CLI is
+missing, its row gives the installation command; Smok does not install it or collect account passwords.
 
 Selecting a local, API, OpenAI account, or Anthropic account model keeps the same
 composer, conversation, draft, Review panel, and workspace. Smok continues to run
 its tool, approval, checkpoint, budget, and workflow loop. Workbench and the other
 chat controls remain available. Selecting a model in a saved chat resumes that
 chat when its writer lock is available; selection itself never starts generation.
-The separate **Native agent runs** panel remains an explicit advanced workflow.
+**Run a task inside Codex or Claude Code**, at the bottom of the page, remains an explicit
+advanced workflow.
 
 Ollama discovery includes installed tags and checks their capabilities without loading
 them. Embedding-only models stay visible but are disabled for chat. The compatible
@@ -43,18 +42,18 @@ from successful results. Missing provider metadata stays Unknown. See
 [automatic context limits](gui.md#automatic-context-limits) for working-budget policy,
 manual overrides, and subscription cache behavior.
 
-OpenRouter has a direct **Account sign-in** option using its documented PKCE flow.
+OpenRouter has its own **Sign in**, using its documented PKCE flow.
 Authorization creates a key billed to your OpenRouter credits, saves it in the OS
-credential store, and reveals model discovery. Existing project API keys move to
-that store as described on the sign-in card. If secure storage is unavailable, use
+credential store, and adds its models to the list. Existing project API keys move to
+that store as its row says. If secure storage is unavailable, use
 the explicit API-key setup instead. Browser passwords, authorization codes and keys
 are never returned in Smok's status responses. The ephemeral callback listener
 closes after completion, cancellation, expiry or shutdown.
 
 For Gemini, xAI, Mistral, DeepSeek, Kimi, Z.ai, Together, Fireworks, Groq and Cerebras,
-selection opens the provider's official API-key console. Sign in there, create a key,
-and paste it into Smok to finish. Opening that page alone does not connect the account
-or transfer a website subscription. Local and custom endpoints stay in the setup form.
+choose **Add a key** and the provider. **Get a key** opens its official API-key console.
+Sign in there, create a key, and paste it into Smok to finish. Opening that page alone does not connect the account
+or transfer a website subscription. For your own endpoints, choose **Connect a server**.
 No sign-in action performs model generation.
 
 | Path | Who runs the coding loop | Credentials and billing | Review and recovery |
@@ -64,7 +63,7 @@ No sign-in action performs model generation.
 | Smok chat with a connected subscription | Smok, using the official unmodified Codex or Claude Code CLI as its model transport | The CLI's own subscription sign-in; no API billing fallback | The same chat history, Smok tools, approvals, checkpoints, Workbench, and workflows; token/output accounting limits are described below |
 | Advanced native agent run | The installed, unmodified Codex CLI or Claude Code | The CLI's own sign-in and your account's entitlements or explicitly enabled API billing | A separate run with native permissions; it is not a Smok chat or Smok checkpoint |
 
-Choose **Native agent runs** explicitly for the last path. It has its own permission
+Choose **Run a task inside Codex or Claude Code** explicitly for the last path. It has its own permission
 choice and stop control. Its usage/cost can be unknown; Smok's chat token/dollar
 budgets do not constrain that separate native loop. Save a Git checkpoint before
 allowing native edits and review the resulting diff. A successful native run does
@@ -95,13 +94,12 @@ allowance and limits.
 
 This transport requires subscription authentication. An API-authenticated native
 CLI is not a selectable chat account route and never becomes an automatic billing
-fallback. Connect the provider's API key through **Providers → API key** for API
-usage. Advanced native runs retain their separate explicit API-billing option.
+fallback. Add the provider's API key under **API keys** for API usage. Advanced native runs retain their separate explicit API-billing option.
 
 ## Hosted API connections for Smok chats
 
-Obtain a key from the provider's official developer console. Add it to Smok's
-Settings or supply its named environment variable when launching Smok. Avoid
+Obtain a key from the provider's official developer console. Add it under **Settings →
+Accounts and keys** or supply its named environment variable when launching Smok. Avoid
 putting keys in prompts, model IDs, checked-in YAML, or URL query strings. A native
 desktop app launched from the Finder may not inherit your terminal's environment;
 use Settings or launch it from the configured environment.
@@ -115,7 +113,8 @@ it was before saved keys were injected, so one project's saved keys do not reach
 another. See
 [architecture](architecture.md#tool-execution) for the exact scope.
 
-Choose the provider, discover its models, and use the returned exact model ID.
+Saving a key alone lists the provider's models under **Settings → Models**. To save one
+model with it, choose **Find models** and use the returned exact model ID.
 Discovery contacts the selected endpoint and sends its authentication, but does
 not generate text. A model-list response is evidence of listing access, not of
 successful tool use, image support, price, or task quality. Unsupported listing
@@ -290,7 +289,7 @@ Smok is an independent project and does not claim provider endorsement.
 
 ## Advanced native-run permissions and retention
 
-These rules apply to **Native agent runs**, not account models in the ordinary
+These rules apply to tasks inside the official apps, not account models in the ordinary
 Smok chat. Advanced native runs start read-only unless you explicitly select workspace writes.
 Read-only Codex runs use the official `codex exec` command with `--ignore-rules`,
 `--ignore-user-config`, a read-only sandbox, and approval policy `never`.

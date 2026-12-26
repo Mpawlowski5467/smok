@@ -55,7 +55,10 @@ async def test_settings_update_serializes_session_actions_and_creation(tmp_path,
     ) as client:
         await client.post("/api/login", json={"token": "launch-secret"})
         updating = asyncio.create_task(
-            client.put("/api/settings", json={"permissions": "auto-edit"})
+            client.put(
+                "/api/settings",
+                json={"permissions": "auto-edit", "mcp_servers": {"other": {"command": "other"}}},
+            )
         )
         await asyncio.wait_for(entered.wait(), 2)
         with pytest.raises(ValueError, match="settings update"):
@@ -71,6 +74,75 @@ async def test_settings_update_serializes_session_actions_and_creation(tmp_path,
         assert (await opening).status_code == 200
         assert (await acting).status_code == 202
         assert all(s.agent.policy.mode == "auto-edit" for s in service.sessions.values())
+    await service.close()
+
+
+async def test_unrelated_settings_keep_connected_servers(tmp_path, monkeypatch):
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    service, _ = setup(tmp_path)
+    session = service.open()
+    tools = session.agent.tools
+    before = tools.extensions, tools.languages
+    generation = tools.extensions.generation
+    rules = [{"tool": "run_shell", "command": "make test", "match": "exact"}]
+    for change in (
+        {"permissions": "auto-edit"},
+        {"allow_rules": rules},
+        {"sandbox": {"backend": "docker"}},
+        {"profiles": {"local/gui-test": {"max_output_tokens": 512}}},
+    ):
+        await service.update_settings(change)
+        assert (tools.extensions, tools.languages) == before
+        assert tools.extensions.generation == generation
+    # The rest still applies to the open chat.
+    assert session.agent.policy.mode == "auto-edit"
+    assert tools.settings.data["allow_rules"][0]["command"] == "make test"
+    assert tools.sandbox.backend == "docker"
+    # New servers and new keys start fresh connections.
+    await service.update_settings({"mcp_servers": {"other": {"command": "other"}}})
+    assert tools.extensions is not before[0] and tools.languages is not before[1]
+    assert tools.extensions.generation == generation + 1
+    connected = tools.extensions
+    await service.update_settings({"secrets": {"BRAVE_SEARCH_API_KEY": "fixture"}})
+    assert tools.extensions is not connected
+    await service.update_settings({"secrets": {"BRAVE_SEARCH_API_KEY": None}})
+    await service.close()
+
+
+async def test_settings_describe_web_search_and_any_model(tmp_path, monkeypatch):
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    service, app = setup(tmp_path)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=ORIGIN, headers={"origin": ORIGIN}
+    ) as client:
+        assert (await client.get("/api/settings/model", params={"name": "x/y"})).status_code == 401
+        await client.post("/api/login", json={"token": "launch-secret"})
+        search = {"provider": "brave", "key": "BRAVE_SEARCH_API_KEY"}
+        view = (await client.get("/api/settings")).json()
+        assert view["web_search"] == {**search, "ready": False, "saved": False}
+        view = (
+            await client.put(
+                "/api/settings", json={"secrets": {"BRAVE_SEARCH_API_KEY": "fixture-secret"}}
+            )
+        ).json()
+        assert view["web_search"] == {**search, "ready": True, "saved": True}
+        assert "fixture-secret" not in str(view)
+        view = (
+            await client.put("/api/settings", json={"secrets": {"BRAVE_SEARCH_API_KEY": None}})
+        ).json()
+        assert view["web_search"]["ready"] is False
+        # A model found by discovery has settings before any are saved for it.
+        row = (
+            await client.get("/api/settings/model", params={"name": "ollama/not-saved:8b"})
+        ).json()
+        assert row["name"] == "ollama/not-saved:8b"
+        assert row["adapter"] == "ollama" and row["max_output_tokens"] > 0
+        assert "ollama/not-saved:8b" not in {
+            model["name"] for model in (await client.get("/api/settings")).json()["all_models"]
+        }
+    config = {"web": {"search_provider": "searxng", "search_url": "http://127.0.0.1:8080/search"}}
+    settings = type("Settings", (), {"data": config})
+    assert Configuration.web_search(settings, {})["provider"] == "searxng"
     await service.close()
 
 

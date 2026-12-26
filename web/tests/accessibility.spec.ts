@@ -81,13 +81,21 @@ test('keyboard focus shows a ring on buttons and returns to the opener when a di
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(workbench).toBeFocused();
 
-  // A dialog opened from another dialog still returns to the control that began it.
-  const setup = page.getByRole('button', { name: 'Setup checks', exact: true });
-  await setup.focus();
+  // Settings has sections, and still returns to the control that opened it.
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await settings.focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Open model settings', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('Models');
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(setup).toBeFocused();
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText('Models');
+  await expect(title).toBeFocused();
+  await expect(settings).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: 'Permissions', exact: true }).click();
+  await expect(title).toHaveText('Permissions');
+  await expect(title).toBeFocused();
+  // The chat behind it is out of reach until Settings closes.
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { level: 1, name: 'Permissions' })).toHaveCount(0);
+  await expect(settings).toBeFocused();
 });

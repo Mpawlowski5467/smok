@@ -264,7 +264,7 @@ class Runtime:
                     logging.getLogger(__name__).exception("Native handoff cancellation failed")
                     run.update(
                         status="needs_review",
-                        error="Native cancellation could not be confirmed. Inspect Connections "
+                        error="Native cancellation could not be confirmed. Inspect Settings "
                         "before starting or resuming work; the process may still be running.",
                     )
 

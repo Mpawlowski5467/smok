@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
 import { openReview } from './support/review';
+import { closeSettings, openModelSettings, settingsPage, settingsSaved } from './support/settings';
 
 function choice(selector: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -478,17 +479,18 @@ test('native account defaults and profile tuning survive an ordinary settings sa
   expect(seeded.ok()).toBe(true);
   try {
     await page.getByLabel('Active model', { exact: true }).selectOption(selector);
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const card = page
-      .locator('.form-card')
-      .filter({ has: page.locator(`input[value="${selector}"]`) });
-    await expect(card.getByRole('radio', { name: 'Default', exact: true })).toBeChecked();
-    await expect(card.getByLabel('Endpoint', { exact: true })).toBeDisabled();
-    await expect(card.getByLabel('API protocol', { exact: true })).toBeDisabled();
-    await expect(card.getByLabel(/Model selector/)).toHaveAttribute('readonly', '');
-    await card.getByLabel('Output limit', { exact: true }).fill('512');
-    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const card = await openModelSettings(page, selector);
+    await expect(settingsPage(page).locator(`[data-model="${selector}"]`)).toContainText('Default');
+    // The official app decides these.
+    await expect(card.getByLabel('Address', { exact: true })).toHaveCount(0);
+    await expect(card.getByLabel('Protocol', { exact: true })).toHaveCount(0);
+    await expect(card.getByLabel('Temperature', { exact: true })).toHaveCount(0);
+    const answer = card.getByLabel('Longest answer', { exact: true });
+    await expect(answer).toHaveValue('256');
+    await answer.fill('512');
+    await answer.press('Enter');
+    await settingsSaved(page);
+    await closeSettings(page);
     const settings = await page.request.get('/api/settings').then((response) => response.json());
     expect(settings.default_model).toBe(selector);
     expect(settings.profiles[selector].max_output_tokens).toBe(512);
@@ -500,9 +502,9 @@ test('native account defaults and profile tuning survive an ordinary settings sa
       'data-session-id',
       fixture.id,
     );
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(card.getByLabel('Output limit', { exact: true })).toHaveValue('512');
-    await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await openModelSettings(page, selector);
+    await expect(answer).toHaveValue('512');
+    await closeSettings(page);
   } finally {
     const restored = await page.request.put('/api/settings', {
       headers,

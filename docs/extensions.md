@@ -170,6 +170,9 @@ Merge the relevant fields into `.smok/settings.json`:
 }
 ```
 
+You can also add, change and turn off servers in **Settings → Tools**.
+`"enabled": false` keeps a server's configuration without offering it.
+
 `enabled_tools` is an optional per-server allowlist of the server's own tool names.
 Without it every discovered tool is exposed; with it only the listed tools are, and
 the others are neither validated nor sent to the model. Changing the list changes the

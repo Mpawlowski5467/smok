@@ -25,7 +25,6 @@ import {
   Mic,
   PanelRightClose,
   PanelRightOpen,
-  Plug,
   Plus,
   Search,
   Settings2,
@@ -39,12 +38,8 @@ import {
 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Dialog } from './components/ui/dialog';
-const Settings = lazy(() => import('./components/Settings').then((m) => ({ default: m.Settings })));
-const Connections = lazy(() =>
-  import('./components/Connections').then((m) => ({ default: m.Connections })),
-);
-const SetupDialog = lazy(() =>
-  import('./components/Setup').then((m) => ({ default: m.SetupDialog })),
+const SettingsPage = lazy(() =>
+  import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
 const ShareDialog = lazy(() =>
   import('./components/Share').then((m) => ({ default: m.ShareDialog })),
@@ -80,11 +75,14 @@ import { SessionList, type SessionChange } from './components/SessionList';
 import { ToolLimits } from './components/ToolLimits';
 import type { ModelChoice } from './components/ModelPicker';
 import type { PaletteCommand } from './components/CommandPalette';
+import type { SettingsSection } from './components/SettingsPage';
 import { api, money, number, type Data, type SessionView } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
 import { recordedChecks, requiredChecks } from './lib/required-checks';
 import { lastUserPrompt } from './lib/turns';
 import { activityKey, pollWhileVisible } from './lib/polling';
+import { changeModel } from './lib/model-settings';
+import { useSettingsQueue } from './hooks/useSettings';
 import {
   useSessionWorkspace,
   type Attachment,
@@ -134,6 +132,8 @@ function WorkspaceApp() {
     [catalogIssue, setCatalogIssue] = useState(''),
     [changingModel, setChangingModel] = useState(false),
     [job, setJob] = useState<Data>({});
+  const { queue, settings, shown, status: savingSettings } = useSettingsQueue();
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>();
   const wide = useSyncExternalStore(onResize, () => wideWindow.matches);
   const reviewButton = useRef<HTMLButtonElement>(null);
   const changingModelRef = useRef(false);
@@ -222,6 +222,7 @@ function WorkspaceApp() {
     setDraft((d) => ({ prompt: typeof value === 'function' ? value(d.prompt) : value }));
   const setAttachments = (value: Attachment[] | ((items: Attachment[]) => Attachment[])) =>
     setDraft((d) => ({ attachments: typeof value === 'function' ? value(d.attachments) : value }));
+  const mainPanel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null),
     textarea = useRef<HTMLTextAreaElement>(null),
     nearBottom = useRef(true),
@@ -247,6 +248,7 @@ function WorkspaceApp() {
     setVoice(false);
     setShowSessions(false);
     setModal('');
+    setSettingsSection(undefined);
     // Over a small window the panel would hide the chat that was just chosen.
     if (!wideWindow.matches) setReviewChoice(undefined);
     setError('');
@@ -283,19 +285,35 @@ function WorkspaceApp() {
       await navigation;
     }
   };
-  const openSettings = useCallback(async () => {
-    const scope = capture();
-    const revision = ++panelRevision.current;
-    try {
-      const settings = await api('/settings');
-      if (!current(scope) || revision !== panelRevision.current) return;
-      setBootstrap((b) => ({ ...b, settings }));
-      setError('');
-      setModal('settings');
-    } catch (e) {
-      if (current(scope) && revision === panelRevision.current) report(e);
-    }
-  }, [capture, current, report, setModal]);
+  // The page covers the chat, which stays as it was; leaving returns to the same place.
+  const settingsOpener = useRef<Element | null>(null);
+  const settingsLeft = useRef(false);
+  const openSettings = useCallback(
+    (section?: SettingsSection) => {
+      const active = document.activeElement;
+      if (!document.querySelector('.settings-page'))
+        settingsOpener.current = active?.closest('[role="dialog"]') ? null : active;
+      setModal('');
+      setShowSessions(false);
+      setSettingsSection((open) => section || open || 'models');
+      // Another window may have changed them.
+      queue.refresh().catch(report);
+    },
+    [queue, report, setModal],
+  );
+  const closeSettings = useCallback(() => {
+    settingsLeft.current = true;
+    setModal('');
+    setSettingsSection(undefined);
+  }, [setModal]);
+  useEffect(() => {
+    if (settingsSection || !settingsLeft.current) return;
+    settingsLeft.current = false;
+    const opener = settingsOpener.current;
+    if (opener instanceof HTMLElement && opener.checkVisibility?.({ visibilityProperty: true }))
+      opener.focus({ preventScroll: true });
+    else mainPanel.current?.focus({ preventScroll: true });
+  }, [settingsSection]);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -309,6 +327,7 @@ function WorkspaceApp() {
       if (!alive) return;
       setBootstrap(data);
       if (data.mode === 'projects') return;
+      queue.load(data.settings);
       setSessions(data.sessions || []);
       const restored = restoredWorkspaceSelection();
       const initial =
@@ -322,10 +341,25 @@ function WorkspaceApp() {
       alive = false;
       recognizer.current?.abort();
     };
-  }, [select, newSession, report]);
+  }, [select, newSession, report, queue]);
+  // Look for models once at the start, and again when something they depend on changes.
+  const modelInputs = useMemo(
+    () =>
+      settings &&
+      JSON.stringify([
+        settings.profiles,
+        settings.hidden_models,
+        settings.default_model,
+        settings.secrets,
+      ]),
+    [settings],
+  );
+  const lookedForModels = useRef(false);
   useEffect(() => {
-    if (bootstrap?.settings) void refreshModels(true);
-  }, [bootstrap?.settings, refreshModels]);
+    if (!modelInputs) return;
+    void refreshModels(!lookedForModels.current);
+    lookedForModels.current = true;
+  }, [modelInputs, refreshModels]);
   // When earlier history is put in front, keep the rows the reader was looking at in
   // place instead of jumping, and do not announce them as new messages.
   const heightBefore = useRef(0);
@@ -382,6 +416,21 @@ function WorkspaceApp() {
         e.preventDefault();
         openSettings();
       }
+      if (
+        e.key === 'Escape' &&
+        settingsSection &&
+        !command &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        !modal &&
+        !showSessions &&
+        !document.querySelector('[role="dialog"]') &&
+        // In a form, Escape must not throw away what was typed.
+        !document.activeElement?.closest('form, input:not([type="radio"]), select, textarea')
+      ) {
+        e.preventDefault();
+        closeSettings();
+      }
       if (command && e.key === 'Enter') {
         e.preventDefault();
         newSession();
@@ -405,6 +454,7 @@ function WorkspaceApp() {
         !e.defaultPrevented &&
         !e.isComposing &&
         stoppable &&
+        !settingsSection &&
         !modal &&
         !showSessions &&
         // An open dialog, preview or toolbar popup owns Esc.
@@ -429,8 +479,10 @@ function WorkspaceApp() {
     showSessions,
     modal,
     stoppable,
+    settingsSection,
     newSession,
     openSettings,
+    closeSettings,
     setModal,
     stopTurn,
   ]);
@@ -448,6 +500,18 @@ function WorkspaceApp() {
     },
     [capture, selecting, applyView, current, reportFor],
   );
+  // A saved setting can change the open chat's model, tools or permissions.
+  const reloadSession = useRef(sessionRequest);
+  useEffect(() => {
+    reloadSession.current = sessionRequest;
+  });
+  const revision = settings?.revision;
+  const seenRevision = useRef<string>(undefined);
+  useEffect(() => {
+    if (seenRevision.current && revision && seenRevision.current !== revision)
+      void reloadSession.current('');
+    seenRevision.current = revision;
+  }, [revision]);
   // Stable callbacks for the memoized Workbench.
   const closeModal = useCallback(() => setModal(''), [setModal]);
   const openVerification = useCallback(() => {
@@ -455,18 +519,12 @@ function WorkspaceApp() {
     setReviewTab('checks');
     setReviewChoice(true);
   }, [setModal]);
-  // Saves one field over the model's settings. The server applies it to open chats.
   const allowAllTools = async () => {
     const scope = capture();
     const name = view?.state?.model;
     if (!name) return;
     try {
-      const { revision, profiles } = await api('/settings');
-      const settings = await api('/settings', 'PUT', {
-        revision,
-        profiles: { ...profiles, [name]: { ...profiles[name], tool_set: 'full' } },
-      });
-      setBootstrap((b) => ({ ...b, settings }));
+      await queue.save(changeModel(name, { tool_set: 'full' }));
       if (current(scope)) await sessionRequest('');
     } catch (e) {
       if (current(scope)) report(e);
@@ -716,7 +774,9 @@ function WorkspaceApp() {
     const scope = capture();
     if (!view?.owned || selecting) return;
     if (!view?.vision) {
-      report('Select a model that supports images, or review its vision override in Settings.');
+      report(
+        'Select a model that supports images, or turn on “Can look at pictures” for it in Settings.',
+      );
       return;
     }
     try {
@@ -788,8 +848,8 @@ function WorkspaceApp() {
   };
   const usage = view?.state?.usage || {},
     editable = !!view?.owned && !view?.busy && !selecting && !changingModel,
-    model = view?.state?.model || bootstrap?.settings?.default_model || 'Choose model',
-    savedModels: Data[] | undefined = bootstrap?.settings?.models,
+    model = view?.state?.model || settings?.default_model || 'Choose model',
+    savedModels: Data[] | undefined = settings?.models,
     activeEvents =
       !!view?.pending?.length ||
       events.some((e) =>
@@ -854,6 +914,36 @@ function WorkspaceApp() {
       setChangingModel(false);
     }
   };
+  /** Moves this chat to the first usable model of a signed-in account. */
+  const chooseAccount = async (provider: 'codex' | 'claude-code') => {
+    const scope = capture();
+    const revision = panelRevision.current;
+    const request = ++modelChoiceSequence.current;
+    const result = await refreshModels(true);
+    if (
+      !current(scope) ||
+      revision !== panelRevision.current ||
+      request !== modelChoiceSequence.current
+    )
+      return;
+    const rows: ModelChoice[] = result?.models || catalogModels;
+    const choice = rows.find((row) => row.engine === provider && row.selectable !== false);
+    closeSettings();
+    if (choice) await chooseModel(choice.selector);
+    else report('This account returned no usable models. Check it under Settings, then try again.');
+  };
+  const settingsCommand = (
+    section: SettingsSection,
+    label: string,
+    keywords: string,
+  ): PaletteCommand => ({
+    id: 'settings-' + section,
+    group: 'Settings',
+    label,
+    keywords,
+    opensPanel: true,
+    run: () => openSettings(section),
+  });
   const paletteCommands = (): PaletteCommand[] => {
     const mode = view?.state?.mode;
     const busyList = selecting || changingModel || sending;
@@ -899,10 +989,14 @@ function WorkspaceApp() {
         group: 'Actions',
         label: 'Open settings',
         hint: '⌘ ,',
-        keywords: 'preferences models permissions keys',
+        keywords: 'preferences models default temperature',
         opensPanel: true,
-        run: () => void openSettings(),
+        run: () => openSettings('models'),
       },
+      settingsCommand('accounts', 'Accounts and keys', 'open sign in connect provider api codex'),
+      settingsCommand('permissions', 'Permissions', 'open ask allow rules docker sandbox'),
+      settingsCommand('tools', 'Tools and MCP servers', 'open web search extensions'),
+      settingsCommand('setup', 'Setup checks', 'open test model connection python diagnostics'),
       {
         id: 'workbench',
         group: 'Actions',
@@ -964,8 +1058,23 @@ function WorkspaceApp() {
       </div>
     );
   if (bootstrap.mode === 'projects') return <ProjectHome />;
+  const errorNotice = error && (
+    <div className="toast-error" role="alert">
+      <CircleAlert size={16} />
+      <span>{error}</span>
+      <Button size="icon" variant="ghost" aria-label="Dismiss error" onClick={() => setError('')}>
+        <X size={15} />
+      </Button>
+    </div>
+  );
   return (
-    <div className={'app-shell ' + (reviewOpen ? '' : 'review-hidden')}>
+    <div
+      className={
+        'app-shell ' +
+        (reviewOpen ? '' : 'review-hidden ') +
+        (settingsSection && shown ? 'settings-open' : '')
+      }
+    >
       <aside className={'sidebar ' + (showSessions ? 'mobile-open' : '')}>
         <div className="brand">
           <img src="/brand/dragon_cli.png" alt="" />
@@ -1079,32 +1188,21 @@ function WorkspaceApp() {
             <span>LOCAL APP</span>
           </div>
           <Button
+            aria-label="Settings"
+            aria-current={settingsSection ? 'page' : undefined}
             variant="ghost"
-            onClick={() => {
-              setShowSessions(false);
-              setModal('setup');
-            }}
+            onClick={() => openSettings()}
           >
-            <ShieldCheck size={16} />
-            Setup checks
-          </Button>
-          <Button aria-label="Settings" variant="ghost" onClick={openSettings}>
             <Settings2 size={16} />
             Settings<span className="shortcut">⌘ ,</span>
           </Button>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setShowSessions(false);
-              setModal('connections');
-            }}
-          >
-            <Plug size={16} />
-            Model connections
-          </Button>
         </div>
       </aside>
-      <main className={'main-panel ' + (freshSession === selected ? 'fresh-chat' : '')}>
+      <main
+        ref={mainPanel}
+        tabIndex={-1}
+        className={'main-panel ' + (freshSession === selected ? 'fresh-chat' : '')}
+      >
         <header className="topbar">
           <Button
             className="mobile-only"
@@ -1204,7 +1302,7 @@ function WorkspaceApp() {
             size="icon"
             aria-label="Connect a model"
             title="Connect a model"
-            onClick={() => setModal('connections')}
+            onClick={() => openSettings('accounts')}
           >
             <Plus size={14} />
           </Button>
@@ -1214,20 +1312,7 @@ function WorkspaceApp() {
             {usage.unpriced_requests ? ' + unpriced' : ''}
           </span>
         </div>
-        {error && (
-          <div className="toast-error" role="alert">
-            <CircleAlert size={16} />
-            <span>{error}</span>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="Dismiss error"
-              onClick={() => setError('')}
-            >
-              <X size={15} />
-            </Button>
-          </div>
-        )}
+        {errorNotice}
         {!view?.owned && selected && (
           <div className="watch-banner">
             <div>
@@ -1299,7 +1384,7 @@ function WorkspaceApp() {
                 <Button
                   className="welcome-setup"
                   variant="outline"
-                  onClick={() => setModal('setup')}
+                  onClick={() => openSettings('setup')}
                 >
                   <ShieldCheck size={15} />
                   Check setup
@@ -1485,12 +1570,42 @@ function WorkspaceApp() {
           </div>
         }
       >
-        {modal === 'setup' && (
-          <SetupDialog
-            model={model}
-            onClose={() => setModal('')}
-            onSettings={openSettings}
-            onChecked={() => void refreshModels(false)}
+        {settingsSection && shown && (
+          <SettingsPage
+            section={settingsSection}
+            onSection={setSettingsSection}
+            onBack={closeSettings}
+            onSessions={() => setShowSessions(true)}
+            settings={shown}
+            status={savingSettings}
+            queue={queue}
+            report={report}
+            notice={errorNotice}
+            waiting={!!view?.owned && !!view.pending?.length}
+            servers={view?.extensions?.mcp_servers || []}
+            models={{
+              catalog: catalogModels,
+              active: view?.state?.model,
+              loading: catalogLoading,
+              issue: catalogIssue,
+              onRefresh: () => void refreshModels(true),
+              onAccounts: () => setSettingsSection('accounts'),
+            }}
+            accounts={{
+              onUseModel: async (selector) => {
+                closeSettings();
+                await chooseModel(selector);
+              },
+              onUseAccount: chooseAccount,
+              onModels: () => setSettingsSection('models'),
+              onModelsChanged: () => void refreshModels(true),
+            }}
+            setup={{
+              model,
+              choice: catalogModels.find((choice) => choice.selector === model),
+              onChecked: () => void refreshModels(false),
+              onModels: () => setSettingsSection('models'),
+            }}
           />
         )}
       </Suspense>
@@ -1562,58 +1677,6 @@ function WorkspaceApp() {
             </div>
           </Dialog>
         )}
-        {modal === 'settings' && (
-          <Settings
-            settings={bootstrap.settings}
-            onClose={() => setModal('')}
-            onSaved={(s) => {
-              setBootstrap((b) => ({ ...b, settings: s }));
-              if (selected) sessionRequest('');
-            }}
-            onError={report}
-          />
-        )}
-        {modal === 'connections' && (
-          <Connections
-            onClose={() => {
-              setModal('');
-              void refreshModels(true);
-            }}
-            onSaved={(settings) => setBootstrap((b) => ({ ...b, settings }))}
-            onUseModel={async (model) => {
-              setModal('');
-              await chooseModel(model);
-            }}
-            onUseNative={async (provider, selectedModel) => {
-              const scope = capture();
-              const revision = panelRevision.current;
-              const request = ++modelChoiceSequence.current;
-              const result = await refreshModels(true);
-              if (
-                !current(scope) ||
-                revision !== panelRevision.current ||
-                request !== modelChoiceSequence.current
-              )
-                return;
-              const rows: ModelChoice[] = result?.models || catalogModels;
-              const choice = rows.find(
-                (row) =>
-                  row.engine === provider &&
-                  (!selectedModel || row.model === selectedModel) &&
-                  row.selectable !== false,
-              );
-              if (!choice) {
-                setModal('');
-                report(
-                  'No usable models were returned for this connection. Refresh model connections and try again.',
-                );
-                return;
-              }
-              setModal('');
-              await chooseModel(choice.selector);
-            }}
-          />
-        )}
         {modal === 'workbench' && view && (
           <Workbench
             key={selected}
@@ -1664,7 +1727,11 @@ function WorkspaceApp() {
           <CommandPalette
             commands={paletteCommands()}
             onClose={() => setModal('')}
-            onFinished={() => textarea.current?.focus()}
+            onFinished={() => {
+              // The command acted on the chat, so show it.
+              setSettingsSection(undefined);
+              requestAnimationFrame(() => textarea.current?.focus());
+            }}
           />
         )}
       </Suspense>

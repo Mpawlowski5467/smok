@@ -456,7 +456,7 @@ commands, hooks, background jobs, language servers, or Git commands it starts; s
 | `openrouter/` | OpenRouter | `OPENROUTER_API_KEY` |
 | `local/` | `http://127.0.0.1:1234/v1` | Optional `SMOK_API_KEY` |
 
-The **Connections** panel also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
+**Settings → Accounts and keys** in the app also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
 Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs. It offers separate
 native runs through your signed-in Codex or Claude Code installation. See
 [model connections](connections.md) for the full provider list, setup, and billing boundaries.

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { closeSettings, openSettings } from './support/settings';
 
 const systemPython = {
   selected: false,
@@ -32,28 +33,24 @@ test('project Python is explicit, persists across setup reopen, and resets witho
     await route.fulfill({ json: { checks: [] } });
   });
   await page.goto('/#token=browser-test');
-  await page.getByRole('button', { name: 'Setup checks', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Project Python', exact: true })).toContainText(
-    systemPython.detail,
-  );
+  await openSettings(page, 'Setup');
+  const python = page.getByRole('listitem').filter({ hasText: 'Project Python' });
+  await expect(python).toContainText('Using the system Python');
   expect(changes).toEqual([]);
-  await page.getByRole('button', { name: 'Use isolated project Python', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Project Python', exact: true })).toContainText(
-    projectPython.detail,
-  );
-  await expect(
-    page.getByRole('button', { name: 'Use isolated project Python', exact: true }),
-  ).toBeDisabled();
+  const create = page.getByRole('button', { name: 'Create one: project Python', exact: true });
+  await create.click();
+  await expect(python).toContainText('This project has its own, in .venv');
+  await expect(create).toHaveCount(0);
+  await expect.poll(() => checks.length).toBe(2);
   expect(checks.at(-1)).toMatchObject({ runtime: true });
   expect(checks.every((check) => !check.generate && !check.probe)).toBe(true);
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await page.getByRole('button', { name: 'Setup checks', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Use system Python', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Project Python', exact: true })).toContainText(
-    'Switching back keeps your .venv',
-  );
-  await page.getByRole('button', { name: 'Use system Python', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Use system Python', exact: true })).toHaveCount(0);
+  await closeSettings(page);
+  await openSettings(page, 'Setup');
+  await expect(python).toContainText('Switching back keeps it and its packages');
+  await page.getByRole('button', { name: 'Use the system Python', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Use the system Python', exact: true }),
+  ).toHaveCount(0);
   expect(changes).toEqual([true, false]);
 });
 
@@ -75,13 +72,18 @@ test('failed Python setup keeps the current selection and permits an explicit re
   });
   await page.route('**/api/diagnostics', (route) => route.fulfill({ json: { checks: [] } }));
   await page.goto('/#token=browser-test');
-  await page.getByRole('button', { name: 'Setup checks', exact: true }).click();
-  await page.getByRole('button', { name: 'Use isolated project Python', exact: true }).click();
+  await openSettings(page, 'Setup');
+  const create = page.getByRole('button', { name: 'Create one: project Python', exact: true });
+  await create.click();
   await expect(page.getByRole('alert')).toContainText('Stop background processes');
-  await expect(page.getByRole('button', { name: 'Use system Python', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Use the system Python', exact: true }),
+  ).toHaveCount(0);
   expect(attempts).toBe(1);
-  await page.getByRole('button', { name: 'Use isolated project Python', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Use system Python', exact: true })).toBeVisible();
+  await create.click();
+  await expect(
+    page.getByRole('button', { name: 'Use the system Python', exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(attempts).toBe(2);
 });

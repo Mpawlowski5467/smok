@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openReview } from './support/review';
+import { closeSettings, openModelSettings, settingsSaved } from './support/settings';
 
 const origin = { origin: process.env.SMOK_CONTEXT_TEST_ORIGIN || 'http://127.0.0.1:38765' };
 const selector = 'local/gui-test';
@@ -33,10 +34,17 @@ async function start(page: Page) {
 }
 
 async function settingsCard(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const field = page.getByRole('textbox', { name: 'Model selector 1', exact: true });
-  await expect(field).toHaveValue(selector);
-  return page.locator('.form-card').filter({ has: field });
+  const card = await openModelSettings(page, selector);
+  return {
+    card,
+    size: card.getByLabel('How much it can read at once', { exact: true }),
+    answer: card.getByLabel('Longest answer', { exact: true }),
+  };
+}
+async function savedProfile(page: Page) {
+  await settingsSaved(page);
+  const saved = await page.request.get('/api/settings').then((response) => response.json());
+  return saved.profiles[selector];
 }
 
 test.afterEach(async ({ page }) => {
@@ -224,9 +232,9 @@ test('manual legacy limits survive other edits and can switch explicitly to auto
     await route.fulfill({ response, json: data });
   });
   try {
-    let card = await settingsCard(page);
-    await expect(card.getByLabel('Context mode', { exact: true })).toHaveValue('manual');
-    await expect(card.getByLabel('Manual context limit', { exact: true })).toHaveValue('65536');
+    let { card, size, answer } = await settingsCard(page);
+    await expect(size).toHaveValue('65,536');
+    await expect(card).toContainText('Set by you. The model allows 32,768 right now');
     await card.getByText('Context limits and sources', { exact: true }).click();
     await expect(
       card
@@ -241,34 +249,28 @@ test('manual legacy limits survive other edits and can switch explicitly to auto
     await expect(card).toContainText(
       'The manual ceiling is limited by the reported runtime allocation.',
     );
-    await card.getByLabel('Output limit', { exact: true }).fill('512');
-    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    let saved = await page.request.get('/api/settings').then((response) => response.json());
-    expect(saved.profiles[selector]).toEqual({
+    await answer.fill('512');
+    await answer.press('Enter');
+    expect(await savedProfile(page)).toEqual({
       context_window: 65536,
       max_output_tokens: 512,
       compact_at: 0.75,
     });
-    card = await settingsCard(page);
-    await card.getByLabel('Context mode', { exact: true }).selectOption('auto');
-    await expect(card.getByLabel('Manual context limit', { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    saved = await page.request.get('/api/settings').then((response) => response.json());
-    expect(saved.profiles[selector]).toEqual({
+    await closeSettings(page);
+    ({ card, size, answer } = await settingsCard(page));
+    // Emptying the field goes back to the size Smok finds.
+    await size.fill('');
+    await size.press('Enter');
+    await expect(card).not.toContainText('Set by you');
+    expect(await savedProfile(page)).toEqual({
       context_mode: 'auto',
       max_output_tokens: 512,
       compact_at: 0.75,
     });
-    card = await settingsCard(page);
-    await expect(card.getByLabel('Context mode', { exact: true })).toHaveValue('auto');
-    await card.getByLabel('Context mode', { exact: true }).selectOption('manual');
-    await card.getByLabel('Manual context limit', { exact: true }).fill('49152');
-    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    saved = await page.request.get('/api/settings').then((response) => response.json());
-    expect(saved.profiles[selector]).toEqual({
+    await size.fill('49152');
+    await size.press('Enter');
+    await expect(card).toContainText('Set by you');
+    expect(await savedProfile(page)).toEqual({
       context_mode: 'manual',
       context_window: 49152,
       max_output_tokens: 512,
@@ -294,16 +296,13 @@ test('saving another model preference leaves automatic context and its discovere
   });
   expect(seed.ok()).toBe(true);
   try {
-    const card = await settingsCard(page);
-    await expect(card.getByLabel('Context mode', { exact: true })).toHaveValue('auto');
-    await card.getByLabel('Output limit', { exact: true }).fill('512');
-    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    const saved = await page.request.get('/api/settings').then((response) => response.json());
-    expect(saved.profiles[selector]).toEqual({ max_output_tokens: 512 });
-    await settingsCard(page);
-    await expect(card.getByLabel('Context mode', { exact: true })).toHaveValue('auto');
-    await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    const { card, answer } = await settingsCard(page);
+    await expect(card).not.toContainText('Set by you');
+    await answer.fill('512');
+    await answer.press('Enter');
+    expect(await savedProfile(page)).toEqual({ max_output_tokens: 512 });
+    await expect(card).not.toContainText('Set by you');
+    await closeSettings(page);
   } finally {
     const restored = await page.request.put('/api/settings', {
       headers: origin,

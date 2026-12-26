@@ -88,7 +88,7 @@ should be reviewed before sharing, like other evidence.
 
 For optional browser setup, see [Setup](setup.md#optional-browser-lab) and the
 [browser workflow](gui.md#workbench-browser-journeys). Native engine authentication
-and permission limits are described in [Connections](connections.md).
+and permission limits are described in [model connections](connections.md).
 
 The exported journey uses `pytest-playwright`; install that in the target test
 environment, set `BASE_URL` to the already running local app, and review the test

@@ -494,7 +494,7 @@ class ModelCatalog:
                 "selectable": not is_native,
                 "kind": "unknown",
                 "availability": "unverified",
-                "note": "Connect this subscription account in Connections."
+                "note": "Connect this subscription account in Settings."
                 if is_native
                 else "Saved profile; availability has not been confirmed.",
             }
@@ -524,7 +524,7 @@ class ModelCatalog:
                 ):
                     raise DiscoveryError(
                         "configuration",
-                        "A provider endpoint or credential override needs review in Connections.",
+                        "A provider endpoint or credential override needs review in Settings.",
                     )
                 if provider in {"local", "ollama"} and not _loopback(effective.base_url):
                     raise DiscoveryError(
@@ -642,7 +642,7 @@ class ModelCatalog:
                         if not account.get("authenticated"):
                             if account.get("installed") and account.get("error"):
                                 source["error"] = (
-                                    "Native account not signed in. Open Connections to check it."
+                                    "Native account not signed in. Open Settings to check it."
                                 )
                             return source, items
                         try:
@@ -711,7 +711,7 @@ class ModelCatalog:
                             source.update(
                                 status="error",
                                 error="The native account could not list models. "
-                                "Refresh or check Connections.",
+                                "Refresh or check Settings.",
                             )
                         return source, items
 
@@ -730,7 +730,7 @@ class ModelCatalog:
                         "status": "error",
                         "count": 0,
                         "error": "Account discovery could not finish within its bounded check. "
-                        "Refresh or open Connections.",
+                        "Refresh or open Settings.",
                     }
                 ]
             finally:

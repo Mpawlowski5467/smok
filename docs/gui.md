@@ -1,6 +1,7 @@
 # Smok GUI and desktop
 
-For API providers and signed-in Codex or Claude Code runs, open **Connections**.
+For API providers, and to sign in to Codex or Claude Code, open **Settings → Accounts and
+keys**.
 See the [model connections guide](connections.md) for setup and billing details.
 
 Smok provides a local browser app and a Tauri macOS wrapper. The React client
@@ -27,11 +28,11 @@ opens the project welcome screen; `smok --gui` opens the current directory.
 `--port 0` chooses an available port. The Python wheel already contains
 the built frontend; Node is needed only when changing the frontend or rebuilding it.
 
-For a first task, choose **Check setup** on the welcome screen or **Setup checks** in
-the sidebar. Local checks inspect dependencies, configuration, and credential presence.
-**Check model connection** explicitly requests a model list with the configured
-credentials; it does not generate tokens or verify tool support. The report links
-back to model settings and explains fixes. **Run generation + tool check** sends a
+For a first task, choose **Check setup** on the welcome screen or open **Settings →
+Setup**. Opening it runs the local checks, which inspect dependencies, configuration, and
+credential presence. **Check**, beside **Connection to the model**, requests a model list
+with the configured credentials; it does not generate tokens or verify tool support.
+**Test it**, beside **Model answers and can use tools**, sends a
 small task in a disposable workspace and verifies a file-read round trip. For direct
 API models it allows three requests, a 16,000-token budget, an output allowance of
 512 tokens per request, and 45 seconds; hosted API charges may apply. Connected
@@ -91,21 +92,24 @@ external distribution. Apple Silicon macOS is the verified native target.
   applies it to open chats; its other settings stay the same. It waits while a turn is
   running. Dismissing the notice hides it for that model until the app reopens. See
   [the default model](cli.md#default-model) for why Gemma starts this way.
-- Version 0.7 adds prompt style, tool set, and edit format to the same form. See
+- **Advanced** under a model also holds **Instructions from Smok** (prompt style),
+  **Tool set** and **Edits** (edit format). See
   [evaluation and tuning](evaluation.md) for their behavior and measured comparisons.
-- Version 0.10.1 adds **Reasoning effort** for compatible models. **Provider default**
-  leaves server behavior unchanged; choose another value only when the model supports
-  it. The [local workflow guide](project-workflows.md#reasoning-control-for-the-local-model)
+- **Thinking** sets the reasoning effort of compatible models. **The model’s usual
+  amount** leaves server behavior unchanged; choose another value only when the model
+  supports it. The [local workflow guide](project-workflows.md#reasoning-control-for-the-local-model)
   documents the tested `none` option and its quality/completion measurements.
-- Version 0.12.2 adds optional **Temperature** and **Top-p** for compatible models.
-  Empty fields use endpoint defaults; zero remains an explicit value. These settings
-  are recorded in evaluation profiles. See the [sampling audit](phase12-parser-resolution.md#sampling-audit).
+- **Temperature** and **Top-p** are optional for compatible models. Empty fields use
+  endpoint defaults; zero remains an explicit value. These settings are recorded in
+  evaluation profiles. See the
+  [sampling audit](phase12-parser-resolution.md#sampling-audit).
 - Submit text with Enter; Shift+Enter adds a line. Command/Ctrl+Enter creates a new
   session, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
   or disconnects. **Stop turn** cancels the active work and settles reserved usage.
-- Escape stops the running turn when no dialog or menu is open. Command/Ctrl+K opens
+- Escape stops the running turn when no dialog or menu is open. In Settings it goes back
+  to the chat instead. Command/Ctrl+K opens
   a command palette with the existing actions (new chat, stop, plan/build mode,
-  settings, Workbench, compact context, focus the composer, recent chats).
+  each section of Settings, Workbench, compact context, focus the composer, recent chats).
 - While a turn is running you can submit one follow-up. It waits as a chip above the
   composer and is sent when the turn finishes normally; after an error, a stop, or a
   pending approval it stays queued with **Send now** and a cancel button.
@@ -174,19 +178,19 @@ controls; they are not a model-quality recommendation.*
 
 ## Automatic context limits
 
-Models default to **Automatic** in Settings. **Working context** shows the budget
-Smok uses, including its response allowance. Expand **Context limits and sources**
-in **Review → Context**, the model picker, or Settings to inspect exact token counts and
-their sources. Model capacity, last reported allocation, CLI default context,
-requested size, and the working budget are separate values. **Unknown** means the
-connection has not reported that fact; a fallback is never presented as a verified
-model maximum.
+**How much it can read at once**, in **Settings → Models**, shows the budget Smok uses,
+including its response allowance. It is found automatically unless you type a size.
+Expand **Context limits and sources** in **Review → Context**, the model picker, or
+Settings to inspect exact token counts and their sources. Model capacity, last reported
+allocation, CLI default context, requested size, and the working budget are separate
+values. **Unknown** means the connection has not reported that fact; a fallback is never
+presented as a verified model maximum.
 
 Ollama uses reported model metadata and loaded allocation, then sends `num_ctx` with
 each native chat request. Automatic mode grows small allocations when needed, up to
 32,768 tokens or an already larger reported allocation/configuration, bounded by
 the known model maximum. It does not reserve a huge advertised window by default.
-Choose **Manual ceiling** to request a larger local budget when your hardware permits.
+Type a size there to request a larger local budget when your hardware permits.
 Explicit OpenAI-compatible profiles cannot apply Ollama's native per-call setting.
 
 Codex uses the installed official catalog's maximum and usable percentage, with a
@@ -197,7 +201,7 @@ version. Other provider/local-server limits are used when their metadata endpoin
 report them. Discovery itself does not generate text.
 
 Manual settings remain supported and are capped by known limits. Existing explicit
-window overrides remain manual until changed to Automatic. Switching models retains
+window overrides remain manual until you empty the field. Switching models retains
 the chat and recomputes its budget; compaction preserves complete tool exchanges and
 the latest request. Token estimates and subscription output allowances remain
 estimates, not provider-side hard output caps.
@@ -291,43 +295,67 @@ Approvals appear even when the workflow is the first action in an empty session.
 
 ## Settings and credentials
 
-MCP forms accept a local executable and one argument per line, or a Streamable HTTP
-URL. Environment variable names and read-only tool lists are separate fields. HTTP
-header values refer to environment variables. Saving configuration never starts a
-server; use the Tools menu or let the agent request a connection.
+Settings is a page of its own, opened from the sidebar or with Command/Ctrl+,. The chat
+stays as it was underneath, and a running turn continues. **Back to chat** or Escape
+returns to it. The page has five sections:
 
-Permission forms manage the default mode, shell backend, and allow rules. Settings
-reload the current saved rules before editing and reject a stale form revision.
-Updates serialize with session actions and lifecycle changes; replacements are
-validated before configuration is committed. A failed write attempts to restore the
-previous files and reports any incomplete restoration.
-Fields are disabled while saving. Saving a connection or unrelated setting preserves
-the session's permission mode and primary model; changing the project permission
-default explicitly updates the active sessions in that project.
-The active model's plan/build mode and the per-session permission selector remain
-explicit controls. Docker must already be available and its image installed; there
-is no automatic pull or host fallback. MCP processes still run on the host.
-Docker shell commands reject linked Git worktrees and external Git directory pointers;
-use a standalone clone. The server does not mount external Git metadata automatically.
+| Section | What it holds |
+| --- | --- |
+| Models | Every model Smok found, the one new tasks use, and each model's own settings |
+| Accounts and keys | Codex, Claude Code and OpenRouter sign-in, API keys, your own servers, and [tasks inside the official apps](connections.md#advanced-native-run-permissions-and-retention) |
+| Permissions | When Smok asks, what is always allowed, and whether commands run in Docker |
+| Tools | Web search and MCP servers |
+| Setup | The [setup checks](setup.md) and the project's Python |
+
+There is no Save button. A choice saves when you make it, and typed text when you press
+Enter or leave the field; Escape brings the saved text back. Changes are saved one at a
+time, in order. While a turn is running the page says that the change waits, and saves it
+when the turn ends, also after you go back to the chat. Closing Smok before then drops
+it. A value that cannot be saved stays in its field with the reason. Things with several
+parts, such as a new MCP server or a key, have their own button.
+
+An MCP server is a local executable with one argument per line, or a Streamable HTTP
+URL. Environment variable names and read-only tool lists are separate fields. HTTP
+header values refer to environment variables. Saving never starts a server; a task asks
+for a connection when it needs one, and the Tools menu can connect one by hand. **Turn
+off** keeps a server's settings and stops offering it, as `"enabled": false` does in
+`.smok/settings.json`. Web search is on once its key is saved, and **Turn off** removes
+the key.
+
+**Don’t ask**, the mode in which edits and commands run without approval, takes a second
+click, and so does removing a key, a server or a model. A change made on older settings is made again
+on the newest ones, so two open windows do not undo each other. Updates serialize with
+session actions and lifecycle changes; replacements are validated before configuration
+is committed. A failed write attempts to restore the previous files and reports any
+incomplete restoration. Connected MCP and language servers stay connected unless a
+change affects them; saving a key restarts them. Saving a connection or unrelated
+setting preserves the session's permission mode and primary model; changing the project
+permission default explicitly updates the active sessions in that project. The active
+model's plan/build mode and the per-session permission selector remain explicit
+controls. Docker must already be available and its image installed; there is no
+automatic pull or host fallback. MCP processes still run on the host. Docker shell
+commands reject linked Git worktrees and external Git directory pointers; use a
+standalone clone. The server does not mount external Git metadata automatically.
 
 Model preferences are saved in `.smok/gui.json`; ordinary permissions and MCP
 configuration remain in `.smok/settings.json`. The CLI reads these GUI model defaults
 and profiles as well. Explicit `--model`, `--config`, and `--base-url` remain available.
-**Hide** removes a model from selectors without deleting its source profile. Saved
-overrides are labeled separately from bundled or config-file profiles; **Reset saved
-override** removes only the GUI override. The current default remains selectable.
+**Hide** removes a model from selectors without deleting its source profile. **Reset**
+removes the changes made in the app and returns to the bundled or config-file profile;
+a model that exists only in the app has **Remove** instead. The model for new tasks
+cannot be hidden.
 
 Keys entered in the UI are stored in `.smok/gui-keys.json` with mode 0600 and private
 parent directories. They are excluded from workspace tools and Git/checkpoint snapshots.
 This default is a private local file, **not encrypted storage**. To enable optional
 OS storage in a source environment, run `uv sync --extra credentials` and launch with
-`uv run --extra credentials smok --gui`. Save form edits, then explicitly choose
-**Move saved keys to OS credential store**. The operation accepts supported OS-backed
-keyring implementations, scopes entries to this project, verifies every value by
-reading it back, and only then clears the local key file. Future saves/removals use
-the OS store. It does not silently migrate existing keys or fall back to a plaintext
-backend when the OS store is missing or locked. Failure preserves the local file
-until migration can finish; incomplete rollback is reported for inspection.
+`uv run --extra credentials smok --gui`. Then choose **Move saved keys there**, under
+**Your system’s key store is safer** in **Accounts and keys**. The operation accepts
+supported OS-backed keyring implementations, scopes entries to this project, verifies
+every value by reading it back, and only then clears the local key file. Future
+saves/removals use the OS store. It does not silently migrate existing keys or fall back
+to a plaintext backend when the OS store is missing or locked. Failure preserves the
+local file until migration can finish; incomplete rollback is reported for inspection.
 
 The API returns only configured/saved status. Environment keys also work. Removing
 a saved key restores any environment value present before it was loaded. Settings changes

@@ -88,7 +88,7 @@ instructions describe how to use Smok tools; those instructions govern the envel
 def _program(binary):
     executable = shutil.which(binary)
     if not executable:
-        raise ModelError(f"Install the official {binary} CLI and sign in through Connections.")
+        raise ModelError(f"Install the official {binary} CLI and sign in under Settings.")
     return [os.path.abspath(executable)]
 
 
@@ -275,7 +275,7 @@ class NativeCLIAdapter:
     def _verify(self, version, account):
         if not account.get("authenticated") or account.get("auth_kind") != "subscription":
             raise ModelError(
-                "This model needs a signed-in subscription account. Sign in through Connections, "
+                "This model needs a signed-in subscription account. Sign in under Settings, "
                 "or select an API connection for API billing. No generation was sent."
             )
         if self.config.context_identity:
@@ -445,7 +445,7 @@ class NativeCLIAdapter:
                                     "Choose another OpenAI account model or use its API connection."
                                 )
                     raise ModelError(
-                        "Native model request failed. Check account access in Connections."
+                        "Native model request failed. Check account access in Settings."
                     )
                 elif kind not in {"thread.started", "turn.started"}:
                     raise ModelError("Native CLI returned an unsupported event; request stopped.")
@@ -477,14 +477,14 @@ class NativeCLIAdapter:
                         or event.get("subtype") != "success"
                     ):
                         raise ModelError(
-                            "Native model did not report a successful response. Check Connections."
+                            "Native model did not report a successful response. Check Settings."
                         )
                     complete, usage = True, event.get("usage")
                     response = event.get("structured_output", event.get("result"))
                     context = _claude_context(event)
                 elif kind == "error":
                     raise ModelError(
-                        "Native model request failed. Check account access in Connections."
+                        "Native model request failed. Check account access in Settings."
                     )
                 elif kind == "user":
                     for block in event.get("message", {}).get("content", []):
@@ -596,7 +596,7 @@ class NativeCLIAdapter:
             KeyError,
         ) as exc:
             raise ModelError(
-                "Native model connection failed; no pending tools were executed. Check Connections."
+                "Native model connection failed; no pending tools were executed. Check Settings."
             ) from exc
         finally:
             if unconfirmed:

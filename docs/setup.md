@@ -1,6 +1,7 @@
 # Setup and local release checks
 
-For API providers and signed-in Codex or Claude Code runs, open **Connections**.
+For API providers, and to sign in to Codex or Claude Code, open **Settings → Accounts and
+keys**.
 See the [model connections guide](connections.md) for setup and billing details.
 
 Smok provides first-run diagnostics and repeatable artifact checks, introduced in
@@ -8,10 +9,10 @@ Smok provides first-run diagnostics and repeatable artifact checks, introduced i
 or the [documentation index](README.md). External signing, artwork permissions, and package
 distribution remain separate from publishing the source repository.
 
-![Desktop setup checks](screenshots/setup-desktop.png)
+![Setup in Settings, on the desktop](screenshots/setup-desktop.png)
 
 The same controls fit the [mobile layout](screenshots/setup-mobile.png), with the
-connection and settings actions visible before scrolling through the results.
+connection check visible before scrolling through the results.
 
 ## First task
 
@@ -19,10 +20,11 @@ Open `Smok.app` and choose a writable project folder, or start the CLI from a so
 checkout after `uv sync --locked --dev --extra lsp`.
 
 1. Choose the model you actually have installed or can access. In the desktop app,
-   use **Settings → Models**; add a hosted provider key in **Settings → API keys**.
-2. Choose **Check setup** on the welcome screen or **Setup checks** in the sidebar.
-   Resolve any errors, then choose **Check model connection**. Use **Run generation +
-   tool check** when ready to send a small model task; hosted API charges may apply.
+   use **Settings → Models**; add a hosted provider key in **Settings → Accounts and
+   keys**.
+2. Choose **Check setup** on the welcome screen or open **Settings → Setup**. Resolve
+   any errors, then choose **Check** beside **Connection to the model**. Use **Test it**
+   when ready to send a small model task; hosted API charges may apply.
 3. Start in **Plan** with “Inspect this project and explain its entry points.” Switch
    to **Build** for changes and review the proposed diffs and commands before approval.
 
@@ -84,8 +86,8 @@ Common fixes:
 
 The [GUI guide](gui.md) explains approvals, sessions, key storage, sharing, and
 desktop prerequisites. OS credential storage is optional: install it with
-`uv sync --extra credentials`, then explicitly choose **Move saved keys to OS credential
-store** in Settings. Migration verifies stored values before clearing the local key
+`uv sync --extra credentials`, then choose **Move saved keys there** in **Settings →
+Accounts and keys**. Migration verifies stored values before clearing the local key
 file. After opting in, unavailable or locked OS storage causes an error; there is no
 plaintext fallback. Environment-only credentials remain supported.
 
@@ -174,8 +176,8 @@ remain the release work listed in the [roadmap](roadmap.md).
 
 ## Project Python and slow command startup
 
-In **Setup checks**, choose **Use isolated project Python** to create or select
-this project's `.venv`. Creation uses the installed Python and its bundled venv
+In **Settings → Setup**, choose **Create one** beside **Project Python** to create this
+project's `.venv`, or **Use the project’s** to select one that is there. Creation uses the installed Python and its bundled venv
 support without downloading packages. Existing environments must exclude global
 site packages; Smok preserves incompatible or incomplete environments and reports
 why they cannot be selected. Install the project's dependencies into this environment
@@ -186,7 +188,7 @@ and workers use its `bin` directory first on PATH. Branches and disposable exper
 reuse the originating project's environment. Python's inherited `PYTHONHOME` and
 `PYTHONPATH` are omitted in this explicit mode. Docker and explicit language-server
 configuration keep their existing behavior. This is dependency isolation, not an OS
-sandbox. **Use system Python** restores the inherited host command environment and
+sandbox. **Use the system Python** restores the inherited host command environment and
 keeps `.venv` and its installed packages. Changes wait for idle chats and stopped
 background jobs; pending approvals and verification fingerprints include the selected
 runtime. Missing selected environments fail clearly rather than falling back.

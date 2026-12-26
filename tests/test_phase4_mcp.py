@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from test_phase4_extensions import prepare
 
-from smok.extensions.mcp import configurations, external_references
+from smok.extensions.mcp import MCP, configurations, external_references
 from smok.permissions import PermissionPolicy
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
@@ -211,3 +211,14 @@ def test_recursive_server_schema_and_deep_json_return_recoverable_errors(tmp_pat
         prepare(tools, "recursive", x="value")
     with pytest.raises(ToolError, match="JSON nesting limit"):
         tools.prepare(ToolCall("deep", "recursive", "[" * 10000 + "0" + "]" * 10000))
+
+
+def test_a_server_switched_off_is_kept_but_not_offered(tmp_path):
+    servers = {
+        "on": {"command": "one"},
+        "off": {"command": "two", "enabled": False},
+    }
+    assert set(configurations({"mcp_servers": servers})) == {"on", "off"}
+    assert set(MCP(tmp_path, {"mcp_servers": servers}).configs) == {"on"}
+    with pytest.raises(ToolError, match="true or false"):
+        configurations({"mcp_servers": {"off": {"command": "two", "enabled": "no"}}})

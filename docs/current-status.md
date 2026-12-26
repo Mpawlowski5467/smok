@@ -38,6 +38,15 @@ one project and four sessions per arm, with the two behaviors switched off toget
 See [architecture](architecture.md#context-persistence-and-budgets) and the
 [evidence](evidence/long-session-ab-gemma4-26b.json).
 
+## Settings page — 26 December 2026
+
+Settings, **Model connections** and **Setup checks** were three windows over the chat.
+They are now one [Settings page](gui.md#settings-and-credentials) with five sections:
+Models, Accounts and keys, Permissions, Tools, and Setup. Changes save as you make them;
+one made while a turn is running waits and is saved when the turn ends. Choosing an API
+provider no longer opens its website by itself. An MCP server can be turned off without
+deleting it, and saving an unrelated setting no longer disconnects running ones.
+
 ## Harness hardening — 30 November 2026
 
 **Context handling.** The repository outline and todo list are now sent after the
@@ -190,7 +199,7 @@ models inside the same Smok session. It preserves conversation history, drafts,
 file pins, tool results, todos, and checkpoints. The ordinary composer, Plan/Build,
 permissions, context, Workbench, review, share, and workflow controls remain available.
 The separate account workspace and its run selector have been removed from the main
-chat. Advanced native agent runs remain an explicit option in Connections.
+chat. Advanced native agent runs remain an explicit option in Settings.
 
 Subscription inference uses the official, unmodified CLIs with built-in tools
 disabled in an empty temporary directory. Structured tool requests return to Smok's
@@ -286,8 +295,7 @@ not paid model calls. This is a local ad-hoc-signed build, not a published relea
   [native UI checks](evidence/functionality-native-ui.json) confirmed a responsive prompt,
   workspace recovery, and acceptance notes preserved across the new port.
 - Council candidate numbers match the displayed choices. First-action approvals are
-  visible even without chat messages. Setup results scroll on small screens, and
-  settings fields cannot accept edits while an earlier save is pending.
+  visible even without chat messages. Setup results scroll on small screens.
 - Unrelated model/connection settings preserve each session's permission mode and
   selected primary model, including after GUI/CLI resume. Invalid image submissions
   fail before clearing the draft.

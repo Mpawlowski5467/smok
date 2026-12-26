@@ -58,6 +58,7 @@ def configurations(data):
             "env_vars",
             "headers_env",
             "read_only",
+            "enabled",
             "enabled_tools",
             "timeout_seconds",
         }:
@@ -72,6 +73,8 @@ def configurations(data):
                 raise ToolError("MCP command and args must be nonempty argv strings.")
         else:
             validate_url(config["url"])
+        if not isinstance(config.get("enabled", True), bool):
+            raise ToolError("MCP enabled must be true or false.")
         for field in ("env_vars", "read_only", "enabled_tools"):
             values = config.get(field, [])
             if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
@@ -250,7 +253,12 @@ class Connection:
 class MCP:
     def __init__(self, root: Path, data: dict):
         self.root = root
-        self.configs = configurations(data)
+        # A server switched off keeps its settings but is not offered to the model.
+        self.configs = {
+            key: config
+            for key, config in configurations(data).items()
+            if config.get("enabled", True)
+        }
         self.budget = schema_budget(data)
         self.connections: dict[str, Connection] = {}
         self.tools: dict[str, tuple[str, str, ToolSpec]] = {}

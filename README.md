@@ -121,7 +121,7 @@ before relying on it in CI.
 | `native:codex:MODEL` | Official Codex CLI as a model transport; Smok runs the tool loop | Codex subscription sign-in |
 | `native:claude-code:MODEL` | Official Claude Code CLI as a model transport; Smok runs the tool loop | Claude subscription sign-in |
 
-The **Connections** panel also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
+**Settings → Accounts and keys** also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
 Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs. Sign in through the
 official Codex or Claude Code installation, then choose that account's model in
 **Active model**. Switching models keeps the same chat, context, permissions,

@@ -1,6 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
 import { closeReview, openReview } from './support/review';
+import {
+  closeSettings,
+  openModelSettings,
+  openSettings,
+  settingsPage,
+  settingsSaved,
+} from './support/settings';
 
 test.afterEach(async ({ page }) => {
   // The fixture server spans tests; release old writer sessions so unrelated
@@ -34,11 +41,12 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await expect(page.getByRole('textbox', { name: 'Message Smok' })).toBeEnabled();
   await expect(page.getByRole('heading', { name: 'Give your next idea a spark.' })).toBeVisible();
   await page.getByRole('button', { name: 'Check setup', exact: true }).click();
-  await expect(page.getByLabel('Setup results')).toContainText('Connection was not checked.');
-  await expect(page.getByLabel('Setup results')).toContainText('Model profile');
-  await expect(
-    page.getByRole('button', { name: 'Check model connection', exact: true }),
-  ).toBeInViewport();
+  const setup = page.getByLabel('Setup results');
+  await expect(setup).toContainText('Both found');
+  await expect(setup).toContainText('Model profile');
+  await expect(setup).toContainText('Not checked now. The check only asks for a list of models');
+  const connection = page.getByRole('button', { name: 'Check the connection', exact: true });
+  await expect(connection).toBeInViewport();
   await page.screenshot({ path: 'test-results/setup-desktop.png', fullPage: true });
   const offlineReport = await page.request
     .post('/api/diagnostics', {
@@ -66,12 +74,12 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
       },
     });
   });
-  await page.getByRole('button', { name: 'Check model connection', exact: true }).click();
-  await expect(page.getByLabel('Setup results')).toContainText('Fixture model server is offline.');
+  await connection.click();
+  await expect(setup).toContainText('Fixture model server is offline.');
   await page.unroute('**/api/diagnostics');
-  await page.getByRole('button', { name: 'Open model settings', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('Models');
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.getByRole('button', { name: 'Choose another model', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Models' })).toBeVisible();
+  await closeSettings(page);
   await page.screenshot({ path: 'test-results/workspace-desktop.png', fullPage: true });
   await page
     .getByRole('textbox', { name: 'Message Smok' })
@@ -99,29 +107,31 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await page.getByRole('textbox', { name: 'Pin file path' }).fill('hello.py');
   await page.getByRole('button', { name: 'Pin file', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Drop hello.py', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Permissions', exact: true }).click();
-  await expect(page.getByText('file_edit', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Models', exact: true }).click();
-  await page.getByLabel('Prompt style', { exact: true }).first().selectOption('lean');
-  await page.getByLabel('Reasoning effort', { exact: true }).first().selectOption('none');
-  await page.getByLabel('Temperature', { exact: true }).first().fill('0');
-  await page.getByLabel('Top-p', { exact: true }).first().fill('0.95');
-  await page.getByLabel('Tool set', { exact: true }).first().selectOption('coding');
-  await page.getByLabel('Edit format', { exact: true }).first().selectOption('exact');
+  await openSettings(page, 'Permissions');
+  await expect(page.getByRole('list', { name: 'Always allowed' })).toContainText('hello.py');
+  let model = await openModelSettings(page, 'local/gui-test');
+  await model.getByLabel('Instructions from Smok', { exact: true }).selectOption('lean');
+  await model.getByLabel('Thinking', { exact: true }).selectOption('none');
+  await model.getByLabel('Temperature', { exact: true }).fill('0');
+  await model.getByLabel('Top-p', { exact: true }).fill('0.95');
+  await model.getByLabel('Tool set', { exact: true }).selectOption('coding');
+  await model.getByLabel('Edits', { exact: true }).selectOption('exact');
   await page.screenshot({ path: 'test-results/settings-tuning.png', fullPage: true });
-  await page.getByRole('button', { name: 'API keys', exact: true }).click();
-  await page.getByLabel('OPENAI_API_KEY', { exact: true }).fill('browser-fixture-key');
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(page.getByLabel('Prompt style', { exact: true }).first()).toHaveValue('lean');
-  await expect(page.getByLabel('Reasoning effort', { exact: true }).first()).toHaveValue('none');
-  await expect(page.getByLabel('Temperature', { exact: true }).first()).toHaveValue('0');
-  await expect(page.getByLabel('Top-p', { exact: true }).first()).toHaveValue('0.95');
-  await expect(page.getByLabel('Tool set', { exact: true }).first()).toHaveValue('coding');
-  await expect(page.getByLabel('Edit format', { exact: true }).first()).toHaveValue('exact');
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await openSettings(page, 'Accounts and keys');
+  await page.getByRole('button', { name: 'Add a key', exact: true }).click();
+  await page.getByLabel('API key', { exact: true }).fill('browser-fixture-key');
+  await page.getByRole('button', { name: 'Save key', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'API keys' })).toContainText('OPENAI_API_KEY');
+  await settingsSaved(page);
+  await closeSettings(page);
+  model = await openModelSettings(page, 'local/gui-test');
+  await expect(model.getByLabel('Instructions from Smok', { exact: true })).toHaveValue('lean');
+  await expect(model.getByLabel('Thinking', { exact: true })).toHaveValue('none');
+  await expect(model.getByLabel('Temperature', { exact: true })).toHaveValue('0');
+  await expect(model.getByLabel('Top-p', { exact: true })).toHaveValue('0.95');
+  await expect(model.getByLabel('Tool set', { exact: true })).toHaveValue('coding');
+  await expect(model.getByLabel('Edits', { exact: true })).toHaveValue('exact');
+  await closeSettings(page);
   await page.getByRole('button', { name: 'Share session', exact: true }).click();
   await page.getByRole('button', { name: 'Preview transcript', exact: true }).click();
   await page.getByRole('button', { name: 'Create link for this transcript', exact: true }).click();
@@ -378,36 +388,43 @@ test('blank prices remain unknown and hidden models stay hidden after saving', a
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   await waitForIdleSessions(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Add model', exact: true }).click();
-  await page
-    .getByLabel(/Model selector/)
-    .last()
-    .fill('openai/price-fixture');
-  const card = page.locator('.form-card').last();
-  await card.getByLabel('Input $ / million', { exact: true }).fill('5');
-  await card.getByLabel('Output $ / million', { exact: true }).fill('10');
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const model = page
-    .locator('.form-card')
-    .filter({ has: page.locator('input[value="openai/price-fixture"]') });
-  await model.getByLabel('Input $ / million', { exact: true }).fill('');
-  await model.getByLabel('Output $ / million', { exact: true }).fill('');
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  const settings = await page.request.get('/api/settings').then((response) => response.json());
-  expect(settings.models.find((m: any) => m.name === 'openai/price-fixture').prices).toEqual({});
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Hide model openai/price-fixture', exact: true }).click();
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Add a model', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Add a model', exact: true });
+  await form.getByLabel('Name', { exact: true }).fill('price-fixture');
+  await form.getByRole('button', { name: 'Add it', exact: true }).click();
+  await expect(form.getByRole('alert')).toContainText('provider/model');
+  await form.getByLabel('Name', { exact: true }).fill('openai/price-fixture');
+  await form.getByRole('button', { name: 'Add it', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await settingsSaved(page);
+  await closeSettings(page);
+  const model = await openModelSettings(page, 'openai/price-fixture');
+  const input = model.getByLabel('Price to read, $ per million tokens', { exact: true });
+  const output = model.getByLabel('Price to answer, $ per million tokens', { exact: true });
+  const prices = async () => {
+    await settingsSaved(page);
+    const settings = await page.request.get('/api/settings').then((response) => response.json());
+    return settings.models.find((m: any) => m.name === 'openai/price-fixture').prices;
+  };
+  await input.fill('5');
+  await output.fill('10');
+  await output.press('Enter');
+  expect(await prices()).toEqual({ input: 5, output: 10 });
+  await input.fill('');
+  await output.fill('');
+  await output.press('Enter');
+  expect(await prices()).toEqual({});
+  await model.getByRole('button', { name: /^Hide / }).click();
+  await settingsSaved(page);
+  const row = settingsPage(page).locator('[data-model="openai/price-fixture"]');
   await expect(page.getByRole('heading', { name: 'Hidden models', exact: true })).toBeVisible();
-  await expect(page.locator('input[value="openai/price-fixture"]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Show model', exact: true }).click();
-  await expect(page.locator('input[value="openai/price-fixture"]')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show openai/price-fixture', exact: true }).click();
+  await settingsSaved(page);
+  await expect(page.getByRole('heading', { name: 'Hidden models', exact: true })).toHaveCount(0);
+  await openModelSettings(page, 'openai/price-fixture');
+  await expect(row).toBeVisible();
 });
 test('mobile layout, model forms, image input, and dictation compatibility', async ({ page }) => {
   await page.addInitScript(() => {
@@ -434,18 +451,17 @@ test('mobile layout, model forms, image input, and dictation compatibility', asy
   await page.screenshot({ path: 'test-results/workspace-mobile.png', fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Check setup', exact: true }).click();
-  await expect(page.getByLabel('Setup results')).toContainText('Connection was not checked.');
+  await expect(page.getByLabel('Setup results')).toContainText('Both found');
   await page.screenshot({ path: 'test-results/setup-mobile.png', fullPage: true });
   await expect(
-    page.getByRole('button', { name: 'Check model connection', exact: true }),
+    page.getByRole('button', { name: 'Check the connection', exact: true }),
   ).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await page.getByRole('button', { name: 'Open sessions', exact: true }).click();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByLabel('Vision input', { exact: true }).first().check();
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Close sessions', exact: true }).click();
+  await closeSettings(page);
+  const model = await openModelSettings(page, 'local/gui-test');
+  await model.getByLabel('Can look at pictures', { exact: true }).check();
+  await settingsSaved(page);
+  await closeSettings(page);
   await page.locator('input[type=file]').setInputFiles('../assets/dragon_mascot_512.png');
   await expect(page.locator('.attachments img')).toBeVisible();
   await page.getByRole('button', { name: 'Remove dragon_mascot_512.png', exact: true }).click();
@@ -460,7 +476,7 @@ test('mobile layout, model forms, image input, and dictation compatibility', asy
   await expect(page.getByRole('button', { name: 'Stop turn', exact: true })).toHaveCount(0);
 });
 
-test('credential migration requires an explicit click and saved form state', async ({ page }) => {
+test('moving saved keys to the system’s key store takes an explicit click', async ({ page }) => {
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toBeVisible();
   let migrated = false;
@@ -468,6 +484,7 @@ test('credential migration requires an explicit click and saved form state', asy
   const settings = await page.request.get('/api/settings').then((response) => response.json());
   const storage = () => ({
     ...settings,
+    secrets: [{ name: 'OPENAI_API_KEY', configured: true, saved: true }],
     credential_storage: {
       mode: migrated ? 'keyring' : 'file',
       available: true,
@@ -482,26 +499,15 @@ test('credential migration requires an explicit click and saved form state', asy
     migrated = true;
     await route.fulfill({ json: storage() });
   });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'API keys', exact: true }).click();
-  const migrate = page.getByRole('button', {
-    name: 'Move saved keys to OS credential store',
-    exact: true,
-  });
+  await openSettings(page, 'Accounts and keys');
+  await expect(settingsPage(page)).toContainText('a private file in this project’s .smok folder');
+  const migrate = page.getByRole('button', { name: 'Move saved keys there', exact: true });
   await expect(migrate).toBeEnabled();
   expect(migrations).toBe(0);
-  await page.getByLabel('OPENAI_API_KEY', { exact: true }).fill('unsaved-fixture');
-  await expect(migrate).toBeDisabled();
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'API keys', exact: true }).click();
   await migrate.click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(migrations).toBe(1);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'API keys', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('Saved keys use your OS credential store.');
+  await expect(settingsPage(page)).toContainText('Kept in your system’s key store.');
   await expect(migrate).toHaveCount(0);
+  expect(migrations).toBe(1);
 });
 
 test('API connection discovery selects a model in the current chat and preserves credential state', async ({
@@ -534,27 +540,24 @@ test('API connection discovery selects a model in the current chat and preserves
   await page
     .getByRole('textbox', { name: 'Message Smok', exact: true })
     .fill('Keep this API-switch draft.');
-  await page.getByRole('button', { name: 'Model connections', exact: true }).click();
-  await page.getByRole('button', { name: 'API key', exact: true }).click();
-  await page.getByLabel('OPENAI_API_KEY', { exact: true }).fill('fixture-openai-key');
-  await page.getByRole('button', { name: 'Discover models', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: '1 models returned' })).toBeVisible();
-  await expect(page.locator('#provider-model-options option')).toHaveAttribute(
+  await openSettings(page, 'Accounts and keys');
+  await page.getByRole('button', { name: 'Add a key', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Add a key', exact: true });
+  const key = form.getByLabel('API key', { exact: true });
+  await key.fill('fixture-openai-key');
+  await form.getByRole('button', { name: 'Find models', exact: true }).click();
+  await expect(form.getByRole('status')).toContainText('Found 1 model.');
+  await expect(page.locator('#provider-models option')).toHaveAttribute(
     'value',
     'connection-fixture',
   );
-  await page.getByLabel('Model ID', { exact: true }).fill('connection-fixture');
-  await page.getByRole('button', { name: 'Save API connection', exact: true }).click();
-  await expect(page.getByLabel('OPENAI_API_KEY', { exact: true })).toHaveValue('');
-  await expect(page.getByLabel('OPENAI_API_KEY', { exact: true })).toHaveAttribute(
-    'placeholder',
-    /Configured/,
-  );
+  await form.getByLabel('Model, if you want one now', { exact: true }).fill('connection-fixture');
+  await form.getByRole('button', { name: 'Save connection', exact: true }).click();
+  await expect(key).toHaveValue('');
+  await expect(key).toHaveAttribute('placeholder', /Already saved/);
   await page.screenshot({ path: 'test-results/connections-api-desktop.png', fullPage: true });
-  await page
-    .getByRole('button', { name: 'Use model openai/connection-fixture', exact: true })
-    .click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await form.getByRole('button', { name: 'Use in this chat', exact: true }).click();
+  await expect(settingsPage(page)).toHaveCount(0);
   await expect(page.locator('.session-row.selected')).toHaveAttribute('data-session-id', previous!);
   await expect(page.getByRole('combobox', { name: 'Active model', exact: true })).toHaveValue(
     'openai/connection-fixture',
@@ -567,31 +570,25 @@ test('API connection discovery selects a model in the current chat and preserves
     api_key: 'fixture-openai-key',
     make_default: false,
   });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const card = page
-    .locator('.form-card')
-    .filter({ has: page.locator('input[value="openai/connection-fixture"]') });
-  await expect(card.getByLabel('API protocol', { exact: true })).toHaveValue('openai_responses');
-  await card.getByLabel('Reasoning effort', { exact: true }).selectOption('low');
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const model = await openModelSettings(page, 'openai/connection-fixture');
+  await expect(model.getByLabel('Protocol', { exact: true })).toHaveValue('openai_responses');
+  await model.getByLabel('Thinking', { exact: true }).selectOption('low');
+  await settingsSaved(page);
+  await closeSettings(page);
   await page.getByRole('button', { name: 'Connect a model', exact: true }).click();
-  await page.getByLabel('API provider', { exact: true }).selectOption('openai-chat');
-  await page.getByRole('button', { name: 'API key', exact: true }).click();
-  await expect(page.getByLabel('OPENAI_API_KEY', { exact: true })).toHaveAttribute(
+  await page.getByRole('button', { name: 'Add a key', exact: true }).click();
+  await form.getByLabel('Provider', { exact: true }).selectOption('openai-chat');
+  await expect(key).toHaveAttribute('placeholder', /Already saved/);
+  await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Connect a server', exact: true }).click();
+  const server = page.getByRole('form', { name: 'Connect a server', exact: true });
+  await expect(server.getByLabel('API key', { exact: true })).toHaveAttribute(
     'placeholder',
-    /Configured/,
+    'Only if the server asks for one',
   );
-  await page.getByLabel('API provider', { exact: true }).selectOption('local');
-  await page.getByLabel('Model ID', { exact: true }).fill('no-key-fixture');
-  await page.getByRole('button', { name: 'Save API connection', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Use model local/no-key-fixture', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByLabel('SMOK_API_KEY', { exact: true })).toHaveAttribute(
-    'placeholder',
-    'Optional API key',
-  );
+  await server.getByLabel('Model', { exact: true }).fill('no-key-fixture');
+  await server.getByRole('button', { name: 'Save connection', exact: true }).click();
+  await expect(server.getByRole('button', { name: 'Use in this chat', exact: true })).toBeVisible();
   expect(saved[1]).not.toHaveProperty('api_key');
   expect(errors).toEqual([]);
 });
@@ -721,13 +718,14 @@ test('native runs remain active while viewing history and stale polls cannot res
     }
     throw new Error('Unexpected connection request: ' + path);
   });
-  await page.getByRole('button', { name: 'Model connections', exact: true }).click();
-  await page.getByRole('button', { name: 'Native agent runs', exact: true }).click();
-  await page.getByRole('button', { name: 'Check account status', exact: true }).click();
-  await expect(page.getByLabel('Native account status')).toContainText('Signed in · subscription');
+  await openSettings(page, 'Accounts and keys');
+  await expect(page.getByRole('list', { name: 'Accounts' })).toContainText(
+    'Signed in through the Codex app',
+  );
+  await page.getByText('Run a task inside Codex or Claude Code', { exact: true }).click();
   await page.getByLabel('Agent task', { exact: true }).fill('Review this fixture.');
   await expect(page.getByRole('button', { name: 'Start agent run', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'List agent models', exact: true }).click();
+  await page.getByRole('button', { name: 'List its models', exact: true }).click();
   await page.getByLabel('Agent model', { exact: true }).fill('fixture-codex');
   await page.getByRole('button', { name: 'Start agent run', exact: true }).click();
   await entered;
@@ -747,7 +745,7 @@ test('native runs remain active while viewing history and stale polls cannot res
   await expect(page.getByLabel('Agent output')).toHaveText('Older result');
   await expect(page.getByRole('button', { name: 'Start agent run', exact: true })).toBeDisabled();
   await expect(
-    page.getByRole('button', { name: 'Sign in with official tool', exact: true }),
+    page.getByRole('button', { name: 'Sign in to Claude Code', exact: true }),
   ).toBeDisabled();
   current = { ...current, cursor: 4, output: 'Still working while history is selected.' };
   await expect.poll(() => polls).toBeGreaterThan(1);

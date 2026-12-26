@@ -178,15 +178,18 @@ test('palette commands open panels, start chats and switch to recent sessions', 
     await expect(palette).toHaveCount(0);
   };
 
+  // Settings is a page, so the palette also works there and moves between its sections.
+  const title = page.getByRole('heading', { level: 1 });
   await run('open settings');
-  await expect(page.getByRole('dialog')).toContainText('Models');
-  // The shortcut does not stack a palette on top of another dialog.
-  await page.keyboard.press(`${modifier}+k`);
-  await expect(palette).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(title).toHaveText('Models');
+  await run('allow rules');
+  await expect(title).toHaveText('Permissions');
 
   await run('workbench');
   await expect(page.locator('.workbench')).toBeVisible();
+  // The shortcut does not stack a palette on top of a dialog.
+  await page.keyboard.press(`${modifier}+k`);
+  await expect(palette).toHaveCount(0);
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
 
   await run('focus message');

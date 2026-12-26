@@ -473,6 +473,10 @@ def create_app(
     async def settings():
         return service.config.view()
 
+    @app.get("/api/settings/model")
+    async def model_settings(name: str):
+        return service.config.model_settings(name)
+
     @app.put("/api/settings")
     async def update_settings(body: dict):
         if len(json.dumps(body)) > 128_000:

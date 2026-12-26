@@ -25,16 +25,26 @@ test('a model with fewer tools says so, and one click turns them all on', async 
   let fail = true;
   await page.route('**/api/settings', async (route) => {
     const settings = await (await route.fetch({ method: 'GET', postData: undefined })).json();
+    // Another window changed them since this one looked.
+    settings.revision = 'newer';
     settings.profiles = { [model]: { vision: true }, 'local/other': { tool_set: 'coding' } };
     if (route.request().method() !== 'PUT') return route.fulfill({ json: settings });
-    saved.push(route.request().postDataJSON());
+    const body = route.request().postDataJSON();
+    if (body.revision !== 'newer')
+      return route.fulfill({
+        status: 409,
+        json: { detail: 'Settings changed in another client. Reload before saving.' },
+      });
+    saved.push(body);
     if (fail) return route.fulfill({ status: 409, json: { detail: 'Fixture busy.' } });
     await route.fulfill({ json: settings });
   });
   await page.route(`**/api/sessions/${session.id}`, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const view = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...view, state: { ...view.state, ...state('full') } } });
+    await route.fulfill({
+      json: { ...view, state: { ...view.state, ...state(fail ? 'minimal' : 'full') } },
+    });
   });
   const restore = notice.getByRole('button', { name: 'Use all tools' });
   await restore.click();

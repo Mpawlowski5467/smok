@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openReview } from './support/review';
+import {
+  closeSettings,
+  openModelSettings,
+  openSettings,
+  settingsPage,
+  settingsSaved,
+} from './support/settings';
 
 async function freshSession(page: Page) {
   await page.goto('/#token=browser-test');
@@ -93,67 +100,23 @@ test('displayed council candidates map to the matching zero-based API index', as
   ]);
 });
 
-test('settings cannot accept edits while an earlier save is pending', async ({ page }) => {
-  await freshSession(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const limit = page.getByLabel('Output limit', { exact: true }).first();
-  const next = (await limit.inputValue()) === '256' ? '512' : '256';
-  await limit.fill(next);
-  let release!: () => void;
-  let entered!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const captured = new Promise<void>((resolve) => (entered = resolve));
-  await page.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'PUT') return route.continue();
-    const response = await route.fetch();
-    entered();
-    await gate;
-    await route.fulfill({ response });
-  });
-  try {
-    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await captured;
-    await expect(limit).toBeDisabled();
-    await expect(page.getByLabel('Model selector 1', { exact: true })).toBeDisabled();
-    await expect(page.getByLabel('Vision input', { exact: true }).first()).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Add model', exact: true })).toBeDisabled();
-    await page.getByRole('button', { name: 'Permissions', exact: true }).click();
-    await expect(page.getByLabel('Default permission mode', { exact: false })).toBeDisabled();
-  } finally {
-    release();
-  }
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.unroute('**/api/settings');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(limit).toHaveValue(next);
-  await expect(limit).toBeEnabled();
-});
-
 test('mobile setup results are reachable by keyboard scrolling', async ({ page }) => {
   await freshSession(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Open sessions', exact: true }).click();
-  await page.getByRole('button', { name: 'Setup checks', exact: true }).click();
-  const region = page.getByRole('region', { name: 'Setup details', exact: true });
-  await expect(page.getByLabel('Setup results', { exact: true })).toBeVisible();
+  await openSettings(page, 'Setup');
+  const region = settingsPage(page).locator('.settings-scroll');
+  await expect(page.getByLabel('Setup results', { exact: true })).toContainText('Both found');
   await expect(
-    page.getByRole('button', { name: 'Check model connection', exact: true }),
+    page.getByRole('button', { name: 'Check the connection', exact: true }),
   ).toBeInViewport();
   expect(await region.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
     true,
   );
-  await region.focus();
-  await region.press('End');
+  await page.keyboard.press('End');
   await expect.poll(() => region.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  const last = page.locator('.setup-check').last();
-  await expect(last).toContainText('Model connection');
-  await expect
-    .poll(async () => {
-      const outer = await region.boundingBox();
-      const inner = await last.boundingBox();
-      return inner!.y + inner!.height <= outer!.y + outer!.height + 1;
-    })
-    .toBe(true);
+  await expect(
+    page.getByRole('button', { name: 'Choose another model', exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await page.screenshot({
     path: test.info().outputPath('setup-mobile-scrolled.png'),
     fullPage: true,
@@ -162,9 +125,10 @@ test('mobile setup results are reachable by keyboard scrolling', async ({ page }
 
 test('an invalid image is rejected before the composer draft is cleared', async ({ page }) => {
   const id = await freshSession(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByLabel('Vision input', { exact: true }).first().check();
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  const model = await openModelSettings(page, 'local/gui-test');
+  await model.getByLabel('Can look at pictures', { exact: true }).check();
+  await settingsSaved(page);
+  await closeSettings(page);
   await expect(page.getByLabel('Attach images', { exact: true })).toHaveAttribute(
     'title',
     'Attach images (or drag and drop)',

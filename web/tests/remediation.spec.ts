@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openReview } from './support/review';
+import { closeSettings, openSettings } from './support/settings';
 
 async function freshSession(page: Page) {
   await page.goto('/#token=browser-test');
@@ -160,7 +161,7 @@ test('command startup check is explicit and does not request model generation', 
         json: {
           checks: [
             {
-              id: 'command-startup',
+              id: 'command_runtime',
               label: 'Command startup',
               status: 'ok',
               detail: 'Shell and Python startup completed in the selected project.',
@@ -182,30 +183,24 @@ test('command startup check is explicit and does not request model generation', 
       },
     });
   });
-  await page.getByRole('button', { name: 'Setup checks', exact: true }).click();
+  await openSettings(page, 'Setup');
   await expect(page.getByLabel('Setup results', { exact: true })).toContainText('Local setup');
+  const startup = page.getByRole('button', { name: 'Check how commands start', exact: true });
   expect(requests).toHaveLength(1);
   expect(requests[0].runtime).not.toBe(true);
   try {
-    await page.getByRole('button', { name: 'Check command startup', exact: true }).click();
+    await startup.click();
     await expect.poll(() => requests.length).toBe(2);
-    await expect(
-      page.getByRole('button', { name: 'Check command startup', exact: true }),
-    ).toBeDisabled();
-    await expect(
-      page.getByRole('button', { name: 'Run generation + tool check', exact: true }),
-    ).toBeDisabled();
+    await expect(startup).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^Test it: / })).toBeDisabled();
     expect(requests[1]).toMatchObject({ runtime: true, generate: false, probe: false });
   } finally {
     release();
   }
-  await expect(page.getByLabel('Setup results', { exact: true })).toContainText('Command startup');
   await expect(page.getByLabel('Setup results', { exact: true })).toContainText(
     'Shell and Python startup completed',
   );
-  await expect(
-    page.getByRole('button', { name: 'Check command startup', exact: true }),
-  ).toBeEnabled();
+  await expect(startup).toBeEnabled();
 });
 
 test('rechecking Git clears the earlier lookup error when readiness recovers', async ({ page }) => {
@@ -258,9 +253,9 @@ test('explicit generation checks immediately refresh picker readiness for succes
       json: {
         checks: [
           {
-            id: 'tool-check',
-            label: 'Tool check',
-            status: status === 'failed' ? 'error' : 'ok',
+            id: request.generate ? 'tool_use' : 'workspace',
+            label: request.generate ? 'Tool check' : 'Workspace',
+            status: request.generate && status === 'failed' ? 'error' : 'ok',
             detail: request.generate
               ? `Completed explicit check ${generations}.`
               : 'Awaiting an explicit check.',
@@ -272,19 +267,16 @@ test('explicit generation checks immediately refresh picker readiness for succes
   await freshSession(page);
   await expect(page.getByLabel('Model readiness', { exact: true })).toHaveText('Tools untested');
   expect(generations).toBe(0);
-  for (const [generation, label] of [
-    [1, 'Tools exercised'],
-    [2, 'Tool check failed'],
+  for (const [generation, label, before, after] of [
+    [1, 'Tools exercised', 'isn’t tested yet. It takes up to 45 seconds', 'tested just now'],
+    [2, 'Tool check failed', 'already used in this project', 'Completed explicit check 2.'],
   ] as const) {
-    await page.getByRole('button', { name: 'Setup checks', exact: true }).click();
-    await expect(page.getByLabel('Setup results', { exact: true })).toContainText(
-      'Awaiting an explicit check.',
-    );
-    await page.getByRole('button', { name: 'Run generation + tool check', exact: true }).click();
-    await expect(page.getByLabel('Setup results', { exact: true })).toContainText(
-      `Completed explicit check ${generation}.`,
-    );
-    await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await openSettings(page, 'Setup');
+    const results = page.getByLabel('Setup results', { exact: true });
+    await expect(results).toContainText(before);
+    await page.getByRole('button', { name: /^Test (it|again): / }).click();
+    await expect(results).toContainText(after);
+    await closeSettings(page);
     await expect(page.getByLabel('Model readiness', { exact: true })).toHaveText(label);
     expect(
       catalogReads.some(

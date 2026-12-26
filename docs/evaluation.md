@@ -4,11 +4,13 @@ Smok 0.7 adds an evaluation milestone agreed after the original six-phase plan.
 It makes prompt, tool, and edit-format experiments measurable while preserving the
 existing default profile. It does not automatically rewrite workspace preferences.
 
-![Model tuning controls in Settings](screenshots/settings-tuning.png)
+![A model's own settings, in Settings → Models](screenshots/settings-tuning.png)
 
 ## Model controls
 
-Model YAML profiles and **Settings → Models** accept these controls:
+Model YAML profiles and **Settings → Models**, under a model's **Advanced**, accept these
+controls. There, `prompt_style` is **Instructions from Smok**, `edit_format` is **Edits**
+and `reasoning_effort` is **Thinking**:
 
 | Field | Choices | Behavior |
 | --- | --- | --- |

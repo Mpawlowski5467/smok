@@ -75,13 +75,6 @@
 .wb-body > [role='tabpanel']:not([hidden]) {
   animation: smok-tab-in 160ms ease-out;
 }
-.settings-tabs .button {
-  transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease;
-}
 @keyframes smok-overlay-in {
   from {
     opacity: 0;
@@ -155,7 +148,6 @@
   .starter-grid button,
   .new-session,
   .project-switch,
-  .settings-tabs .button,
   .wb-tabs button,
   .wb-tab-marker {
     transition: none;

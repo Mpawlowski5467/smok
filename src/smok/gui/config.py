@@ -10,6 +10,7 @@ from dataclasses import asdict, fields, replace
 import yaml
 
 from smok.extensions.mcp import configurations
+from smok.extensions.web import Web
 from smok.gui.context_observations import ContextObservations
 from smok.gui.credentials import CredentialStore
 from smok.models.context_limits import apply_context_limits
@@ -252,7 +253,25 @@ class Configuration:
                 {"name": n, "configured": bool(os.getenv(n)), "saved": n in stored}
                 for n in sorted(names)
             ],
+            "web_search": self.web_search(settings, stored),
         }
+
+    @staticmethod
+    def web_search(settings, stored):
+        web = Web(settings.data)
+        if web.config.get("search_provider") == "searxng":
+            return {"provider": "searxng", "key": None, "ready": True, "saved": False}
+        key = web.config.get("api_key_env", "BRAVE_SEARCH_API_KEY")
+        return {
+            "provider": "brave",
+            "key": key,
+            "ready": bool(os.getenv(key)),
+            "saved": key in stored,
+        }
+
+    def model_settings(self, name):
+        """One model's effective settings, also for models found by discovery."""
+        return self.model_rows([self.resolve(name)])[0]
 
     def prepare_update(self, value):
         if value.get("revision") is not None and value["revision"] != self.revision():

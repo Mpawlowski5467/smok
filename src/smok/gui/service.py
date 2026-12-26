@@ -49,6 +49,15 @@ from smok.usage import RunBudget
 from smok.workbench import Workbench
 
 
+def same_services(current, updated):
+    """Whether two settings start the same MCP servers, web access and language servers."""
+    policy = {"permissions", "allow_rules", "sandbox"}
+    return all(
+        current.data.get(key) == updated.data.get(key)
+        for key in (set(current.data) | set(updated.data)) - policy
+    )
+
+
 class Session:
     def __init__(self, service, root, *, resume=None, state=None, model=None):
         self.service, self.root = service, root
@@ -736,7 +745,7 @@ class Service:
         if self.updating:
             raise ValueError("Wait for the settings update to finish.")
         if self.connections.busy:
-            raise ValueError("Wait for the connected agent run or stop it in Connections first.")
+            raise ValueError("Wait for the connected agent run or stop it in Settings first.")
 
     def open(self, *, resume=None, state=None, root=None, model=None):
         self.require_available()
@@ -769,8 +778,13 @@ class Service:
                     if session.root != self.root:
                         continue
                     settings = ProjectSettings(session.root, data=plan["settings"])
-                    extensions = Extensions(session.agent.tools.workspace, settings)
-                    languages = LanguageServers(session.agent.tools.workspace, settings.lsp_servers)
+                    tools = session.agent.tools
+                    if "secrets" not in value and same_services(tools.settings, settings):
+                        # Connected servers stay connected when an unrelated setting changes.
+                        extensions, languages = tools.extensions, tools.languages
+                    else:
+                        extensions = Extensions(tools.workspace, settings)
+                        languages = LanguageServers(tools.workspace, settings.lsp_servers)
                     model = staged.resolve(session.agent.config.name)
                     primary = staged.resolve(session.team.primary.name)
                     adapter = self.factory(model)
@@ -794,9 +808,10 @@ class Service:
                     )
                 # Connections can be reopened after a failed update; durable configuration
                 # and every session's selected settings remain unchanged until commit.
-                for session, *_ in replacements:
-                    await session.agent.tools.extensions.close()
-                    await session.agent.tools.languages.close()
+                for session, _, extensions, *_ in replacements:
+                    if extensions is not session.agent.tools.extensions:
+                        await session.agent.tools.extensions.close()
+                        await session.agent.tools.languages.close()
                 self.config.commit_update(plan)
                 for (
                     session,
@@ -809,7 +824,8 @@ class Service:
                     permission,
                 ) in replacements:
                     agent = session.agent
-                    extensions.generation = agent.tools.extensions.generation + 1
+                    if extensions is not agent.tools.extensions:
+                        extensions.generation = agent.tools.extensions.generation + 1
                     agent.tools.settings, agent.tools.sandbox = settings, settings.sandbox
                     agent.tools.extensions, agent.tools.languages = extensions, languages
                     agent.policy = PermissionPolicy(settings, mode=permission)

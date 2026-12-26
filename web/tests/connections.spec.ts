@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { closeSettings, openSettings, settingsPage } from './support/settings';
 
 type Login = {
   id: string;
@@ -24,8 +25,28 @@ async function connectionFixture(page: Page) {
   snapshot.settings.secrets = snapshot.settings.secrets.map((secret: any) => ({
     ...secret,
     configured: false,
+    saved: false,
   }));
   snapshot.runs = [];
+  const saveKey = (name: string, configured = true) => {
+    snapshot.settings = {
+      ...snapshot.settings,
+      revision: snapshot.settings.revision + 1,
+      secrets: snapshot.settings.secrets.map((secret: any) =>
+        secret.name === name ? { ...secret, configured, saved: configured } : secret,
+      ),
+    };
+  };
+  const changes: any[] = [];
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      expect(body.revision).toBe(snapshot.settings.revision);
+      changes.push(body);
+      for (const [name, value] of Object.entries(body.secrets || {})) saveKey(name, !!value);
+    }
+    await route.fulfill({ json: snapshot.settings });
+  });
   const calls: { path: string; method: string; body: any }[] = [];
   const logins = new Map<string, Login>();
   const failures = new Map<string, string>();
@@ -162,10 +183,8 @@ async function connectionFixture(page: Page) {
     const connectMatch = path.match(/\/providers\/([^/]+)\/connect$/);
     if (connectMatch) {
       const row = snapshot.providers.find((item: any) => item.id === connectMatch[1]);
-      if (body.api_key)
-        snapshot.settings.secrets = snapshot.settings.secrets.map((secret: any) =>
-          secret.name === row.api_key_env ? { ...secret, configured: true } : secret,
-        );
+      expect(body.revision).toBe(snapshot.settings.revision);
+      if (body.api_key) saveKey(row.api_key_env);
       return route.fulfill({
         json: {
           settings: snapshot.settings,
@@ -177,10 +196,11 @@ async function connectionFixture(page: Page) {
     }
     throw new Error('Unexpected connection request: ' + method + ' ' + path);
   });
-  await page.getByRole('button', { name: 'Model connections', exact: true }).click();
-  await expect(page.getByLabel('API provider', { exact: true })).toBeEnabled();
+  await openSettings(page, 'Accounts and keys');
+  await expect(page.getByRole('button', { name: 'Sign in to Codex', exact: true })).toBeEnabled();
   return {
     calls,
+    changes,
     logins,
     failures,
     cancellationFailures,
@@ -198,20 +218,34 @@ async function connectionFixture(page: Page) {
       const account = native.find((row) => row.id === login.provider);
       if (account)
         Object.assign(account, { authenticated: true, auth_kind: 'subscription', ready: true });
-      if (login.provider === 'openrouter')
-        snapshot.settings.secrets = snapshot.settings.secrets.map((secret: any) =>
-          secret.name === 'OPENROUTER_API_KEY' ? { ...secret, configured: true } : secret,
-        );
+      if (login.provider === 'openrouter') saveKey('OPENROUTER_API_KEY');
     },
   };
 }
 
-test('OpenAI sign-in starts once and selects its model in the existing chat', async ({ page }) => {
+const signIn = (page: Page, title: string) =>
+  page.getByRole('button', { name: 'Sign in to ' + title, exact: true });
+const cancelButton = (page: Page) =>
+  page.getByRole('button', { name: 'Cancel sign-in', exact: true });
+const useAccount = (page: Page, title: string) =>
+  page.getByRole('button', { name: 'Use in this chat: ' + title, exact: true });
+const keyList = (page: Page) => page.getByRole('list', { name: 'API keys', exact: true });
+async function addKey(page: Page, provider?: string) {
+  await page.getByRole('button', { name: 'Add a key', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Add a key', exact: true });
+  if (provider) await form.getByLabel('Provider', { exact: true }).selectOption(provider);
+  return form;
+}
+
+test('signing in to Codex starts once and uses its model in the chat that is open', async ({
+  page,
+}) => {
   const fixture = await connectionFixture(page);
   expect(fixture.authorizations()).toHaveLength(0);
-  await expect(page.getByLabel('OPENAI_API_KEY', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
+  await expect(useAccount(page, 'Codex')).toHaveCount(0);
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeVisible();
+  await expect(signIn(page, 'Codex')).toHaveCount(0);
   expect(fixture.authorizations()).toEqual([
     {
       path: '/api/connections/providers/openai/authorize',
@@ -219,16 +253,19 @@ test('OpenAI sign-in starts once and selects its model in the existing chat', as
       body: { method: 'account' },
     },
   ]);
-  await page.getByRole('button', { name: 'Open sign-in page', exact: true }).click();
+  await page.getByRole('button', { name: 'Open the page again', exact: true }).click();
   expect(fixture.calls.filter((call) => call.path.endsWith('/open'))).toHaveLength(1);
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeEnabled();
+  await expect(cancelButton(page)).toBeEnabled();
   await page.screenshot({
     path: test.info().outputPath('account-signin-desktop.png'),
     fullPage: true,
   });
   fixture.complete([...fixture.logins.values()][0]);
-  await page.getByRole('button', { name: 'Use connected model', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Accounts', exact: true })).toContainText(
+    'Signed in through the Codex app',
+  );
+  await useAccount(page, 'Codex').click();
+  await expect(settingsPage(page)).toHaveCount(0);
   await expect(page.getByLabel('Active model', { exact: true })).toHaveValue(
     'native:codex:fixture-model',
   );
@@ -237,171 +274,191 @@ test('OpenAI sign-in starts once and selects its model in the existing chat', as
   expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
-test('selecting Anthropic starts its account sign-in and preserves the API key alternative', async ({
+test('a sign-in fits a phone, can be cancelled, and leaves API keys as the other way in', async ({
   page,
 }) => {
   const fixture = await connectionFixture(page);
-  await page.getByLabel('API provider', { exact: true }).selectOption('anthropic');
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
-  expect(fixture.authorizations()).toHaveLength(1);
+  await signIn(page, 'Claude Code').click();
+  const card = page.getByRole('region', { name: 'Sign-in to Claude Code', exact: true });
+  await expect(card).toContainText('Finish signing in, in your browser');
   expect(fixture.authorizations()[0]).toMatchObject({
     path: '/api/connections/providers/anthropic/authorize',
     body: { method: 'account' },
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByLabel('Official sign-in status').scrollIntoViewIfNeeded();
+  await card.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: test.info().outputPath('account-signin-mobile.png'),
     fullPage: true,
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Cancel sign-in', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'API key', exact: true }).click();
-  await expect(page.getByLabel('ANTHROPIC_API_KEY', { exact: true })).toBeVisible();
+  await cancelButton(page).click();
+  await expect(card).toContainText('Sign-in cancelled');
+  await expect(cancelButton(page)).toHaveCount(0);
+  await expect(signIn(page, 'Claude Code')).toBeEnabled();
+  const form = await addKey(page, 'anthropic');
+  await expect(form).toContainText('ANTHROPIC_API_KEY');
+  // Choosing a provider only shows its form; the browser opens when asked to.
+  expect(fixture.authorizations()).toHaveLength(1);
+  await form.getByRole('button', { name: 'Get a key', exact: true }).click();
+  await expect(form.getByRole('status')).toContainText('create an API key');
   expect(fixture.authorizations()[1]).toMatchObject({
     path: '/api/connections/providers/anthropic/authorize',
     body: { method: 'api_key' },
   });
-  expect([...fixture.logins.values()][0].status).toBe('cancelled');
 });
 
-test('closing Connections while account models load does not switch the active workspace later', async ({
+test('leaving Settings while account models load does not switch the chat later', async ({
   page,
 }) => {
   const fixture = await connectionFixture(page);
-  const initial = await page.getByLabel('Active model', { exact: true }).inputValue();
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
+  // The page behind Settings is hidden from people, not from the test.
+  const picker = page.locator('select[aria-label="Active model"]');
+  const initial = await picker.inputValue();
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeVisible();
   fixture.complete([...fixture.logins.values()][0]);
-  await expect(page.getByLabel('Official sign-in status')).toContainText('Account connected');
+  await expect(useAccount(page, 'Codex')).toBeEnabled();
   await expect
     .poll(() => fixture.catalogControl.completed === fixture.catalogControl.requests)
     .toBe(true);
   let release!: () => void;
   fixture.catalogControl.gate = new Promise<void>((resolve) => (release = resolve));
   const previous = fixture.catalogControl.requests;
-  await page.getByRole('button', { name: 'Use connected model', exact: true }).click();
+  await useAccount(page, 'Codex').click();
   try {
     await expect.poll(() => fixture.catalogControl.requests).toBeGreaterThan(previous);
-    await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await closeSettings(page);
   } finally {
     release();
   }
   await expect
     .poll(() => fixture.catalogControl.completed === fixture.catalogControl.requests)
     .toBe(true);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByLabel('Active model', { exact: true })).toHaveValue(initial);
-  await expect(
-    page.getByRole('textbox', { name: 'Message connected model', exact: true }),
-  ).toHaveCount(0);
+  await expect(picker).toHaveValue(initial);
   expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
-test('a connected account with no discovered models shows an actionable error outside the dialog', async ({
-  page,
-}) => {
+test('an account without usable models says so in the chat', async ({ page }) => {
   const fixture = await connectionFixture(page);
-  const initial = await page.getByLabel('Active model', { exact: true }).inputValue();
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
+  // The page behind Settings is hidden from people, not from the test.
+  const picker = page.locator('select[aria-label="Active model"]');
+  const initial = await picker.inputValue();
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeVisible();
   fixture.complete([...fixture.logins.values()][0]);
-  await expect(page.getByLabel('Official sign-in status')).toContainText('Account connected');
+  await expect(useAccount(page, 'Codex')).toBeEnabled();
   fixture.catalogControl.unavailable = true;
-  await page.getByRole('button', { name: 'Use connected model', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText(
-    'No usable models were returned for this connection.',
-  );
+  await useAccount(page, 'Codex').click();
+  await expect(settingsPage(page)).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('This account returned no usable models.');
   await expect(page.getByRole('button', { name: 'Refresh models', exact: true })).toBeEnabled();
-  await expect(page.getByLabel('Active model', { exact: true })).toHaveValue(initial);
-  await expect(
-    page.getByRole('textbox', { name: 'Message connected model', exact: true }),
-  ).toHaveCount(0);
+  await expect(picker).toHaveValue(initial);
   expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
-test('a provider console opens on selection but only saving a key configures API access', async ({
+test('a key is saved on its own or together with a model, replaced and removed', async ({
   page,
 }) => {
   const fixture = await connectionFixture(page);
-  await page.getByLabel('API provider', { exact: true }).selectOption('gemini');
-  const key = page.getByLabel('GEMINI_API_KEY', { exact: true });
-  await expect(key).toBeVisible();
-  await expect(key).not.toHaveAttribute('placeholder', /Configured/);
-  expect(fixture.authorizations()[0]).toMatchObject({
-    path: '/api/connections/providers/gemini/authorize',
-    body: { method: 'api_key' },
-  });
+  await expect(keyList(page)).toContainText('No keys yet');
+  const form = await addKey(page, 'gemini');
+  const key = form.getByLabel('API key', { exact: true });
+  const save = form.getByRole('button', { name: 'Save key', exact: true });
+  await expect(save).toBeDisabled();
   await key.fill('fixture-gemini-key');
-  await page.getByLabel('Model ID', { exact: true }).fill('fixture-gemini');
-  await page.getByRole('button', { name: 'Save API connection', exact: true }).click();
+  await save.click();
+  await expect(form.getByRole('status')).toContainText('Key saved.');
   await expect(key).toHaveValue('');
-  await expect(key).toHaveAttribute('placeholder', /Configured/);
-  expect(fixture.calls.find((call) => call.path.endsWith('/gemini/connect'))?.body).toMatchObject({
-    api_key: 'fixture-gemini-key',
-    model: 'fixture-gemini',
-    make_default: false,
-  });
+  await expect(key).toHaveAttribute('placeholder', /Already saved/);
+  expect(fixture.changes[0].secrets).toEqual({ GEMINI_API_KEY: 'fixture-gemini-key' });
+  await expect(keyList(page)).toContainText('Google Gemini');
+  await expect(keyList(page)).toContainText('Saved on this computer');
+
+  // With a model it becomes a connection, and the saved key is not asked for again.
+  await form.getByLabel('Model, if you want one now', { exact: true }).fill('fixture-gemini');
+  await form.getByRole('button', { name: 'Save connection', exact: true }).click();
+  await expect(form.getByRole('button', { name: 'Use in this chat', exact: true })).toBeVisible();
+  const connected = fixture.calls.find((call) => call.path.endsWith('/gemini/connect'))?.body;
+  expect(connected).toMatchObject({ model: 'fixture-gemini', make_default: false });
+  expect(connected).not.toHaveProperty('api_key');
+  await form.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(form).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Replace the key for Google Gemini' }).click();
+  await page.getByLabel('New key for Google Gemini', { exact: true }).fill('second-key');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fixture.changes.length).toBe(2);
+  expect(fixture.changes[1].secrets).toEqual({ GEMINI_API_KEY: 'second-key' });
+
+  const remove = page.getByRole('button', { name: 'Remove the key for Google Gemini' });
+  await remove.click();
+  await page.getByRole('button', { name: 'Keep it', exact: true }).click();
+  await expect(remove).toBeFocused();
+  expect(fixture.changes).toHaveLength(2);
+  await remove.click();
+  await page.getByRole('button', { name: 'Remove it', exact: true }).click();
+  await expect(keyList(page)).toContainText('No keys yet');
+  expect(fixture.changes[2].secrets).toEqual({ GEMINI_API_KEY: null });
   expect(fixture.logins.size).toBe(0);
 });
 
-test('missing official tools show a useful error while allowing API key setup', async ({
-  page,
-}) => {
+test('a missing official app is explained while API keys stay possible', async ({ page }) => {
   const fixture = await connectionFixture(page);
+  Object.assign(fixture.native[1], { installed: false });
+  await page.getByRole('button', { name: 'Check again', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Accounts', exact: true })).toContainText(
+    'Not installed. Run npm install -g @anthropic-ai/claude-code',
+  );
   fixture.failures.set(
     'anthropic',
     'Claude Code is not installed. Install the official Claude Code CLI and try again.',
   );
-  await page.getByLabel('API provider', { exact: true }).selectOption('anthropic');
-  await expect(page.getByRole('alert')).toContainText('Claude Code is not installed');
-  await expect(
-    page.getByRole('button', { name: 'Sign in with Anthropic', exact: true }),
-  ).toBeEnabled();
-  fixture.failures.delete('anthropic');
-  await page.getByRole('button', { name: 'API key', exact: true }).click();
-  await expect(page.getByLabel('ANTHROPIC_API_KEY', { exact: true })).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await signIn(page, 'Claude Code').click();
+  await expect(page.getByRole('alert')).toContainText('Install the official Claude Code CLI');
+  await expect(signIn(page, 'Claude Code')).toBeEnabled();
+  const form = await addKey(page, 'anthropic');
+  await expect(form.getByLabel('API key', { exact: true })).toBeEnabled();
   expect(fixture.logins.size).toBe(0);
 });
 
-for (const provider of ['openai', 'anthropic', 'openrouter']) {
-  test(`reopening resumes a waiting ${provider} login without another authorization`, async ({
+for (const [title, provider] of [
+  ['Codex', 'openai'],
+  ['Claude Code', 'anthropic'],
+  ['OpenRouter', 'openrouter'],
+]) {
+  test(`coming back finds a waiting ${title} sign-in without starting another`, async ({
     page,
   }) => {
     const fixture = await connectionFixture(page);
-    if (provider === 'openai')
-      await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
-    else await page.getByLabel('API provider', { exact: true }).selectOption(provider);
-    await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
+    await signIn(page, title).click();
+    await expect(cancelButton(page)).toBeVisible();
     const login = [...fixture.logins.values()][0];
-    await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-    await page.getByRole('button', { name: 'Model connections', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
-    await expect(page.getByLabel('API provider', { exact: true })).toHaveValue(provider);
-    expect(fixture.authorizations()).toHaveLength(1);
+    await closeSettings(page);
+    await openSettings(page, 'Accounts and keys');
+    const card = page.getByRole('region', { name: 'Sign-in to ' + title, exact: true });
+    await expect(card.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
     fixture.complete(login);
-    await expect(page.getByLabel('Official sign-in status')).toContainText('Account connected');
-    expect(fixture.authorizations()).toHaveLength(1);
+    await expect(card).toHaveCount(0);
+    await expect(signIn(page, title)).toHaveCount(0);
+    expect(fixture.authorizations().map((call) => call.path)).toEqual([
+      `/api/connections/providers/${provider}/authorize`,
+    ]);
   });
 }
 
-test('switching provider or authentication method cancels the previous login before opening another', async ({
-  page,
-}) => {
+test('starting another sign-in cancels the one that is waiting first', async ({ page }) => {
   const fixture = await connectionFixture(page);
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeEnabled();
   const first = [...fixture.logins.values()][0];
-  await page.getByLabel('API provider', { exact: true }).selectOption('anthropic');
-  await expect(page.getByLabel('API provider', { exact: true })).toHaveValue('anthropic');
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeEnabled();
-  const second = [...fixture.logins.values()][1];
+  await signIn(page, 'Claude Code').click();
+  await expect(
+    page.getByRole('region', { name: 'Sign-in to Claude Code', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Sign-in to Codex', exact: true })).toHaveCount(0);
+  await expect(signIn(page, 'Codex')).toBeEnabled();
   expect(first.status).toBe('cancelled');
-  await page.getByRole('button', { name: 'API key', exact: true }).click();
-  await expect(page.getByLabel('ANTHROPIC_API_KEY', { exact: true })).toBeVisible();
-  expect(second.status).toBe('cancelled');
   expect(
     fixture.calls
       .filter((call) => /\/(authorize|cancel)$/.test(call.path))
@@ -410,72 +467,64 @@ test('switching provider or authentication method cancels the previous login bef
     '/api/connections/providers/openai/authorize',
     `/api/connections/logins/${first.id}/cancel`,
     '/api/connections/providers/anthropic/authorize',
-    `/api/connections/logins/${second.id}/cancel`,
-    '/api/connections/providers/anthropic/authorize',
   ]);
 });
 
-test('failed cancellation keeps the original login available and does not start a second provider', async ({
-  page,
-}) => {
+test('a sign-in that cannot be cancelled stays, and no second one starts', async ({ page }) => {
   const fixture = await connectionFixture(page);
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeEnabled();
   const login = [...fixture.logins.values()][0];
   fixture.cancellationFailures.set(
     login.id,
     'Could not cancel the active login. Retry cancellation.',
   );
-  await page.getByLabel('API provider', { exact: true }).selectOption('anthropic');
+  await signIn(page, 'Claude Code').click();
   await expect(page.getByRole('alert')).toContainText('Could not cancel the active login');
-  await expect(page.getByLabel('API provider', { exact: true })).toHaveValue('openai');
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeEnabled();
+  const card = page.getByRole('region', { name: 'Sign-in to Codex', exact: true });
+  await expect(card).toBeVisible();
+  await expect(cancelButton(page)).toBeEnabled();
   expect(fixture.authorizations()).toHaveLength(1);
   fixture.cancellationFailures.delete(login.id);
-  await page.getByRole('button', { name: 'Cancel sign-in', exact: true }).click();
-  await expect(page.getByLabel('Official sign-in status')).toContainText('Sign-in cancelled');
+  await cancelButton(page).click();
+  await expect(card).toContainText('Sign-in cancelled');
 });
 
-test('a temporary login status failure recovers without restarting authentication', async ({
-  page,
-}) => {
+test('a sign-in recovers from one failed status check', async ({ page }) => {
   const fixture = await connectionFixture(page);
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeVisible();
   const login = [...fixture.logins.values()][0];
   fixture.pollFailures.set(login.id, 1);
   await expect.poll(() => fixture.pollFailures.get(login.id)).toBe(0);
   fixture.complete(login);
-  await expect(
-    page.getByRole('button', { name: 'Use connected model', exact: true }),
-  ).toBeVisible();
+  await expect(useAccount(page, 'Codex')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(fixture.authorizations()).toHaveLength(1);
 });
 
-test('changing the native agent cancels a pending provider sign-in before switching', async ({
-  page,
-}) => {
+test('a task inside the official app waits for a sign-in that is under way', async ({ page }) => {
   const fixture = await connectionFixture(page);
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
-  const login = [...fixture.logins.values()][0];
-  await page.getByRole('button', { name: 'Native agent runs', exact: true }).click();
+  await page.getByText('Run a task inside Codex or Claude Code', { exact: true }).click();
   await page.getByLabel('Coding agent', { exact: true }).selectOption('claude-code');
-  await expect(page.getByLabel('Coding agent', { exact: true })).toHaveValue('claude-code');
-  await expect(
-    page.getByRole('button', { name: 'Sign in with official tool', exact: true }),
-  ).toBeEnabled();
-  expect(login.status).toBe('cancelled');
-  expect(fixture.authorizations()).toHaveLength(1);
+  await page.getByLabel('Agent task', { exact: true }).fill('Review this fixture.');
+  const start = page.getByRole('button', { name: 'Start agent run', exact: true });
+  await expect(start).toBeEnabled();
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeEnabled();
+  await expect(start).toBeDisabled();
+  await cancelButton(page).click();
+  await expect(start).toBeEnabled();
+  await expect(page.getByLabel('Agent task', { exact: true })).toHaveValue('Review this fixture.');
+  expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
-test('a delayed browser-reopen response cannot replace a completed sign-in with waiting status', async ({
+test('a late answer to “open the page” does not bring back a finished sign-in', async ({
   page,
 }) => {
   const fixture = await connectionFixture(page);
-  await page.getByRole('button', { name: 'Sign in with OpenAI', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
+  await signIn(page, 'Codex').click();
+  await expect(cancelButton(page)).toBeEnabled();
   const login = [...fixture.logins.values()][0];
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -492,71 +541,60 @@ test('a delayed browser-reopen response cannot replace a completed sign-in with 
     await route.fulfill({ json: stale });
   });
   try {
-    await page.getByRole('button', { name: 'Open sign-in page', exact: true }).click();
+    await page.getByRole('button', { name: 'Open the page again', exact: true }).click();
     await entered;
     fixture.complete(login);
-    await expect(page.getByLabel('Official sign-in status')).toContainText('Account connected');
+    await expect(page.getByRole('list', { name: 'Accounts', exact: true })).toContainText(
+      'Signed in through the Codex app',
+    );
   } finally {
     release();
   }
-  await expect(
-    page.getByRole('button', { name: 'Use connected model', exact: true }),
-  ).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toHaveCount(0);
+  await expect(useAccount(page, 'Codex')).toBeEnabled();
+  await expect(cancelButton(page)).toHaveCount(0);
   expect(fixture.authorizations()).toHaveLength(1);
 });
 
-test('OpenRouter authorization refreshes saved API credentials and exposes model setup', async ({
-  page,
-}) => {
+test('signing in to OpenRouter lists its key', async ({ page }) => {
   const fixture = await connectionFixture(page);
-  await page.getByLabel('API provider', { exact: true }).selectOption('openrouter');
-  await expect(page.getByRole('button', { name: 'Cancel sign-in', exact: true })).toBeVisible();
+  await signIn(page, 'OpenRouter').click();
+  await expect(cancelButton(page)).toBeVisible();
   expect(fixture.authorizations()[0]).toMatchObject({
     path: '/api/connections/providers/openrouter/authorize',
     body: { method: 'account' },
   });
   fixture.complete([...fixture.logins.values()][0]);
-  const key = page.getByLabel('OPENROUTER_API_KEY', { exact: true });
-  await expect(key).toHaveAttribute('placeholder', /Configured/);
-  await expect(key).toHaveValue('');
-  await expect(page.getByLabel('Model ID', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Use connected model', exact: true })).toHaveCount(
-    0,
+  await expect(keyList(page)).toContainText('OPENROUTER_API_KEY');
+  await expect(page.getByRole('list', { name: 'Accounts', exact: true })).toContainText(
+    'Connected. Uses your OpenRouter credits',
   );
-  expect(fixture.calls.filter((call) => call.path === '/api/connections').length).toBeGreaterThan(
-    1,
-  );
+  await expect(signIn(page, 'OpenRouter')).toHaveCount(0);
   expect(fixture.authorizations()).toHaveLength(1);
 });
 
-test('an authorized key that is waiting to be saved says so instead of asking for the browser', async ({
+test('an authorized key that waits to be saved says so instead of asking for the browser', async ({
   page,
 }) => {
   const fixture = await connectionFixture(page);
-  await page.getByLabel('API provider', { exact: true }).selectOption('openrouter');
-  const card = page.getByLabel('Official sign-in status', { exact: true });
-  await expect(card.getByText('Waiting for browser sign-in', { exact: true })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Open sign-in page', exact: true })).toBeVisible();
-  await expect(card).toContainText('after you finish in your browser');
+  await signIn(page, 'OpenRouter').click();
+  const card = page.getByRole('region', { name: 'Sign-in to OpenRouter', exact: true });
+  const open = card.getByRole('button', { name: 'Open the page again', exact: true });
+  await expect(card).toContainText('Finish signing in, in your browser');
+  await expect(open).toBeVisible();
 
   // The browser step is over, but a running chat turn delays saving the key.
   const login = [...fixture.logins.values()][0];
   const message =
     'OpenRouter authorized Smok. The new key is saved as soon as the current action finishes; keep Smok open.';
   Object.assign(login, { pending_save: true, url: null, message });
-  await expect(card.getByText('Authorized · saving your key', { exact: true })).toBeVisible();
+  await expect(card).toContainText('Authorized, saving your key');
   await expect(card.getByRole('status')).toHaveText(message);
-  await expect(card.getByText('Waiting for browser sign-in', { exact: true })).toHaveCount(0);
-  await expect(card.getByRole('button', { name: 'Open sign-in page', exact: true })).toHaveCount(0);
-  await expect(card).not.toContainText('after you finish in your browser');
+  await expect(card).not.toContainText('Finish signing in');
+  await expect(open).toHaveCount(0);
   await expect(card).toContainText('Nothing more is needed in your browser.');
 
   Object.assign(login, { pending_save: false });
   fixture.complete(login);
-  await expect(card.getByText('Authorized · saving your key', { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('OPENROUTER_API_KEY', { exact: true })).toHaveAttribute(
-    'placeholder',
-    /Configured/,
-  );
+  await expect(card).toHaveCount(0);
+  await expect(keyList(page)).toContainText('OPENROUTER_API_KEY');
 });

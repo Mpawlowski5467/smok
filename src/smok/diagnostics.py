@@ -269,7 +269,7 @@ async def probe_model(config, key, *, transport=None):
                 "Model connection",
                 "error",
                 "Could not verify a supported CLI and signed-in subscription account.",
-                "Open Connections to check sign-in or update the official CLI. "
+                "Open Settings to check sign-in or update the official CLI. "
                 "No generation was sent.",
             )
     try:

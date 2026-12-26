@@ -1669,26 +1669,12 @@ strong {
   margin-top: 8px;
   line-height: 1.7;
 }
-.settings-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 15px 20px 0;
-  flex-wrap: wrap;
-}
-.settings-tabs button {
-  font-size: 11px;
-}
 .settings-body {
   padding: 21px 24px;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 18px;
-}
-.settings-fields {
-  min-width: 0;
-  margin: 0;
-  border: 0;
 }
 .settings-body > p {
   font-size: 11px;
@@ -1699,24 +1685,6 @@ strong {
   font-weight: 600;
   color: #d9bbaa;
   margin-top: 8px;
-}
-.form-card {
-  padding: 17px;
-  border: 1px solid #433239;
-  background: #201d23;
-  border-radius: 9px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.form-card .row-between strong {
-  font-size: 12px;
-  color: #c69b85;
-}
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
 }
 .check {
   display: flex;
@@ -1730,19 +1698,6 @@ strong {
   accent-color: #e8562a;
   width: 13px;
   height: 13px;
-}
-.key-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.key-row label {
-  flex: 1;
-  font: 10px monospace;
-}
-.key-row input {
-  margin-top: 5px;
-  font: 12px system-ui;
 }
 .dialog-footer {
   padding: 15px 24px;
@@ -2086,22 +2041,11 @@ strong {
     flex-direction: column;
     align-items: flex-start;
   }
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
   .dialog-heading {
     padding: 18px;
   }
   .settings-body {
     padding: 18px;
-  }
-  .settings-tabs {
-    gap: 2px;
-    padding: 13px 12px 0;
-  }
-  .settings-tabs button {
-    font-size: 10px;
-    padding: 6px 8px;
   }
   .dialog-footer {
     padding: 13px 18px;
@@ -2173,86 +2117,14 @@ strong {
 .welcome-setup {
   margin: 0 0 18px;
 }
-.setup-content {
-  padding: 20px;
-  min-height: 0;
-  overflow: auto;
-}
-.setup-steps {
-  list-style: decimal;
-  padding-left: 20px;
-  color: #bfa99c;
-  font-size: 13px;
-  line-height: 1.7;
-}
-.setup-model {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  font-size: 12px;
-}
-.setup-model code {
-  overflow-wrap: anywhere;
-}
-.setup-checks {
-  padding: 0;
-  margin: 20px 0;
-  list-style: none;
-}
-.setup-check {
-  display: flex;
-  gap: 10px;
-  padding: 12px 0;
-  border-bottom: 1px solid #342a2b;
-  font-size: 13px;
-}
-.setup-check > svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-.setup-check > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.setup-check p {
-  margin: 5px 0 0;
-  color: #bfa99c;
-  line-height: 1.5;
-}
-.setup-check .setup-remedy {
-  color: #d7b097;
-}
 .setup-ok > svg {
   color: #91b59c;
 }
 .setup-warning > svg {
   color: #d9b56f;
 }
-.setup-error,
-.setup-error > svg {
-  color: #f2a08d;
-}
 .setup-skipped > svg {
   color: #968689;
-}
-.setup-status {
-  margin-left: 10px;
-  text-transform: uppercase;
-  font-size: 9px;
-  color: #bfa99c;
-}
-.setup-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.setup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 18px;
-  margin-bottom: 18px;
 }
 .panel-loading {
   position: fixed;
@@ -2291,54 +2163,4 @@ strong {
 }
 .check-results .check-passed {
   color: #a4d3ad;
-}
-.connection-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.connections-body {
-  min-height: 0;
-}
-.connections-body p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-}
-.connections-body a,
-.connections-body code {
-  overflow-wrap: anywhere;
-}
-.connections-body a svg {
-  display: inline;
-  vertical-align: middle;
-}
-.connections-body .row-actions,
-.connections-body .row-between {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.connections-body .button {
-  white-space: normal;
-}
-.connections-body .check input {
-  flex-shrink: 0;
-}
-.connection-output {
-  max-height: 320px;
-  overflow: auto;
-  padding: 12px;
-  border-radius: 6px;
-  background: #18161b;
-  color: #d7c5b9;
-  font-size: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
