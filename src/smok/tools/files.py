@@ -93,6 +93,13 @@ class Workspace:
         text = raw.decode("utf-8")
         digest = hashlib.sha256(raw).hexdigest()
         lines = text.splitlines()
+        if lines and offset > len(lines):
+            # An empty range under "showing 900-285" was asked for again and again. Nothing
+            # was shown, so this is not recorded as a read and never earns the note below.
+            return (
+                f"{path}: {len(lines)} lines; offset {offset} is past the end, so no lines "
+                f"are shown. Use an offset from 1 to {len(lines)}."
+            )
         end = min(offset - 1 + limit, len(lines))
         # Said last, where it is hardest to miss: a model that needs code past the range
         # otherwise tends to ask for the same lines again.

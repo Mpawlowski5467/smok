@@ -53,6 +53,11 @@ twelve more sessions, the read after a partial read began at the next line 15 ti
 of 39 with the change and never without it. "Unchanged" notes fell from 133 to 32 over
 four sessions, and no read was rejected for its offset, against 12. The change passed 34
 of 40 prompts against 20 of 40 for the current source in the same slots.
+A read that asks for lines past the end of a file used to return an empty range; it now
+gets a one-line explanation and does not count as a read. A [replay of the two recorded
+cases](evidence/long-session-read-past-end-gemma4-26b.json) showed fewer repeats (3 of 8
+continuations against 5 of 8) and no change in what got done: every edit there failed
+because the model copied the space after the line-number separator into its text.
 
 That round also corrects the comparison above. The current source passed 20 of 40
 prompts in it, after 37 of 40 in the morning, and a third arm whose added code never ran

@@ -55,6 +55,31 @@ def test_offset_zero_reads_from_the_first_line(tmp_path):
     assert "unchanged" in workspace.read_file("a.py", offset=1)
 
 
+def test_a_read_past_the_end_says_so_and_is_not_a_read(tmp_path):
+    (tmp_path / "a.py").write_text("one\ntwo\nthree\n")
+    workspace = Workspace(tmp_path)
+    answer = workspace.read_file("a.py", offset=900, limit=100)
+    assert answer == (
+        "a.py: 3 lines; offset 900 is past the end, so no lines are shown. "
+        "Use an offset from 1 to 3."
+    )
+    # Nothing was shown: asking again explains again, and the file is still unread.
+    assert workspace.read_file("a.py", offset=900, limit=100) == answer
+    with pytest.raises(ToolError, match="Read the file"):
+        workspace.prepare_write("a.py", "one\n")
+    # The last line is in range, and a real read is not undone by a later miss.
+    assert workspace.read_file("a.py", offset=3).splitlines() == [
+        "a.py: 3 lines; showing 3-3",
+        "3 | three",
+    ]
+    assert workspace.read_file("a.py", offset=4) == answer.replace("900", "4")
+    assert workspace.prepare_write("a.py", "one\n").content == "one\n"
+    # An empty file has no line to be past, and reading it still counts.
+    (tmp_path / "empty.py").write_text("")
+    assert workspace.read_file("empty.py").startswith("empty.py: 0 lines")
+    assert workspace.prepare_write("empty.py", "one\n").content == "one\n"
+
+
 def test_stub_still_satisfies_read_before_edit(tmp_path):
     (tmp_path / "a.py").write_text("one\n")
     workspace = Workspace(tmp_path)

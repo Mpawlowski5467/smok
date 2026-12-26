@@ -175,7 +175,8 @@ reports findings with file/line references; its findings and severity are model 
   Reading the same range again while the file is unchanged returns a one-line
   "unchanged" note instead of the content; the earlier result stays valid for edits.
   A read that stops before the end of the file ends with the lines left and the offset
-  to continue from. Lines are numbered from 1; an offset of 0 is read as 1.
+  to continue from. Lines are numbered from 1; an offset of 0 is read as 1. An offset
+  past the last line returns a one-line explanation and does not count as a read.
 - A response that contains only read-only lookups (`read_file`, `list_dir`, `grep`,
   `glob`, `read_output`, `repo_map`) runs them concurrently. Any other tool, approval
   request, or matching hook in the response keeps the whole response sequential.

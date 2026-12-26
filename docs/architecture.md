@@ -375,7 +375,9 @@ The note still satisfies read-before-edit. Compaction, pruning of that read, con
 drops, undo, a write, and resume all cause the next read to return the content.
 A read that stops before the end of the file ends with the lines left and the offset
 to continue from, and so does the note for such a range. Lines are numbered from 1; an
-offset of 0 is read as 1 instead of being rejected.
+offset of 0 is read as 1 instead of being rejected. An offset past the last line returns
+a one-line explanation with no lines; it is not recorded as a read and never gets the
+note.
 
 These four behaviors are covered by scripted-model tests
 (`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,
@@ -513,11 +515,22 @@ by what the copy did, 46 summaries against 10 with the files read again after ea
 38 of 40 was a high draw: over all eight of its sessions the current source has 58 of 80
 tickets passing at the end, and the copy was not run in the second round. What the
 second round does establish is the read behavior, which is counted per read and not per
-session. One gap remains: a read that asks for lines past the end of the file still
-returns an empty range under a heading such as "showing 900-285". Five such reads
-occurred without the change, and one began a run of repeats that used every request of
-a prompt. The write guard was not exercised by this round. See
+session. The write guard was not exercised by this round. See
 [evidence](evidence/long-session-read-change-gemma4-26b.json).
+
+One more answer was corrected afterwards. A read that asked for lines past the end of
+the file returned an empty range under a heading such as "showing 900-285", was recorded
+as a read, and got the "unchanged" note when repeated. Five such reads occurred in one
+session without the read change, and one began a run of repeats that used every request
+of a prompt. Such a read now gets a one-line explanation and is not recorded. Replayed
+at the two recorded moments, four times each, the explanation was followed by another
+request past the end in 3 of 8 continuations against 5 of 8, and by 7 such reads against
+11. It did not get either prompt done: no continuation passed with either answer. Every
+one of their 100 edits failed to match, because the model had copied the space that
+follows the `|` after the line number into every line of the text to replace. That
+mistake accounts for all 17 unmatched edits of that session and was found in none of the
+other 23; `edit_file` does not yet say so when it happens. See
+[evidence](evidence/long-session-read-past-end-gemma4-26b.json).
 
 The guard was then tested where it applies. The sessions recorded that day hold six
 whole-file writes that cut a module to under half its lines, for example 296 lines to
