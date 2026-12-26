@@ -376,5 +376,7 @@ test('verification distinguishes successful commands from current file attributi
   // A helper that only read worked in the project itself, so it has no copy to show.
   await review.getByRole('tab', { name: /^Changes/ }).click();
   await expect(review.getByText('/fixture/copy', { exact: true })).toBeVisible();
-  await expect(review.locator('.review-fold')).toHaveCount(1);
+  // Earlier tests can have left checkpoints, which have a section of their own.
+  const copies = review.locator('section').filter({ hasText: '/fixture/copy' });
+  await expect(copies.locator('.review-fold')).toHaveCount(1);
 });
