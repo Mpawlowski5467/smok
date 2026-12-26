@@ -37,6 +37,20 @@ test('accepting two of three proposed changes writes only those two', async ({ p
   await expect(review.getByRole('heading', { name: 'Changes undone' })).toBeVisible();
   await expect(review.locator('.undone-files')).toHaveText('notes.txt');
 
+  // An undone change can be brought back in place, and undone once more.
+  await review.getByText('Go back to a checkpoint', { exact: false }).click();
+  const newest = review.locator('.checkpoint-list li').first();
+  await expect(newest).toContainText('Undone');
+  await newest.getByRole('button', { name: 'Restore', exact: true }).click();
+  await newest.getByRole('button', { name: /^Confirm restore checkpoint/ }).click();
+  await expect(
+    review.getByRole('heading', { name: '1 file changed by going back to a checkpoint' }),
+  ).toBeVisible();
+  await expect(review.locator('.edit-lines .added')).toHaveCount(2);
+  await review.getByRole('button', { name: 'Undo latest changes…', exact: true }).click();
+  await review.getByRole('button', { name: 'Undo latest changes', exact: true }).click();
+  await expect(review.getByRole('heading', { name: 'Changes undone' })).toBeVisible();
+
   // The saved conversation holds the same result the model received.
   const id = await page.locator('.session-row.selected').getAttribute('data-session-id');
   const view = await (await page.request.get(`/api/sessions/${id}`)).json();

@@ -282,8 +282,9 @@ Compaction clears earlier file-read records and adds a notice requiring fresh
 `read_file` calls before editing existing files. Saved summaries do not grant edits.
 
 **Go back to a checkpoint**, in **Review → Changes**, lists the earlier checkpoints.
-**Restore** returns files to the end of a completed one. It checks later file
-changes first and records the restoration as a new checkpoint, so it can be undone.
+**Restore** returns files to the end of a completed one, also one you have undone. It
+checks later file changes first and records the restoration as a new checkpoint, so it
+can be undone.
 Background processes in the same GUI workspace must be stopped first. Changes made
 outside Smok can prevent automatic restoration.
 

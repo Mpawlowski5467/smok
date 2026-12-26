@@ -168,7 +168,7 @@ function Checkpoints({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={disabled || item.undone || item.abandoned}
+                  disabled={disabled || item.abandoned}
                   onClick={() => setConfirm(item.id)}
                 >
                   <RotateCcw size={14} aria-hidden="true" />

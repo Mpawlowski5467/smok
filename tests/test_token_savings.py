@@ -3,11 +3,13 @@
 import json
 
 import pytest
+from test_loop import STOP, call
 
 from smok.connections.transport import native_environment
+from smok.loop import Agent
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
-from smok.types import ToolCall
+from smok.types import Event, ToolCall, ToolResult
 
 
 def test_unchanged_reread_returns_a_stub_until_content_or_context_changes(tmp_path):
@@ -158,3 +160,42 @@ async def test_the_read_tool_accepts_offset_zero_and_rejects_negative_offsets(tm
             tools.prepare(ToolCall("bad", "read_file", json.dumps({"path": "a.py", "offset": -1})))
     finally:
         await tools.close()
+
+
+def test_the_unchanged_note_is_given_once_then_the_text_is_shown_again(tmp_path):
+    """A model that asks again after the note needs the text, not the same note."""
+    (tmp_path / "a.py").write_text("one\ntwo\nthree\n")
+    workspace = Workspace(tmp_path)
+    first = workspace.read_file("a.py")
+    assert "unchanged" in workspace.read_file("a.py")
+    assert workspace.read_file("a.py") == first
+    # The text is recent again, so the next repeat costs a line once more.
+    assert "unchanged" in workspace.read_file("a.py")
+    # Each range has its own note, and the file stays read throughout.
+    workspace.read_file("a.py", offset=2, limit=1)
+    assert workspace.read_file("a.py") == first
+    assert "unchanged" in workspace.read_file("a.py", offset=2, limit=1)
+    assert workspace.prepare_write("a.py", "one\n").path == "a.py"
+
+
+class InsistentModel:
+    """Asks for the file until its text arrives, as gemma4:26b does in a follow-up."""
+
+    name = "fixture/insistent"
+
+    async def stream(self, system, messages, tools):
+        last = messages[-1].content[0]
+        if isinstance(last, ToolResult) and "1 | one" in last.content:
+            yield Event("text_delta", {"text": "Seen."})
+            yield Event("stop", {"reason": "stop"})
+        else:
+            yield call("read_file", {"path": "a.py"}, f"c{len(messages)}")
+            yield STOP
+
+
+async def test_a_follow_up_that_needs_a_file_read_before_is_not_stuck(tmp_path):
+    (tmp_path / "a.py").write_text("one\n")
+    agent = Agent(InsistentModel(), ToolRegistry(Workspace(tmp_path)), max_iterations=4)
+    for prompt in ("Read a.py", "Now use it again", "And once more"):
+        events = [event async for event in agent.run(prompt)]
+        assert events[-1].data["reason"] == "complete", prompt

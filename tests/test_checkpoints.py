@@ -1,5 +1,6 @@
 import asyncio
 import os
+import random
 import shutil
 import subprocess
 
@@ -514,3 +515,148 @@ def test_uninitialized_submodule_is_empty_or_explicitly_refused(tmp_path):
         checkpoints.begin()
     assert checkpoints.lock is None
     assert (module / "unavailable.txt").read_text() == "preserve local data"
+
+
+def turns(root, *contents):
+    """One checkpoint per value written to a.txt; None is a message that changes nothing."""
+    file = root / "a.txt"
+    file.write_text("v0")
+    checkpoints = Checkpoints(root)
+    for text in contents:
+        checkpoints.begin()
+        if text is not None:
+            file.write_text(text)
+        checkpoints.finish()
+    return checkpoints, file
+
+
+def test_restore_after_undo_brings_the_work_back_at_the_first_try(tmp_path):
+    """The undone change was followed by a message that changed nothing."""
+    checkpoints, file = turns(tmp_path, "v1", None)
+    checkpoints.undo()
+    assert file.read_text() == "v0"
+    assert checkpoints.restore_to(2)["changes"] == ["a.txt"]
+    assert file.read_text() == "v1"
+    checkpoints.undo()
+    assert file.read_text() == "v0"
+
+
+def test_restore_after_undo_reaches_an_older_checkpoint(tmp_path):
+    """It was refused as "files changed outside Smok", which was not true."""
+    checkpoints, file = turns(tmp_path, "v1", "v2", "v3", None)
+    checkpoints.undo()
+    checkpoints.undo()
+    assert file.read_text() == "v1"
+    assert checkpoints.restore_to(4)["changes"] == ["a.txt"]
+    assert file.read_text() == "v3"
+    checkpoints.undo()
+    assert checkpoints.restore_to(1)["changes"] == []
+    assert file.read_text() == "v1"
+
+
+def test_an_undone_checkpoint_can_be_restored(tmp_path):
+    checkpoints, file = turns(tmp_path, "v1", "v2")
+    checkpoints.undo()
+    checkpoints.undo()
+    assert file.read_text() == "v0"
+    assert checkpoints.restore_to(2)["restored_from"] == 2
+    assert file.read_text() == "v2"
+    # Restoring is a new checkpoint, so it can be undone and restored in its turn.
+    checkpoints.undo()
+    assert file.read_text() == "v0"
+    checkpoints.restore_to(3)
+    assert file.read_text() == "v2"
+
+
+def test_restore_looks_past_a_change_undone_before_the_newest_checkpoint(tmp_path):
+    """Undo 2, send a message that changes nothing, then undo 1 as well."""
+    checkpoints, file = turns(tmp_path, "v1", "v2")
+    checkpoints.undo()
+    checkpoints.begin()
+    checkpoints.finish()
+    checkpoints.undo()
+    assert file.read_text() == "v0"
+    assert checkpoints.restore_to(3)["changes"] == ["a.txt"]
+    assert file.read_text() == "v1"
+
+
+def test_restore_is_not_misled_by_an_undone_deletion(tmp_path):
+    """Undo 2 (a deletion) and 1 (the file), then send a message that changes nothing.
+
+    The file is missing after all three, so the files alone do not tell what was undone.
+    """
+    checkpoints = Checkpoints(tmp_path)
+    file = tmp_path / "a.txt"
+    for change in (lambda: file.write_text("v1"), file.unlink):
+        checkpoints.begin()
+        change()
+        checkpoints.finish()
+    checkpoints.undo()
+    checkpoints.undo()
+    checkpoints.begin()
+    checkpoints.finish()
+    assert checkpoints.restore_to(1)["changes"] == ["a.txt"]
+    assert file.read_text() == "v1"
+
+
+def test_restore_after_undo_and_new_work_starts_from_the_files_as_they_are(tmp_path):
+    checkpoints, file = turns(tmp_path, "v1", None)
+    checkpoints.undo()
+    for text in ("v1", None):  # The same change, made again.
+        checkpoints.begin()
+        if text:
+            file.write_text(text)
+        checkpoints.finish()
+    assert checkpoints.restore_to(4)["changes"] == []
+    assert file.read_text() == "v1"
+    checkpoints.begin()
+    file.write_text("v5")
+    checkpoints.finish()
+    checkpoints.restore_to(1)
+    assert file.read_text() == "v1"
+
+
+def test_restore_after_undo_still_refuses_a_change_made_outside_smok(tmp_path):
+    checkpoints, file = turns(tmp_path, "v1", "v2", None)
+    checkpoints.undo()
+    file.write_text("mine")
+    for identifier in (2, 3):
+        with pytest.raises(ToolError, match=r"outside Smok: a\.txt"):
+            checkpoints.restore_to(identifier)
+    assert file.read_text() == "mine"
+
+
+def test_restore_after_undo_matches_the_checkpoint_whatever_came_before(tmp_path):
+    """Random messages, undos and restores: a restore always gives the checkpoint's files."""
+    chance = random.Random(7)
+    names = ["a.txt", "b.txt", "sub/c.txt"]
+    checkpoints = Checkpoints(tmp_path)
+    saved = {}
+
+    def files():
+        return {n: (tmp_path / n).read_text() for n in names if (tmp_path / n).exists()}
+
+    for step in range(24):
+        action = chance.choice(["change", "change", "nothing", "undo", "restore"])
+        if action == "undo" and undoable(checkpoints):
+            checkpoints.undo()
+        elif action == "restore" and saved:
+            identifier = chance.choice(list(saved))
+            record = checkpoints.restore_to(identifier)
+            assert files() == saved[identifier], (step, identifier)
+            saved[record["id"]] = files()
+        else:
+            identifier = checkpoints.begin()
+            if action == "change":
+                path = tmp_path / chance.choice(names)
+                if path.exists() and chance.random() < 0.3:
+                    path.unlink()
+                else:
+                    path.parent.mkdir(exist_ok=True)
+                    path.write_text(str(chance.randrange(3)))  # Few values, so some repeat.
+            checkpoints.finish()
+            saved[identifier] = files()
+
+
+def undoable(checkpoints):
+    return any(item["changes"] and not item["undone"] for item in checkpoints.list())

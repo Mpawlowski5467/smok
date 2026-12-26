@@ -780,6 +780,7 @@ class Checkpoints:
                     self._apply(paths, after)
                 raise
             record["undone"] = True
+            record["undone_after"] = self.history[-1]["id"]
             self._save()
             return record
         finally:
@@ -797,6 +798,23 @@ class Checkpoints:
             for r in self.history
         ]
 
+    def _left_by_smok(self):
+        """The files as Smok last left them: the newest boundary, less any undo made since.
+
+        An undo makes no boundary of its own, so the newest one can still hold its change.
+        """
+        newest = self.history[-1]
+        entries = dict(newest["after"]["entries"])
+        for record in reversed(self.history):  # The order they were undone in.
+            if record.get("undone_after", 0) < newest["id"]:
+                continue
+            before, after = record["before"]["entries"], record["after"]["entries"]
+            for path in self._restorable(record["changes"], before, after)[0]:
+                entries.pop(path, None)
+                if path in before:
+                    entries[path] = before[path]
+        return entries
+
     def restore_to(self, identifier):
         """Restore a completed boundary as a new, undoable checkpoint."""
         self._acquire()
@@ -804,12 +822,11 @@ class Checkpoints:
             if self.pending:
                 raise ToolError("Finish or stop the active turn before restoring.")
             target = next((r for r in self.history if r["id"] == identifier), None)
-            if not target or "after" not in target or target.get("undone"):
-                raise ToolError("Choose a completed checkpoint that has not been undone.")
-            later = [r for r in self.history if r["id"] > identifier and not r.get("undone")]
-            if any("after" not in r for r in later):
+            if not target or "after" not in target:
+                raise ToolError("Choose a completed checkpoint.")
+            if any("after" not in r for r in self.history if r["id"] > identifier):
                 raise ToolError("An interrupted checkpoint prevents an automatic restore.")
-            expected = (later[-1] if later else target)["after"]["entries"]
+            expected = self._left_by_smok()
             desired = target["after"]["entries"]
             paths, skipped = self._restorable(self.changed(expected, desired), expected, desired)
             conflicts = self._conflicts(paths, expected, desired)

@@ -113,6 +113,9 @@ class Workspace:
         served_digest, ranges = self.read_views.get(resolved, (None, set()))
         current = self.read_hashes.get(resolved) == digest == served_digest
         if current and (offset, limit) in ranges:
+            # Said once. A local model that wants the text again repeats the call until the
+            # step limit, so the next request for this range shows the text.
+            ranges.discard((offset, limit))
             return (
                 f"{path}: unchanged since your earlier read_file of this range (offset "
                 f"{offset}, limit {limit}). That result above is still current; use it."

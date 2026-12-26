@@ -371,7 +371,9 @@ call order. A response containing any other tool, an approval request, or a matc
 hook runs sequentially as before, so a read after a write observes that write.
 Re-reading a file range that was already returned, while the file bytes and its read
 record are unchanged, returns a one-line "unchanged" note in place of the content.
-The note still satisfies read-before-edit. Compaction, pruning of that read, context
+The note still satisfies read-before-edit. It is given once: asked for the same range
+again, `read_file` returns the content, because a model that does not go by the note
+otherwise repeats the call until the step limit. Compaction, pruning of that read, context
 drops, undo, a write, and resume all cause the next read to return the content.
 A read that stops before the end of the file ends with the lines left and the offset
 to continue from, and so does the note for such a range. Lines are numbered from 1; an
