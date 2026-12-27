@@ -44,7 +44,8 @@ Open the **exact launch link**, including its fragment token. The app exchanges 
 for a browser-session cookie and removes the token from the address bar. Cookie names
 are scoped to the server origin so separate local instances can stay connected. Only
 127.0.0.1 is supported; binding to the LAN or using a reverse proxy is not supported.
-A restart creates a new launch token. No cloud service is needed for the interface.
+A restart creates a new launch token; its link can be opened in the same tab. No cloud
+service is needed for the interface.
 
 The native build is at:
 
@@ -207,11 +208,11 @@ the top of the conversation, and the list is grouped by what matters first:
   **Accept change**, **Always allow this file**, and **Turn it down**; for a command,
   **Run it**, **Always allow this command**, and **Don’t run it**. **Say what to do
   instead…** turns the request down and gives your words to the model, which goes on from
-  there. A step you turned down is shown as **Not allowed**, and its details begin with
-  what you said. The buttons start
-  working a moment after a new request appears, so a double click cannot answer the
-  next one. Saved rules and auto-edit/full-auto modes can approve changes without
-  another prompt.
+  there. Without words, it is told that you decided this and not a rule or a setting. A
+  step you turned down is shown as **Not allowed**, and its details begin with what you
+  said. The buttons start working a moment after a new request appears, so a double click
+  cannot answer the next one. Saved rules and auto-edit/full-auto modes can approve changes
+  without another prompt.
 - The proposed edits are in the **Review** panel, under **Changes**. When there are two
   or more separate edits, each has a checkbox and only the ticked ones are written. The
   model is told which were applied and must re-read the file before editing it again. A
@@ -232,8 +233,8 @@ the top of the conversation, and the list is grouped by what matters first:
   IDs; stale IDs cannot grant a later action.
 - A request waits for ten minutes, also while the page is closed or reconnecting. The card
   says so when two minutes are left. Without an answer nothing is done, and the step shows
-  **No answer in time**, not **Not allowed**. The model reads the same as after a refusal
-  and goes on without that step.
+  **No answer in time**, not **Not allowed**. The model reads only that permission was
+  denied, and goes on without that step.
 - After a request that nobody answered, Smok does not wait for you again until you are
   back, so a message waits ten minutes once, not once for each request. What else needs
   your approval in the meantime is not done either and shows **Not asked**. Smok takes you
@@ -360,7 +361,8 @@ over the conversation until you close it, and on a phone it is a tab. It has fou
 - **Changes** shows an edit that is waiting for you, then the files the latest task
   changed, **Undo latest changes…**, worker workspaces, and earlier checkpoints with
   **Restore** and **In a copy**. The files are named before anything is undone. When your
-  last message changed nothing, the button says **Undo an earlier change…** instead.
+  last message changed nothing, the button says **Undo an earlier change…** instead, and
+  **Undo a newer change…** when another task has changed the project since.
 - **Checks** shows whether the required checks still hold for the files as they are
   now, the recorded commands, and your own list.
 - **Context** shows the working context, pinned files, model routing, usage and cost. It

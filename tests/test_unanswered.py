@@ -13,7 +13,7 @@ from test_required_checks import command, run, statuses
 
 from smok.extensions.workflows import connect_mcp
 from smok.gui.verification import VerificationRecorder, load_report, save_report
-from smok.permissions import Unanswered
+from smok.permissions import TurnedDown, Unanswered
 from smok.tools.files import ToolError
 from smok.types import Event
 from smok.workbench.lab import Lab
@@ -64,16 +64,34 @@ async def test_a_missed_request_is_marked_for_the_person_and_may_be_asked_again(
         assert result["unanswered"] is True
 
 
-async def test_a_real_refusal_is_told_as_before(tmp_path):
+async def test_someone_who_is_back_can_still_say_no(tmp_path):
+    asked, answers = [], [Unanswered(), TurnedDown()]
+
+    async def approver(request):
+        asked.append(request)
+        return answers.pop(0)
+
+    coder = agent(tmp_path, [command("true")] * 3 + [DONE], approver=approver)
+    events = [e async for e in coder.run("Go")]
+    missed, refused, again = of(events, "tool_result")
+    assert missed["content"] == REFUSED and missed["unanswered"] is True
+    assert refused["content"].startswith("Permission denied by the user. Nothing")
+    # A person decided it this time, so it is not put to them once more.
+    assert "who turned this down already" in again["content"] and len(asked) == 2
+    assert "unanswered" not in refused and "unanswered" not in again
+
+
+async def test_a_real_refusal_is_told_as_one(tmp_path):
     async def no(_request):
-        return False
+        return TurnedDown()
 
     coder = agent(tmp_path, [command("true"), DONE], approver=no)
     events = [e async for e in coder.run("Go")]
     (resolved,) = of(events, "permission_resolved")
     assert "unanswered" not in resolved and resolved["source"] == "user"
     (result,) = of(events, "tool_result")
-    assert result["content"] == REFUSED and "unanswered" not in result
+    assert result["content"].startswith("Permission denied by the user.")
+    assert "unanswered" not in result
 
 
 async def test_a_required_check_that_nobody_allowed_in_time_did_not_fail(tmp_path):

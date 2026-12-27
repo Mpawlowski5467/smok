@@ -264,10 +264,10 @@ class Session:
                 raise ValueError("Choose one or more of the listed changes.")
             entry[0].set_result({"hunks": sorted(hunks)})
             return
-        if reason:
+        if decision == "deny":
             entry[0].set_result(TurnedDown(reason))
             return
-        entry[0].set_result({"allow": True, "always": "always", "deny": False}[decision])
+        entry[0].set_result({"allow": True, "always": "always"}[decision])
 
     def invalidate_previews(self):
         """Settings, pins, or an action changed what the next request would cost."""

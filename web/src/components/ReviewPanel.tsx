@@ -131,7 +131,12 @@ export function nextUndo(
   return (
     change && {
       change,
-      older: report.checkpoint !== change.id && !report.checkpoints?.includes(change.id),
+      place:
+        report.checkpoint === change.id || report.checkpoints?.includes(change.id)
+          ? 'latest'
+          : report.checkpoint && change.id > report.checkpoint
+            ? 'newer'
+            : 'earlier',
     }
   );
 }
@@ -146,7 +151,11 @@ function UndoChange({
   undo: () => Promise<void>;
 }) {
   const [asking, setAsking] = useState<number>();
-  const label = target.older ? 'Undo an earlier change' : 'Undo latest changes';
+  const label = {
+    latest: 'Undo latest changes',
+    newer: 'Undo a newer change',
+    earlier: 'Undo an earlier change',
+  }[target.place];
   return asking === target.change.id ? (
     <UndoQuestion
       target={target}

@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type FormEvent,
 } from 'react';
 import {
   ArrowDown,
@@ -66,7 +67,7 @@ import { CopyButton } from './components/CodeBlock';
 import { Menu as MoreMenu, type MenuItem } from './components/Menu';
 import { ResultCard } from './components/ResultCard';
 import { TaskStateIcon } from './components/TaskStateIcon';
-import { GitStepRow, Transcript } from './components/Transcript';
+import { LaterStep, Transcript } from './components/Transcript';
 import { Composer } from './components/Composer';
 import { ActivityPanel } from './components/ActivityPanel';
 import { ApprovalCard, useApprovalReview } from './components/Approval';
@@ -414,6 +415,22 @@ function WorkspaceApp() {
       recognizer.current?.abort();
     };
   }, [select, newSession, report, queue]);
+  // A new launch link opened in this tab changes only what follows the #, which loads nothing.
+  useEffect(() => {
+    const connect = async () => {
+      const token = new URLSearchParams(location.hash.slice(1)).get('token');
+      if (!token) return;
+      history.replaceState(null, '', location.pathname);
+      try {
+        await api('/login', 'POST', { token });
+        location.reload();
+      } catch (error) {
+        report(error);
+      }
+    };
+    window.addEventListener('hashchange', connect);
+    return () => window.removeEventListener('hashchange', connect);
+  }, [report]);
   // Look for models once at the start, and again when something they depend on changes.
   const modelInputs = useMemo(
     () =>
@@ -834,7 +851,7 @@ function WorkspaceApp() {
     if (canPrompt(scope))
       void postPrompt(
         scope,
-        'Run the required checks again on the files as they are now, and tell me the results. Do not change any files.',
+        'Run the required checks on the files as they are now, and tell me the results. Do not change any files.',
         [],
         recordedChecks(commands),
       );
@@ -957,7 +974,7 @@ function WorkspaceApp() {
   const reviewOpen = !!selected && (reviewChoice ?? (wide && activeEvents));
   /** Nothing has been asked in this task yet. */
   const fresh = !!view && !activeEvents && !comparisonShown && !view.busy;
-  const gitRows = useMemo(() => laterSteps(events), [events]);
+  const laterRows = useMemo(() => laterSteps(events), [events]);
   const verification = useVerification(
     view && !selecting && (!fresh || reviewOpen) ? selected : '',
     !!view?.busy,
@@ -1581,10 +1598,10 @@ function WorkspaceApp() {
                   onAddCheck={build && checks === undefined ? addCheck : undefined}
                 />
               )}
-              {gitRows.length > 0 && (
-                <div className="transcript-log" role="log" aria-label="Commits and pushes">
-                  {gitRows.map((event, index) => (
-                    <GitStepRow key={event.uiKey ?? index} data={event.data} />
+              {laterRows.length > 0 && (
+                <div className="transcript-log" role="log" aria-label="Since the last message">
+                  {laterRows.map((event, index) => (
+                    <LaterStep key={event.uiKey ?? index} event={event} />
                   ))}
                 </div>
               )}
@@ -2017,6 +2034,21 @@ function Budget({
     [iterations, setIterations] = useState(String(limits?.max_iterations ?? 12)),
     [turnTimeout, setTurnTimeout] = useState(String(limits?.turn_timeout ?? '')),
     [saving, setSaving] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const saved = await save({
+        budget_tokens: tokens ? +tokens : null,
+        budget_usd: dollars ? +dollars : null,
+        max_iterations: +iterations,
+        turn_timeout: turnTimeout ? +turnTimeout : null,
+      });
+      if (saved) onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <Dialog
       open
@@ -2026,7 +2058,7 @@ function Budget({
       title="Limits for this task"
       description="They also count for the helpers this task starts. What it used so far stays counted."
     >
-      <div className="settings-body">
+      <form id="limits" className="settings-body" noValidate onSubmit={submit}>
         <label>
           Most tokens (leave empty for no limit)
           <input
@@ -2076,25 +2108,9 @@ function Budget({
             Waiting for your answers counts too. What is done by then is kept.
           </span>
         </label>
-      </div>
+      </form>
       <div className="dialog-footer">
-        <Button
-          disabled={saving}
-          onClick={async () => {
-            setSaving(true);
-            try {
-              const saved = await save({
-                budget_tokens: tokens ? +tokens : null,
-                budget_usd: dollars ? +dollars : null,
-                max_iterations: +iterations,
-                turn_timeout: turnTimeout ? +turnTimeout : null,
-              });
-              if (saved) onClose();
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
+        <Button type="submit" form="limits" disabled={saving}>
           Set limits
         </Button>
       </div>

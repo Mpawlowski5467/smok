@@ -206,6 +206,32 @@ test('a question or an undo leaves the task where an earlier message brought it'
   await expect(state(page)).toHaveText('Answered');
 });
 
+test('a check that never ran is offered to run, not to run again', async ({ page }) => {
+  const session = await liveSession(page);
+  const say = await results(page, session.id);
+  const buttons = page.locator('.result-card').getByRole('button', { name: /^Run the/ });
+  const check = (command: string, status: string) => ({ command, status });
+  const ends = async (...required_checks: Record<string, string>[]) => {
+    say({ changed_files: ['stock.py'], required_checks });
+    session.start('Go on.');
+    await expect(state(page)).toHaveText('Working');
+    session.emit('text_delta', { text: 'All right.' });
+    session.finish('iteration_limit');
+    await expect(state(page)).toHaveText('Not finished');
+  };
+  await ends(check('pytest -q', 'missing'));
+  await expect(buttons).toHaveText('Run the check now');
+  // It was turned down, so it has not run either.
+  await ends(check('pytest -q', 'denied'), check('ruff check', 'missing'));
+  await expect(buttons).toHaveText('Run the checks now');
+  await ends(check('pytest -q', 'unanswered'));
+  await expect(buttons).toHaveText('Run the check now');
+  await ends(check('pytest -q', 'failed'), check('ruff check', 'missing'));
+  await expect(buttons).toHaveText('Run the checks again');
+  await ends(check('pytest -q', 'failed'));
+  await expect(buttons).toHaveText('Run the check again');
+});
+
 test('a change that was never written is named in the result', async ({ page }) => {
   const session = await liveSession(page);
   const say = await results(page, session.id);
@@ -285,7 +311,7 @@ test('a message that ran out of steps leads to where the limit is set', async ({
   await expect(steps).toBeFocused();
   await page.keyboard.type('30');
   await expect(steps).toHaveValue('30');
-  await dialog.getByRole('button', { name: 'Set limits', exact: true }).click();
+  await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(end).toContainText('The limit is 30 now.');
 });

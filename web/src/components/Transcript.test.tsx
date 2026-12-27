@@ -225,6 +225,9 @@ describe('Transcript', () => {
       event({ id: 11, undone: true, paths: ['a.py', 'b.py'] }),
       event({ id: 12, restored: 3, paths: ['a.py'] }),
       event({ id: 4, paths: ['a.py'] }),
+      // Those since the last message are drawn below its result instead.
+      { type: 'turn_started', data: { prompt: 'Go on.' } },
+      event({ id: 13, undone: true, paths: ['a.py'] }),
     ];
     await show(<Transcript events={events} pending={pending} />);
     expect([...host.querySelectorAll('.event-banner')].map((row) => row.textContent)).toEqual([

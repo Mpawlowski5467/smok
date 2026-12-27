@@ -27,7 +27,7 @@ from smok.models import create_adapter
 from smok.models.base import ModelError
 from smok.models.context_limits import token_limit
 from smok.models.profiles import REASONING_EFFORTS, resolve_model
-from smok.permissions import PermissionPolicy, command_matches, deny
+from smok.permissions import PermissionPolicy, TurnedDown, command_matches, deny
 from smok.removals import removal_words
 from smok.required_checks import validate_checks
 from smok.settings import PERMISSION_MODES, ProjectSettings
@@ -344,7 +344,9 @@ class Terminal:
         except (KeyboardInterrupt, EOFError):
             return False
         answer = answer.strip().lower()
-        return "always" if answer in {"a", "always"} else answer in {"y", "yes"}
+        if answer in {"a", "always"}:
+            return "always"
+        return True if answer in {"y", "yes"} else TurnedDown()
 
 
 def parser():

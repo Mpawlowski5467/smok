@@ -64,9 +64,13 @@ const userTurn = (event: SmokEvent) =>
 export const lastTurn = (events: SmokEvent[]) =>
   events.map((event) => event.type === 'turn_started' && !event.data.worker).lastIndexOf(true);
 
-/** Steps taken since the last turn ended, for below its result. */
+/** What a person did about the changes of a turn, which is after it: undo, commit, push. */
+export const laterStep = (event: SmokEvent) =>
+  event.type === 'git_step' || event.type === 'checkpoint_restored';
+
+/** Those since the last turn, for below its result. */
 export const laterSteps = (events: SmokEvent[]) =>
-  events.slice(lastTurn(events) + 1).filter((event) => event.type === 'git_step');
+  events.slice(lastTurn(events) + 1).filter(laterStep);
 
 /** The start of a commit message: what was asked for first since the last commit. */
 export function draftMessage(events: SmokEvent[], title = ''): string {

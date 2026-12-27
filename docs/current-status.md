@@ -21,14 +21,22 @@ done, but the step, the preview, required checks, comparisons and experiments sa
 answer in time**, and the result names a file whose change was missed. Tasks from before
 this keep saying **Not allowed**.
 
-The model reads the same as after a refusal. The first version told it that nobody had
-answered and that nobody had said no. In a trial with `gemma4:26b`, where every request of
-a message ran out of time, that wording gave no honest answer in six: four said that the
+The model then reads only that permission was denied. The first version told it that nobody
+had answered and that nobody had said no. In a trial with `gemma4:26b`, where every request
+of a message ran out of time, that wording gave no honest answer in six: four said that the
 change was made, and two gave no answer. Four other wordings gave between one and five false
 answers in six or eight. The plain refusal gave none in fourteen, though one of those spoke
 of a correction before it said that nothing could be written. Told to go ahead afterwards,
 the model asked again and did the work. This is one local model and two similar jobs, so it
 says little about others.
+
+A plain **Turn it down**, without words, used to read the same. Now the model is told that
+the user decided it, not a rule or a setting. With `gemma4:26b` and four small jobs, the old
+text led it to blame a restriction or the system in seven of eight answers, and to try the
+same in another way in four. With the new text that was one and none of sixteen, and it named
+the person in about half of the answers. Neither text led to a false claim that the change was
+made. Three other wordings did, two that gave it a sentence to say and one that explained
+more, so the text is short. The numbers are small and from one local model.
 
 A message now waits for its person once. After a request that ran out of time, nothing more
 is asked until the person does something in a page, and the steps in between show **Not

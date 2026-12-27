@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { ListChecks, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { TaskStateIcon } from './TaskStateIcon';
@@ -93,9 +93,14 @@ export function ResultCard({
 }) {
   const [asking, setAsking] = useState<number>();
   // Asking makes it longer, and the answer must not end up below the message box.
-  useEffect(onShown, [onShown, state, report, asking]);
+  // Before anything is drawn: a browser that moved the conversation meanwhile would otherwise
+  // report that first, as if the reader had gone up.
+  useLayoutEffect(onShown, [onShown, state, report, asking]);
   const files = report.changed_files.length;
   const checks = (report.required_checks || []).map((check) => check.command);
+  const ran = report.required_checks?.some(
+    ({ status }) => !['missing', 'denied', 'unanswered'].includes(status),
+  );
   const own = checks.length ? undefined : ownTest(report.checks);
   const unmade = report.unmade || [];
   const title = titles[state];
@@ -173,9 +178,7 @@ export function ResultCard({
           {!!checks.length && !['checked', 'undone'].includes(state) && (
             <Button variant="outline" disabled={!editable} onClick={() => onRunChecks(checks)}>
               <RotateCcw size={18} aria-hidden="true" />
-              {state === 'unchecked'
-                ? `Run the ${checks.length === 1 ? 'check' : 'checks'} now`
-                : `Run the ${checks.length === 1 ? 'check' : 'checks'} again`}
+              Run the {checks.length === 1 ? 'check' : 'checks'} {ran ? 'again' : 'now'}
             </Button>
           )}
           {!!files && state !== 'undone' && (
@@ -189,7 +192,7 @@ export function ResultCard({
               {own ? 'Make it a check' : 'Add a check'}
             </Button>
           )}
-          {!!files && undoTarget && !undoTarget.older && state !== 'undone' && (
+          {!!files && undoTarget?.place === 'latest' && state !== 'undone' && (
             <Button
               variant="outline"
               disabled={!editable}
