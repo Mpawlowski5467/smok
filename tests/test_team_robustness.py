@@ -86,6 +86,25 @@ def test_budget_share_caps_one_worker_without_touching_shared_limits():
     assert first.tokens == 2000 and first.requests == shared.requests == 2
 
 
+def test_helpers_share_one_request_limit_that_starts_again_with_each_message():
+    from smok.usage import BudgetExceeded, BudgetShare, RunBudget
+    from tests.test_phase5_team import config
+
+    cfg = config()
+    shared = RunBudget()
+    shared.start_turn()
+    first, second = BudgetShare(shared, requests=3), BudgetShare(shared, requests=3)
+    for _ in range(5):
+        shared.reserve(cfg, 10)  # the user's own model
+    assert first.reserve(cfg, 10) and second.reserve(cfg, 10) and first.reserve(cfg, 10)
+    for share in (first, second):
+        with pytest.raises(BudgetExceeded, match="limit of 3 model requests for one message"):
+            share.reserve(cfg, 10)
+    assert shared.reserve(cfg, 10) and (shared.requests, shared.helper_requests) == (9, 3)
+    shared.start_turn()
+    assert second.reserve(cfg, 10) and shared.helper_requests == 1
+
+
 async def test_delegated_workers_each_get_an_equal_share_of_the_token_budget(tmp_path):
     from smok.types import Event
     from smok.usage import RunBudget

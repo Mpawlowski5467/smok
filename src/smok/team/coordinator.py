@@ -70,11 +70,6 @@ class Team:
         self.chosen = {}
         self.root = agent.tools.workspace.root
         agent.tools.team = self
-        # A configured lower shared cap remains in force across every role and workflow.
-        cap = agent.budget.max_requests
-        agent.budget.max_requests = (
-            min(cap, self.config.max_requests) if cap else self.config.max_requests
-        )
         if self.config.ladder and not self.resolve(self.config.ladder[0]).local:
             raise ValueError("The escalation ladder must start with a local model profile.")
         if self.config.shadow_model and not self.resolve(self.config.shadow_model).local:
@@ -156,7 +151,8 @@ class Team:
             "shadow_model": self.config.shadow_model,
             "runs": rows,
             "shared_requests": self.agent.budget.requests,
-            "request_limit": self.agent.budget.max_requests,
+            "helper_requests": self.agent.budget.helper_requests,
+            "helper_request_limit": self.config.max_requests,
             "shadow_stats": {
                 "eligible_runs": len(scores),
                 "exact_matches": sum(bool(s["exact_match"]) for s in scores),
@@ -281,9 +277,9 @@ class Team:
                 approver=self.approve_child,
                 policy=WorkerPolicy(registry.settings, self.agent.policy),
                 max_iterations=self.config.worker_iterations,
-                budget=self.agent.budget
-                if token_share is None
-                else BudgetShare(self.agent.budget, token_share),
+                budget=BudgetShare(
+                    self.agent.budget, tokens=token_share, requests=self.config.max_requests
+                ),
                 shared_usage=self.agent.usage,
                 journal=journal,
                 self_check=role == "edit",

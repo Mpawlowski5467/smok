@@ -241,6 +241,49 @@ def test_edit_names_the_space_copied_from_the_line_number_separator(tmp_path):
     assert "        return 3\n" in edit.content
 
 
+def test_edit_names_spaces_on_the_empty_lines_of_old_text(tmp_path):
+    text = "# Pantry\n\nKeeps track.\n\n    list\n    use\n\nThe end.\n"
+    (tmp_path / "README.md").write_text(text)
+    workspace = Workspace(tmp_path)
+    workspace.read_file("README.md")
+
+    def refusal(old, new="x", path="README.md"):
+        with pytest.raises(ToolError) as refused:
+            workspace.prepare_edit(path, old, new)
+        return str(refused.value)
+
+    # What a real model sent again and again: a space on every empty line.
+    spaced = text.rstrip("\n").replace("\n\n", "\n \n")
+    differs = "old_text was not found, but it differs from the file only in its empty lines. "
+    assert refusal(spaced, spaced + "\n \nMore.") == differs + (
+        "3 of them have spaces in old_text, and in README.md there is nothing on them. Send the "
+        "edit again without those spaces, in old_text and in new_text."
+    )
+    # Said for one line, at either end of old_text too, and new_text is named only if it has them.
+    one = differs + (
+        "One of them has spaces in old_text, and in README.md there is nothing on them. Send the "
+        "edit again without those spaces."
+    )
+    for old in ("# Pantry\n \nKeeps", " \nKeeps track.", "Keeps track.\n\t", "use\n  \nThe end."):
+        assert refusal(old, "x\n\ny") == one
+    # The other way round: the file has spaces there, and old_text does not.
+    (tmp_path / "a.py").write_text("def a():\n    x = 1\n    \n    y = 2\n")
+    workspace.read_file("a.py")
+    assert refusal("    x = 1\n\n    y = 2", path="a.py") == differs + (
+        "In a.py, one of them holds other spaces or tabs than in old_text. Send the edit again "
+        "with a shorter old_text that leaves the empty lines out."
+    )
+    # Other misses keep the general answer: absent text, ambiguous text, nothing but spaces.
+    (tmp_path / "twice").write_text("a\n\nb\n\na\n\nb\n")
+    workspace.read_file("twice")
+    general = "old_text must match exactly once; found no matches. Include more context."
+    assert refusal("absent\n \nKeeps") == refusal(" \n ") == general
+    assert refusal("Keeps track.\n \nThe end.") == general
+    assert refusal("a\n \nb", path="twice") == general
+    fixed = workspace.prepare_edit("README.md", text, text + "\nMore.\n")
+    assert fixed.content == text + "\nMore.\n"
+
+
 def test_edit_says_what_an_earlier_edit_put_in_place_of_old_text(tmp_path):
     (tmp_path / "a.py").write_text("def pick():\n    return 1\n\n\ndef hold():\n    return 2\n")
     workspace = Workspace(tmp_path)

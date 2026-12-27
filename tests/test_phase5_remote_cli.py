@@ -121,7 +121,8 @@ async def test_remote_job_reserves_and_settles_shared_usage(tmp_path, monkeypatc
     patch = Path(result["patch"])
     assert result["result"]["reason"] == "complete" and await asyncio.to_thread(patch.exists)
     assert agent.usage.input_tokens == 10 and agent.budget.usage.requests == 1
-    assert agent.budget.requests == 8 and not agent.budget.reservations
+    assert agent.budget.requests == agent.budget.helper_requests == 8
+    assert not agent.budget.reservations
     await agent.tools.close()
 
 

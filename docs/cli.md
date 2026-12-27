@@ -184,9 +184,11 @@ reports findings with file/line references; its findings and severity are model 
   matches, stale reads, and files changed during approval are refused. When the text
   would match once with one leading space removed from every line, the refusal says so:
   that space is the one after `|` in `read_file` output, copied by mistake. When the
-  text is what the file held before an earlier `edit_file` call, the refusal shows what
-  stands in its place now, or says that the same edit is already applied. `write_file`
-  supports new files and complete replacements. Both write atomically.
+  text differs from the file only in the spaces or tabs on empty lines, the refusal says
+  that too. When the text is what the file held before an earlier `edit_file` call, the
+  refusal shows what stands in its place now, or says that the same edit is already
+  applied. `write_file` supports new files and complete replacements. Both write
+  atomically.
   A `write_file` call that would cut a file of 40 lines or more to under half its
   length is refused once with the reason; the same call sent again is applied.
 - Successful writes retain their exact known contents for follow-up edits. External

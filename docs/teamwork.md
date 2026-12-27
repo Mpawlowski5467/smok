@@ -95,10 +95,13 @@ undo restores the most recent changed attempt.
 Token and dollar allowances reserve in-flight requests before awaiting a model, then
 settle to reported usage. Parent, workers, compaction, oracle, judge, shadow, and replay
 share the invocation budget. Failed/cancelled requests without final usage retain a
-conservative allowance charge. `team.max_requests` caps total model requests across
-the invocation; `--max-iterations` still bounds each primary attempt, and
-`worker_iterations` bounds each child turn. Internal turns do not consume extra user
-turns. Dollar caps require configured prices. Estimates cannot guarantee provider billing.
+conservative allowance charge. `team.max_requests` caps the model requests that all
+helpers together may make for one user turn: workers, oracle, council, judge, shadow,
+replay, and remote runs. The count starts again with the next turn. Requests of the
+primary model are not part of it, so a long conversation does not run into it;
+`--max-iterations` bounds each primary attempt, and `worker_iterations` bounds each child
+turn. Internal turns do not consume extra user turns. Dollar caps require configured
+prices. Estimates cannot guarantee provider billing.
 
 ## Shadow comparisons
 

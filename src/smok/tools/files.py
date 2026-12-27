@@ -1,6 +1,7 @@
 import difflib
 import hashlib
 import os
+import re
 import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -380,6 +381,49 @@ class Workspace:
             f"from every line of {both}."
         )
 
+    @staticmethod
+    def _empty_lines(path, content, old_text, new_text):
+        """Name the mistake of an old_text that differs from the file only on empty lines.
+
+        read_file shows an empty line as `2 | `, and a model copies that space with it. It sent
+        the same edit up to the step limit, or rewrote the whole file with those spaces in it.
+        Showing the line as `2 |` is no way out: the model then left the empty line out.
+        """
+        lines = old_text.split("\n")
+        if not old_text.strip() or any(line not in content for line in lines if line.strip()):
+            return ""
+        spaces = r"[ \t]*"
+        # Nothing before the first line break or after the last is not an empty line.
+        pattern = [
+            re.escape(line)
+            if line.strip(" \t") or not line and index in (0, len(lines) - 1)
+            else spaces
+            for index, line in enumerate(lines)
+        ]
+        search = re.compile("\n".join(pattern))
+        found = search.search(content) if spaces in pattern else None
+        if not found or search.search(content, found.start() + 1):
+            return ""
+        there = [
+            actual
+            for sent, actual in zip(lines, found.group().split("\n"), strict=True)
+            if sent != actual
+        ]
+        message = "old_text was not found, but it differs from the file only in its empty lines. "
+        one = len(there) == 1
+        if any(there):
+            holds = "one of them holds" if one else f"{len(there)} of them hold"
+            return message + (
+                f"In {path}, {holds} other spaces or tabs than in old_text. Send the edit again "
+                "with a shorter old_text that leaves the empty lines out."
+            )
+        have = "One of them has" if one else f"{len(there)} of them have"
+        both = any(line and not line.strip() for line in new_text.split("\n"))
+        return message + (
+            f"{have} spaces in old_text, and in {path} there is nothing on them. Send the edit "
+            f"again without those spaces{', in old_text and in new_text' if both else ''}."
+        )
+
     def prepare_edit(self, path: str, old_text: str, new_text: str) -> PendingWrite:
         if not old_text:
             raise ToolError("old_text must not be empty. Use write_file to create a file.")
@@ -392,7 +436,8 @@ class Workspace:
             hint = (
                 ""
                 if repeated
-                else self._separator_space(content, old_text, new_text)
+                else self._empty_lines(path, content, old_text, new_text)
+                or self._separator_space(content, old_text, new_text)
                 or self._replaced_earlier(path, resolved, content, old_text, new_text)
             )
             raise ToolError(

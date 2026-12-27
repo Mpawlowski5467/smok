@@ -10,7 +10,7 @@ from test_gui import ORIGIN, Model, login, setup, wait_for
 from test_gui_connections import NativeFixture
 
 from smok.gui.workbench import Runtime
-from smok.state import state_path
+from smok.state import state_path, write_json
 from smok.types import Event, Text
 
 
@@ -346,3 +346,42 @@ def test_second_opinion_comes_from_the_chosen_model_only_this_time(tmp_path):
         assert errors and asked == ["local/other"]
         assert session.team.chosen == {}
         assert session.team.routed("oracle").name == "local/gui-test"
+
+
+def test_messages_and_second_opinions_go_on_past_the_helper_request_limit(tmp_path):
+    class Answers(Model):
+        async def stream(self, system, messages, tools):
+            yield Event("text_delta", {"text": "The workspace is ready."})
+            yield Event("usage", {"input_tokens": 40, "output_tokens": 8})
+            yield Event("stop", {"reason": "stop"})
+
+    write_json(state_path(tmp_path, "settings.json"), {"team": {"max_requests": 1}})
+    service, app = setup(tmp_path, Answers)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        identifier = client.post("/api/sessions", json={}).json()["id"]
+        client.patch(f"/api/sessions/{identifier}", json={"permissions": "full-auto"})
+        session = service.sessions[identifier]
+        assert session.team.config.max_requests == 1
+
+        def act(action, **data):
+            response = client.post(
+                f"/api/sessions/{identifier}/actions", json={"action": action, "data": data}
+            )
+            assert response.status_code == 202, response.text
+            return wait_for(client, identifier, lambda v: not v["busy"])["events"]
+
+        for index in range(3):
+            events = act("prompt", prompt=f"Message {index}")
+            assert [e for e in events if e["type"] == "turn_finished"][-1]["data"]["reason"] == (
+                "complete"
+            )
+            assert not any(e["type"] == "budget_exhausted" for e in events)
+        # Asked by the user, each second opinion is a turn of its own.
+        for _ in range(2):
+            events = act("oracle", question="Is it safe?")
+            answer = json.loads(
+                [e["data"] for e in events if e["type"] == "action_result"][-1]["content"]
+            )
+            assert answer["reason"] == "complete" and answer["errors"] == []
+        assert session.agent.budget.requests == 5

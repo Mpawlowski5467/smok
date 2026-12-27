@@ -196,12 +196,12 @@ async def test_denial_does_not_escalate_or_retry_with_frontier(tmp_path):
     await agent.tools.close()
 
 
-async def test_mode_routes_and_shared_request_cap(tmp_path):
+async def test_mode_routes_and_helper_request_cap(tmp_path):
     created = []
 
     def factory(c):
         created.append(c.name)
-        return model(c.name)
+        return model(c.name, [DONE, DONE])
 
     agent, team = setup(
         tmp_path, settings={"routes": {"plan": "local/planner"}, "max_requests": 1}, factory=factory
@@ -209,8 +209,35 @@ async def test_mode_routes_and_shared_request_cap(tmp_path):
     agent.set_mode("plan")
     assert [e async for e in agent.run("Plan")][-1].data["reason"] == "complete"
     assert created == ["local/planner"]
-    result = await team.worker("More", "explore")
-    assert result["reason"] == "budget_limit" and agent.budget.usage.requests == 1
+    # The user's own model is not counted, so one helper request is still left.
+    assert (await team.worker("More", "explore"))["reason"] == "complete"
+    result = await team.worker("And more", "explore")
+    assert result["reason"] == "budget_limit" and agent.budget.usage.requests == 2
+    assert result["errors"] == [
+        "Helpers have reached their limit of 1 model requests for one message (team.max_requests)."
+    ]
+    assert team.listing()["helper_requests"] == team.listing()["helper_request_limit"] == 1
+    # The next message goes through, and its helpers may work again.
+    assert [e async for e in agent.run("Go on")][-1].data["reason"] == "complete"
+    assert (await team.worker("More", "explore"))["reason"] == "complete"
+    await agent.tools.close()
+
+
+async def test_a_long_conversation_is_not_ended_by_the_helper_request_cap(tmp_path):
+    agent, team = setup(tmp_path, primary=model(turns=[DONE] * 60), settings={})
+    assert agent.budget.max_requests is None
+    for index in range(60):
+        events = [e async for e in agent.run(f"Message {index}")]
+        assert events[-1].data["reason"] == "complete"
+    assert agent.budget.requests == 60 > team.config.max_requests
+    await agent.tools.close()
+
+
+async def test_helpers_keep_within_a_shared_total_and_count_together(tmp_path):
+    agent, team = setup(tmp_path, budget=RunBudget(max_requests=1), factory=lambda c: model(c.name))
+    assert (await team.worker("One", "explore"))["reason"] == "complete"
+    refused = await team.worker("Two", "explore")
+    assert refused["errors"] == ["Shared model-request limit reached for this run."]
     await agent.tools.close()
 
 

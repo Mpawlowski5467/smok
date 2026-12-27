@@ -117,7 +117,9 @@ async def remote_run(team, runner, task):
         50000,
         budget.tokens - budget.usage.input_tokens - budget.usage.output_tokens - pending_tokens,
     )
-    calls = min(team.config.worker_iterations, (budget.max_requests or 48) - budget.requests)
+    calls = min(team.config.worker_iterations, team.config.max_requests - budget.helper_requests)
+    if budget.max_requests is not None:
+        calls = min(calls, budget.max_requests - budget.requests)
     dollars = None
     if budget.dollars is not None:
         if budget.usage.unpriced_requests or any(
@@ -142,6 +144,7 @@ async def remote_run(team, runner, task):
     }
     # Book the entire allocation before awaiting transport. Interrupted transports stay charged.
     budget.requests += calls
+    budget.helper_requests += calls
     reservation = "remote-" + uuid4().hex
     budget.reservations[reservation] = (allowance, dollars)
     charged = Ledger(

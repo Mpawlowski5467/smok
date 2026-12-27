@@ -560,6 +560,19 @@ found in one of 24 sessions that day, so this shows that the text helps when the
 happens, not how often it does. See
 [evidence](evidence/long-session-edit-message-gemma4-26b.json).
 
+The same space can end up on the empty lines alone. In a trial of the app on 2026-12-27,
+`gemma4:26b` sent `README.md` back with one space on every empty line, and 14 edits were
+refused for that, 13 of them in one task. The refusal now names this mistake too. That
+task was continued from the first such edit of two of its messages, and from the read
+just before each, three times each. With the old text 4 of 12 continuations ended with
+the sentence added and no stray spaces; in 2 the model sent the same text until the step
+limit, and in 6 it wrote the whole file with those spaces in it. With the new text it
+was 12 of 12, 4 of them by writing the whole file. After the second message, whose
+conversation already held refused edits, it still took two or three refusals. Showing an
+empty line as `2 |`, without the space, was tried and dropped: the model then left the
+empty line out, and 2 of 3 continuations from the first message ended at the step limit.
+This is one task with one model.
+
 `edit_file` also says what its own earlier edit put in place of the text it is asked
 for. Of the 126 edits that found no match in the 24 sessions recorded that day, 54 asked
 for text that an earlier edit in the same prompt had replaced, or repeated an edit

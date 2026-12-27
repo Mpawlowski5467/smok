@@ -435,6 +435,8 @@ class Session:
                             else item
                             for item in data[collection]
                         ]
+            # As in the terminal: what a person asks helpers for is a user turn of its own.
+            agent.budget.start_turn()
             model = None
             if action == "oracle":
                 # Only a person chooses this. The tool the model calls has no such field.
