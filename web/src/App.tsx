@@ -66,7 +66,7 @@ import { CopyButton } from './components/CodeBlock';
 import { Menu as MoreMenu, type MenuItem } from './components/Menu';
 import { ResultCard } from './components/ResultCard';
 import { TaskStateIcon } from './components/TaskStateIcon';
-import { Transcript } from './components/Transcript';
+import { GitStepRow, Transcript } from './components/Transcript';
 import { Composer } from './components/Composer';
 import { ActivityPanel } from './components/ActivityPanel';
 import { ApprovalCard, useApprovalReview } from './components/Approval';
@@ -96,6 +96,7 @@ import { api, type Data, type SessionView } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
 import { recordedChecks, requiredChecks } from './lib/required-checks';
 import { gaveAnswer, lastUserPrompt } from './lib/turns';
+import { laterSteps } from './lib/git';
 import { pollWhileVisible } from './lib/polling';
 import { changeModel } from './lib/model-settings';
 import { useSettingsQueue } from './hooks/useSettings';
@@ -926,6 +927,7 @@ function WorkspaceApp() {
   const reviewOpen = !!selected && (reviewChoice ?? (wide && activeEvents));
   /** Nothing has been asked in this task yet. */
   const fresh = !!view && !activeEvents && !comparisonShown && !view.busy;
+  const gitRows = useMemo(() => laterSteps(events), [events]);
   const verification = useVerification(
     view && !selecting && (!fresh || reviewOpen) ? selected : '',
     !!view?.busy,
@@ -1123,6 +1125,17 @@ function WorkspaceApp() {
         keywords: 'changes diff checks verification context panel',
         disabled: !selected,
         run: () => setReviewChoice(!reviewOpen),
+      },
+      {
+        id: 'git',
+        group: 'Actions',
+        label: 'Commit, push or open a pull request',
+        keywords: 'git github pr branch publish review',
+        disabled: !selected,
+        run: () => {
+          setReviewTab('git');
+          setReviewChoice(true);
+        },
       },
       ...taskActions
         .filter((item) => item.id !== 'trash')
@@ -1537,6 +1550,13 @@ function WorkspaceApp() {
                   onAddCheck={build && checks === undefined ? addCheck : undefined}
                 />
               )}
+              {gitRows.length > 0 && (
+                <div className="transcript-log" role="log" aria-label="Commits and pushes">
+                  {gitRows.map((event, index) => (
+                    <GitStepRow key={event.uiKey ?? index} data={event.data} />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
           <div className="composer-area">
@@ -1776,6 +1796,7 @@ function WorkspaceApp() {
           <ReviewPanel
             key={selected}
             id={selected}
+            title={view?.title || ''}
             busy={!!view?.busy}
             started={!fresh}
             editable={editable && !sending}

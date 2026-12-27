@@ -22,6 +22,7 @@ from pathlib import Path, PurePosixPath
 from smok.checkpoints import EXCLUDED, Checkpoints, git_environment
 from smok.permissions import PermissionPolicy
 from smok.python_runtime import command_environment, inherit_runtime, runtime_context
+from smok.secrets import secret_file
 from smok.settings import ProjectSettings
 from smok.state import state_path
 from smok.tools.files import ToolError, Workspace
@@ -76,10 +77,7 @@ def _path(root, value):
 def _excluded(name):
     parts = PurePosixPath(name).parts
     return any(
-        part.casefold() in {item.casefold() for item in EXCLUDED}
-        or part.casefold().startswith(".env")
-        or part.casefold() in {".ssh", ".aws", ".gnupg", "credentials.json"}
-        or part.casefold().endswith((".pem", ".key", ".p12", ".pfx"))
+        part.casefold() in {item.casefold() for item in EXCLUDED} or secret_file(part)
         for part in parts
     )
 

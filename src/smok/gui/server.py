@@ -133,6 +133,7 @@ def create_app(
         failure = None
         for close in (
             app.state.provider_authorization.close,
+            service.git_steps.close,
             service.workbench_runtime.close,
             service.close,
             app.state.projects.close,
@@ -163,6 +164,10 @@ def create_app(
     from smok.gui.workbench import attach_workbench
 
     attach_workbench(app, service, origin)
+
+    from smok.gui.git_steps import attach_git_steps
+
+    attach_git_steps(app, service)
 
     def authenticated(connection):
         value = connection.cookies.get(cookie_name, "")

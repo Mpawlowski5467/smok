@@ -778,6 +778,10 @@ strong {
   border-radius: 10px;
   background: var(--panel);
 }
+.git-step-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .event-banner > svg {
   margin-top: 2px;
 }

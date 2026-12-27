@@ -379,6 +379,10 @@
   margin: 0;
   padding-left: 20px;
 }
+/* Beside another button, the question still takes the whole width. */
+.button-row > .undo-ask {
+  flex-basis: 100%;
+}
 .undo-ask {
   display: flex;
   flex-direction: column;

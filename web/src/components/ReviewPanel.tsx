@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Check,
   Circle,
   CircleAlert,
   CircleX,
   GitBranch,
+  GitCommitHorizontal,
   LoaderCircle,
   RefreshCw,
   RotateCcw,
@@ -28,7 +29,9 @@ import { clock, plural } from '@/lib/work';
 import './review.css';
 import './work/work.css';
 
-export type ReviewTab = 'changes' | 'checks' | 'context';
+const GitSteps = lazy(() => import('./GitSteps').then((m) => ({ default: m.GitSteps })));
+
+export type ReviewTab = 'changes' | 'checks' | 'context' | 'git';
 export type Checkpoint = {
   id: number;
   undone?: boolean;
@@ -44,6 +47,7 @@ const tabs: [ReviewTab, string][] = [
   ['changes', 'Changes'],
   ['checks', 'Checks'],
   ['context', 'Context'],
+  ['git', 'Git'],
 ];
 type PanelState = CheckState | 'working' | 'loading';
 const words: Record<PanelState, [string, string]> = {
@@ -369,6 +373,7 @@ function RecordedCommands({ checks }: { checks: VerificationReport['checks'] }) 
 
 export function ReviewPanel({
   id,
+  title: task,
   busy,
   started,
   editable,
@@ -391,6 +396,8 @@ export function ReviewPanel({
   context,
 }: {
   id: string;
+  /** What the task is called. */
+  title: string;
   busy: boolean;
   /** Something was asked in this task. */
   started: boolean;
@@ -524,7 +531,15 @@ export function ReviewPanel({
               ) : (
                 <FileChanges diff={report.diff} paths={files} />
               )}
-              {undoChange}
+              <div className="button-row">
+                {!undone && (
+                  <Button variant="outline" onClick={() => onTab('git')}>
+                    <GitCommitHorizontal size={15} aria-hidden="true" />
+                    Commit…
+                  </Button>
+                )}
+                {undoChange}
+              </div>
             </section>
           )}
           {copies.length > 0 && <Workers workers={copies} />}
@@ -661,7 +676,25 @@ export function ReviewPanel({
         // Each tab starts at its own top.
         key={tab}
       >
-        {tab === 'changes' ? changes : tab === 'checks' ? checks : context}
+        {tab === 'changes' ? (
+          changes
+        ) : tab === 'checks' ? (
+          checks
+        ) : tab === 'context' ? (
+          context
+        ) : (
+          <Suspense fallback={null}>
+            <GitSteps
+              id={id}
+              title={task}
+              busy={busy}
+              editable={editable}
+              events={events}
+              report={report}
+              onChanged={() => void refresh()}
+            />
+          </Suspense>
+        )}
       </div>
       {pendingChange && tab === 'changes' && (
         // Only where the panel covers the card that has the same buttons.

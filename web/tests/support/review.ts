@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 /** Opens the Review panel if it is closed, shows one of its tabs and returns the panel. */
-export async function openReview(page: Page, tab: 'Changes' | 'Checks' | 'Context') {
+export async function openReview(page: Page, tab: 'Changes' | 'Checks' | 'Context' | 'Git') {
   const panel = page.getByRole('complementary', { name: 'Review', exact: true });
   if (!(await panel.isVisible()))
     await page.getByRole('button', { name: 'Review', exact: true }).click();

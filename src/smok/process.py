@@ -18,6 +18,7 @@ class ProcessResult:
     timed_out: bool
     elapsed_seconds: float = 0
     first_output_seconds: float | None = None
+    errors: bytes = b""  # Standard error, when it was captured on its own.
 
 
 TERMINATE_GRACE_SECONDS = 1.0
@@ -113,18 +114,20 @@ async def capture(
     limit: int = 24_000,
     input_data: bytes | None = None,
     env: dict[str, str] | None = None,
+    separate: bool = False,
 ) -> ProcessResult:
+    """Run to the end or the deadline. `separate` keeps standard error out of the output."""
     started = time.monotonic()
     process = await asyncio.create_subprocess_exec(
         *argv,
         cwd=root,
         env=env,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
+        stderr=asyncio.subprocess.PIPE if separate else asyncio.subprocess.STDOUT,
         stdin=asyncio.subprocess.PIPE if input_data is not None else asyncio.subprocess.DEVNULL,
         start_new_session=True,
     )
-    output = bytearray()
+    output, errors = bytearray(), bytearray()
     total = 0
     first_output = None
 
@@ -137,7 +140,15 @@ async def capture(
             total += len(chunk)
             output.extend(chunk[: max(0, limit - len(output))])
 
-    reader = asyncio.create_task(drain())
+    async def drain_errors():
+        assert process.stderr is not None
+        while chunk := await process.stderr.read(8192):
+            errors.extend(chunk[: max(0, 24_000 - len(errors))])
+
+    async def read():
+        await asyncio.gather(drain(), *([drain_errors()] if separate else []))
+
+    reader = asyncio.create_task(read())
 
     async def feed():
         if process.stdin is not None:
@@ -175,4 +186,5 @@ async def capture(
         timed_out,
         time.monotonic() - started,
         first_output,
+        bytes(errors),
     )

@@ -1,7 +1,21 @@
 # Current engineering status
 
-Updated 26 December 2026. These changes are an unreleased working-tree update to
+Updated 27 December 2026. These changes are an unreleased working-tree update to
 0.12.2. Historical phase reports retain their original runtime and results.
+
+## Commit, push and pull request — 27 December 2026
+
+Review has a fourth tab, **Git**, that takes changes from a commit to a pull request. Each
+step runs only when a person presses its button, and the model has no tool for it. The
+request names what was on screen (the commit, the content of each file, the address), and
+the server refuses it if any of that has changed. See the
+[guide](gui.md#commit-push-and-open-a-pull-request).
+
+Unlike checkpoints, these steps use the person's own Git setup, including hooks and
+signing. The tests commit in real repositories and push to a local one. Opening a pull
+request was tested with a stand-in for `gh`; against GitHub itself, only finding an
+existing one was tried. Not tried: a push over the network, a signing key that asks for a
+passphrase, Windows, and the desktop app. It works with github.com only.
 
 ## First run — 26 December 2026
 

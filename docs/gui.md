@@ -320,7 +320,7 @@ outside Smok can prevent automatic restoration.
 
 **Review**, at the top right, opens a panel beside the conversation. In windows wider
 than 1,000 pixels it appears by itself once a task has messages; in smaller ones it lies
-over the conversation until you close it, and on a phone it is a tab. It has three tabs:
+over the conversation until you close it, and on a phone it is a tab. It has four tabs:
 
 - **Changes** shows an edit that is waiting for you, then the files the latest task
   changed, **Undo latest changes…**, worker workspaces, and earlier checkpoints with
@@ -331,6 +331,8 @@ over the conversation until you close it, and on a phone it is a tab. It has thr
 - **Context** shows the working context, pinned files, model routing, usage and cost. It
   also says where the limit comes from: you, Smok, or Smok's tested settings for the
   model.
+- **Git** takes changes from a commit to a pull request. See
+  [below](#commit-push-and-open-a-pull-request).
 
 Checkpoint comparisons include shell-written files and applied worker patches within
 the checkpoint's capture limits. Isolated worker changes have their own workspace labels; they do not imply that a
@@ -357,6 +359,39 @@ current browser, the panel imports them only into a never-saved checklist and re
 the browser copy only after the workspace save succeeds.
 Browser notes from an inaccessible old origin cannot be recovered automatically.
 Acceptance notes are not automated validation or shared transcript data.
+
+### Commit, push and open a pull request
+
+**Review → Git** has three steps. Each one runs only when you press its button, and the
+button says what it does, such as **Push 2 commits to owner/name**. The model has no tool
+for these steps. It can still ask to run `git` as a shell command, under the usual
+approvals.
+
+1. **Commit.** Files that this task changed are ticked. Other changes in the project are
+   listed but not ticked, and neither is a file whose name suggests a password or a key.
+   Open a file to read what would go in. On the main branch of a project with a remote,
+   Smok suggests a new branch. The message starts from what you asked for; edit it as you
+   like. Only the ticked files are committed, each one whole. Anything else you staged
+   stays staged.
+2. **Push.** This lists the commits it would send and the address they go to. It pushes to
+   the branch of the same name and never forces. If that branch has commits that are not
+   here, pull them in a terminal first.
+3. **Pull request.** For a repository on github.com. It uses GitHub's own command-line tool
+   ([`gh`](https://cli.github.com/)) and the sign-in saved there. Without it, Smok links to GitHub's own form. The description starts from the commits
+   and the required checks. A check that failed or is out of date is described that way, and
+   a pass is qualified if other uncommitted changes were in the folder.
+
+These steps use your own Git setup: your name, signing, saved sign-in and the project's
+hooks. Provider keys are left out. Smok sends along what was on screen, and the server
+refuses the step if the branch, a ticked file or the address has changed since. If a hook
+refuses a commit, the branch and the staged files go back to how they were. If a hook
+changes what is committed, the conversation names those files.
+
+A step can take up to five minutes. A commit blocks new messages in that project until it
+ends; **Stop** ends any step. Smok cannot answer a password or passphrase prompt, so do
+that once in a terminal. Merges in progress, conflicts, submodules and files over 50 MB are
+left to a terminal, and the list holds at most 500 files. A task working in a copy (below)
+has no repository to commit to.
 
 **In a copy** exports a completed checkpoint and its saved conversation state into
 `.smok/branches/<id>`. The branch has its own files, sessions, and checkpoints. It does

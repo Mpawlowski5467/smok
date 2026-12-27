@@ -28,6 +28,16 @@ def _bundled():
     return frozenset(name for name in names if isinstance(name, str) and name)
 
 
+def secret_file(name):
+    """Whether one part of a path is the usual name of a file or folder that holds secrets."""
+    name = name.casefold()
+    return (
+        name.startswith(".env")
+        or name in {".ssh", ".aws", ".gnupg", "credentials.json"}
+        or name.endswith((".pem", ".key", ".p12", ".pfx"))
+    )
+
+
 def protect(*names):
     """Register environment variable names that hold model-provider credentials."""
     _protected.update(name for name in names if isinstance(name, str) and name)

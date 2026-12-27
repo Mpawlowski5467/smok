@@ -311,8 +311,9 @@ with named models in the supplied config, or one explicitly selected model.
 
 By default, every turn captures before/after snapshots in a separate Git object
 store under `.smok/checkpoints/`. Smok does not commit, stash, or reset your repository
-and does not change its Git index or HEAD. Pre-existing staged and dirty changes survive
-undo. `smok -C /path/to/repo --undo` also works without contacting a model.
+and does not change its Git index or HEAD. In the app you can
+[commit, push and open a pull request](gui.md#commit-push-and-open-a-pull-request)
+yourself. Pre-existing staged and dirty changes survive undo. `smok -C /path/to/repo --undo` also works without contacting a model.
 
 Undo preflights every changed path and refuses the operation if any differs from the
 end-of-turn snapshot. Files created during the turn are removed; deleted files and

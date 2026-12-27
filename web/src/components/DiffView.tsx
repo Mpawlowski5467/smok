@@ -59,7 +59,7 @@ export function EditBlock({ heading, children }: { heading: ReactNode; children:
 
 const states = { created: 'New file', deleted: 'Deleted', changed: '' };
 
-function FileChange({ file, open, note }: { file: DiffFile; open: boolean; note?: string }) {
+export function FileChange({ file, open, note }: { file: DiffFile; open: boolean; note?: string }) {
   return (
     <details className="file-change" open={open}>
       <summary>
@@ -94,6 +94,23 @@ function FileChange({ file, open, note }: { file: DiffFile; open: boolean; note?
   );
 }
 
+/** One entry per file, also for those the diff has no text for. */
+export function changedFiles(diff: string, paths: string[], only?: string[]): DiffFile[] {
+  const parsed = parseDiff(diff).filter((file) => !only || only.includes(file.path));
+  const shown = new Set(parsed.map((file) => file.path));
+  const rest = paths
+    .filter((path) => !shown.has(path))
+    .map((path): DiffFile => ({
+      path,
+      state: 'changed',
+      added: 0,
+      removed: 0,
+      notes: ['No text preview for this file.'],
+      sections: [],
+    }));
+  return [...parsed, ...rest];
+}
+
 /** Every changed file. Files the diff has no text for are still listed by name. */
 export const FileChanges = memo(function FileChanges({
   diff,
@@ -108,21 +125,7 @@ export const FileChanges = memo(function FileChanges({
   /** A word about every file, beside its name. */
   note?: string;
 }) {
-  const files = useMemo(() => {
-    const parsed = parseDiff(diff).filter((file) => !only || only.includes(file.path));
-    const shown = new Set(parsed.map((file) => file.path));
-    const rest = paths
-      .filter((path) => !shown.has(path))
-      .map((path): DiffFile => ({
-        path,
-        state: 'changed',
-        added: 0,
-        removed: 0,
-        notes: ['No text preview for this file.'],
-        sections: [],
-      }));
-    return [...parsed, ...rest];
-  }, [diff, paths, only]);
+  const files = useMemo(() => changedFiles(diff, paths, only), [diff, paths, only]);
   // A long list starts folded, so the file names can be read first.
   return files.map((file, index) =>
     file.path || file.sections.length ? (

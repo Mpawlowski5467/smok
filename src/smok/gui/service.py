@@ -714,6 +714,8 @@ class Service:
         self.history_cache = {}
         self.receipt_cache = {}
         self.signatures = {}
+        # Folders whose files a commit is being made of right now.
+        self.committing = set()
         # Listings run in worker threads; this guards the cache they share.
         self.listing_lock = threading.Lock()
         self.checkpoint_cache = {}
@@ -748,6 +750,8 @@ class Service:
         self.require_available()
         if any(s.busy and (root is None or s.root == root) for s in self.sessions.values()):
             raise ValueError("Wait for the active action or stop it first.")
+        if self.committing if root is None else root in self.committing:
+            raise ValueError("Git is making a commit of these files. Try again in a moment.")
 
     async def refresh_session_context(self, session):
         """Refresh discovery between actions; never replace a model during an active turn."""

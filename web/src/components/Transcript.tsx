@@ -9,6 +9,8 @@ import {
   Columns2,
   Gauge,
   GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
   History,
   LoaderCircle,
   Minus,
@@ -18,14 +20,17 @@ import {
   Scissors,
   SlidersHorizontal,
   Undo2,
+  Upload,
   Zap,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { CodeBlock, CopyButton } from './CodeBlock';
+import { Names } from './Names';
 import { RequiredChecks } from './RequiredChecks';
 import { number, type Data, type SmokEvent } from '@/lib/api';
 import { asked, letter } from '@/lib/comparison';
 import { partialAcceptance } from '@/lib/diff';
+import { lastTurn } from '@/lib/git';
 import { repeatedStep, stepsSummary, stepWords, toolArguments } from '@/lib/steps';
 import { endingWords, ranOut } from '@/lib/task-state';
 import { recoveryRow } from '@/lib/turns';
@@ -518,6 +523,7 @@ const Row = memo(function Row({
         </div>
       </div>
     );
+  if (e.type === 'git_step') return <GitStepRow data={e.data} />;
   if (e.type === 'checkpoint_finished' && e.data.unrestorable?.length)
     return (
       <div role="status" className={'event-notice' + entrance}>
@@ -571,6 +577,49 @@ const Row = memo(function Row({
   return null;
 });
 
+/** A commit, a push or a pull request that the person made from Review. */
+export function GitStepRow({ data }: { data: Data }) {
+  const { step, commit, differs } = data;
+  return (
+    <div className="event-banner git-step-row">
+      {step === 'commit' ? (
+        <GitCommitHorizontal size={16} aria-hidden="true" />
+      ) : step === 'push' ? (
+        <Upload size={16} aria-hidden="true" />
+      ) : (
+        <GitPullRequest size={16} aria-hidden="true" />
+      )}
+      <div>
+        {step === 'commit' ? (
+          <>
+            You committed {plural(data.files, 'file')} to <code>{data.branch}</code>:{' '}
+            <code>{String(commit).slice(0, 7)}</code> {data.subject}
+            {!!differs?.length && (
+              <p>
+                What went in is not quite what you saw. A commit hook or another program changed{' '}
+                <Names names={differs} />.
+              </p>
+            )}
+          </>
+        ) : step === 'push' ? (
+          <>
+            You pushed {plural(data.commits, 'commit')} to <code>{data.branch}</code> on{' '}
+            {data.repository}.
+          </>
+        ) : (
+          <>
+            You opened{' '}
+            <a href={data.url} target="_blank" rel="noreferrer">
+              pull request #{data.number}
+            </a>{' '}
+            on {data.repository}: {data.title}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Events that are only heard of through the rows around them. */
 const shown = new Set([
   'history_restored',
@@ -583,6 +632,7 @@ const shown = new Set([
   'council_finished',
   'candidate_accepted',
   'checkpoint_restored',
+  'git_step',
   'checkpoint_unavailable',
   'repo_map_unavailable',
   'context_pruned',
@@ -811,7 +861,10 @@ export const Transcript = memo(function Transcript({
   // A message that failed has said so already; how it ended adds nothing to that.
   let failed = false;
   let calls: Data[] = [];
+  const later = lastTurn(visible);
   visible.forEach((event, index) => {
+    // These come below the result of the last message, not between it and its answer.
+    if (event.type === 'git_step' && index > later) return;
     if (event.type === 'turn_started') {
       failed = false;
       calls = [];

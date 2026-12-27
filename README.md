@@ -34,6 +34,7 @@ the approval workflow; it is separate from the live model evaluations.*
 | --- | --- |
 | **Code inspection and editing** | Numbered file reads, ripgrep search, Python/JS/TS repository maps, exact replacements or whole-file writes, and LSP diagnostics, definitions, and references. |
 | **Reviewable execution** | Plan/build modes, per-action approvals, scoped `AGENTS.md`, stale-read checks, unified diffs, self-review, and optional required checks against the final files. |
+| **Git and GitHub** | Commit, push, and open a pull request from Review, each with its own approval and with your own Git identity, hooks and sign-in. |
 | **Recovery** | Shadow Git checkpoints, conflict-aware undo, persisted sessions, resume, and retention of partial work when a turn stops. |
 | **Context and budgets** | File pins, context inspection, structured compaction, editable handoffs, token/cost accounting, and request, turn, and time limits. |
 | **Model controls** | Local and hosted API adapters, connected Codex/Claude subscriptions in the same chat, configurable endpoints, prompt/tool/edit presets, optional reasoning and sampling controls, and explicit profile export. |
