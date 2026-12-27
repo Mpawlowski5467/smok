@@ -85,22 +85,27 @@ export function unseenChange(section: DiffSection): DiffLine['only'] {
   return changed.every((line) => line.only === 'line ending') ? 'line ending' : 'spaces';
 }
 
-/** Whether two diffs of one file change the same lines: exactly, or but for spaces. */
-export function sameChange(first: string, second: string): 'same' | 'spaces' | undefined {
+/** Whether two diffs of one file change the same lines: exactly, or but for what it names. */
+export function sameChange(first: string, second: string): 'same' | DiffLine['only'] {
   const [one, two] = [first, second].map((diff) =>
     parseDiff(diff)
       .flatMap((file) => file.sections)
       .flatMap((section) => section.lines)
       .filter((line) => line.sign !== ' '),
   );
-  const exact = (lines: DiffLine[]) => lines.map((line) => line.sign + line.text).join('\n');
-  if (exact(one) === exact(two)) return one.length ? 'same' : undefined;
-  const seen = (lines: DiffLine[]) =>
-    lines
-      .filter((line) => !line.only && bare(line.text))
-      .map((line) => line.sign + bare(line.text))
-      .join('\n');
-  return seen(one) && seen(one) === seen(two) ? 'spaces' : undefined;
+  const alike = (seen: (line: DiffLine) => string | undefined) => {
+    const [before, now] = [one, two].map((lines) =>
+      lines.flatMap((line) => {
+        const text = seen(line);
+        return text === undefined ? [] : [line.sign + text];
+      }),
+    );
+    return !!before.length && before.join('\n') === now.join('\n');
+  };
+  if (alike((line) => line.text + (line.unended ? '\n\\' : ''))) return 'same';
+  if (alike((line) => (line.only === 'line ending' ? undefined : line.text.replace(/\r$/, ''))))
+    return 'line ending';
+  if (alike((line) => (line.only ? undefined : bare(line.text) || undefined))) return 'spaces';
 }
 
 const checkpointHeading = /^Checkpoint \d+ \((changes|undo)\)$/;

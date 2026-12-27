@@ -69,6 +69,7 @@ class Session:
         self.journal = Journal(root, resume=resume)
         self.id = self.journal.id
         self.events = deque(maxlen=400)
+        self.last_event = 0
         self.listeners = set()
         self.pending = {}
         self.task = None
@@ -176,6 +177,7 @@ class Session:
         if self.verification_recorder is not None:
             self.verification_recorder.observe(event)
         append_event(self.events, event)
+        self.last_event += 1
         if self.title == "New session":
             if event.type == "turn_started":
                 self.title = event.data.get("prompt", "New session")[:90]
@@ -185,7 +187,9 @@ class Session:
             self.verification["completion"] = event.data.get("reason")
         elif event.type == "error":
             self.verification["completion"] = "error"
-        packet = event.to_dict()
+        # A full view says up to which number it has the events, so that a page does not add
+        # those again that were still in its queue when the view was made.
+        packet = {**event.to_dict(), "number": self.last_event}
         for queue in tuple(self.listeners):
             if queue.full():
                 # A slow client receives a fresh snapshot instead of silently missing grants.
@@ -299,7 +303,7 @@ class Session:
             "owned": True,
             "busy": self.busy,
             "state": agent.state(messages=not metadata),
-            **({} if metadata else {"events": list(self.events)}),
+            **({} if metadata else {"events": list(self.events), "last_event": self.last_event}),
             "pending": [p[1] for p in self.pending.values()],
             "context": agent.last_context if self.busy and agent.last_context else context,
             "checkpoints": self.service.checkpoint_rows(self.root),

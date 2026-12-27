@@ -421,10 +421,39 @@ test('changes that are only spaces can be seen, and so can one that was turned d
   await expect(card(page)).toHaveCount(0);
   ask('approval-2', 'edit-2', '');
   await expect(card(page)).toContainText(
-    'You turned down this same change before. Only spaces are different now.',
+    'You turned down nearly the same change before. Only spaces or line breaks are different now.',
   );
   await page.screenshot({ path: testInfo.outputPath('again.png'), animations: 'disabled' });
   session.emit('approval_closed', { request_id: 'approval-2' });
+  await expect(card(page)).toHaveCount(0);
+
+  // The first one left out the last line break, and the next one puts it back as asked.
+  const ends = (rest: string) =>
+    `--- a/README.md\n+++ b/README.md\n@@ -9 +9,2 @@\n Run the tests.\n+Not even twice.\n${rest}`;
+  const unended = '\\ No newline at end of file\n';
+  const sentence = (request: string, id: string, rest: string) =>
+    session.emit(
+      'approval_pending',
+      proposal(request, { id, path: 'README.md', diff: ends(rest), hunks: 1, workspace: '/p' }),
+    );
+  const refuse = async (request: string, id: string) => {
+    session.emit('permission_resolved', { id, approved: false, source: 'user' });
+    session.emit('approval_closed', { request_id: request });
+    await expect(card(page)).toHaveCount(0);
+  };
+  sentence('approval-ends-1', 'edit-ends-1', unended);
+  await expect(panel(page)).toContainText('no line break at the end');
+  await expect(card(page)).not.toContainText('You turned down');
+  await refuse('approval-ends-1', 'edit-ends-1');
+  sentence('approval-ends-2', 'edit-ends-2', '');
+  await expect(card(page)).toContainText(
+    'You turned down nearly the same change before. Only line endings are different now.',
+  );
+  await page.screenshot({ path: testInfo.outputPath('line-break.png'), animations: 'disabled' });
+  await refuse('approval-ends-2', 'edit-ends-2');
+  sentence('approval-ends-3', 'edit-ends-3', '');
+  await expect(card(page)).toContainText('You turned down this same change before.');
+  session.emit('approval_closed', { request_id: 'approval-ends-3' });
   await expect(card(page)).toHaveCount(0);
 
   // Another change to the same file has not been turned down.

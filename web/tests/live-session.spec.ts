@@ -57,3 +57,38 @@ test('a reply read before a turn started cannot mark it idle when it lands late'
   await composer.fill('Then run the tests.');
   await expect(page.getByRole('button', { name: 'Send next', exact: true })).toBeEnabled();
 });
+
+test('steps that were still on their way when everything was sent again show once', async ({
+  page,
+}, testInfo) => {
+  const session = await liveSession(page);
+  const change = '--- a/stock.py\n+++ b/stock.py\n@@ -1 +1,2 @@\n pack\n+expiry\n';
+  const steps = [
+    { type: 'turn_started', data: { prompt: 'Add an expiry date.' } },
+    { type: 'text_delta', data: { text: 'I add the field to the class.' } },
+    {
+      type: 'tool_call',
+      data: { id: 'edit-1', name: 'edit_file', arguments: '{"path":"stock.py"}' },
+    },
+    { type: 'diff', data: { id: 'edit-1', path: 'stock.py', diff: change } },
+    { type: 'tool_result', data: { id: 'edit-1', name: 'edit_file', content: 'Wrote it.' } },
+  ];
+  session.snapshot(steps, true, 9);
+  // These are the last part of the text and what came after it, up to number 9.
+  session.emit('text_delta', { text: 'field to the class.' }, 6);
+  steps.slice(2).forEach(({ type, data }, index) => session.emit(type, data, 7 + index));
+  session.emit('text_delta', { text: 'The date is in.' }, 10);
+  const conversation = page.getByRole('log');
+  await expect(conversation).toContainText('The date is in.');
+  await expect(conversation.getByText('field to the class.')).toHaveCount(1);
+  await expect(conversation.getByText('Changed', { exact: true })).toHaveCount(1);
+  // Review opens by itself with the first change.
+  await expect(page.locator('.edit-block')).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('once.png'), animations: 'disabled' });
+
+  // The end of the turn counts, also when the step itself was sent before.
+  session.snapshot([...steps, { type: 'turn_finished', data: { reason: 'complete' } }], true, 12);
+  session.emit('turn_finished', { reason: 'complete' }, 11);
+  session.emit('idle', {}, 12);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+});
