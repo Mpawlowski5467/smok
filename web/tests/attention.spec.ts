@@ -213,7 +213,7 @@ test('a request that ran out of time is not called a refusal', async ({ page }, 
       unanswered: true,
     });
     session.emit('approval_closed', { request_id: 'ask-' + id });
-    session.emit('tool_result', { id, content: 'No answer in time.', is_error: true });
+    session.emit('tool_result', { id, content: 'Permission denied.', is_error: true });
   };
   const change = {
     name: 'edit_file',

@@ -26,14 +26,7 @@ from smok.journal import Journal
 from smok.models.base import ModelAdapter, ModelError
 from smok.models.context_limits import apply_context_limits, token_limit
 from smok.models.profiles import ModelConfig
-from smok.permissions import (
-    NO_ANSWER,
-    Approver,
-    PermissionPolicy,
-    TurnedDown,
-    Unanswered,
-    deny,
-)
+from smok.permissions import Approver, PermissionPolicy, TurnedDown, Unanswered, deny
 from smok.reliability import (
     TurnDeadlineExceeded,
     deadline_guidance,
@@ -1338,7 +1331,7 @@ class Agent:
                 except _Finished:
                     pass
                 except (ToolError, OSError, UnicodeError, ValueError) as exc:
-                    text = NO_ANSWER if unanswered else str(exc)
+                    text = str(exc)
                     if direction:
                         text += (
                             "\nThe user turned this down and said what to do instead: " + direction
@@ -1363,6 +1356,7 @@ class Agent:
                         "name": call.name,
                         "content": result.content,
                         "is_error": result.is_error,
+                        **({"unanswered": True} if unanswered else {}),
                     },
                 )
                 if self.stall_threshold:

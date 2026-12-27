@@ -142,7 +142,7 @@ describe('Transcript', () => {
     const step = (id: string, permission: SmokEvent['data']): SmokEvent[] => [
       { type: 'tool_call', data: { id, name: 'run_shell', arguments: '{"command":"ls"}' } },
       { type: 'permission_resolved', data: { id, approved: false, ...permission } },
-      { type: 'tool_result', data: { id, content: 'No answer in time.', is_error: true } },
+      { type: 'tool_result', data: { id, content: 'Permission denied.', is_error: true } },
     ];
     const missed = step('a', { source: 'no answer in time', unanswered: true });
     await show(<Transcript events={missed} pending={pending} />);

@@ -24,17 +24,15 @@ class TurnedDown:
 
 
 class Unanswered:
-    """Nobody answered in time. It is false too, so nothing is done, but no person said no."""
+    """Nobody answered in time. It is false too, so nothing is done, but no person said no.
+
+    Events carry it for the person. The model reads the same as after a refusal: told that
+    nobody answered, a local model repeated its requests and then said the work was done.
+    """
 
     def __bool__(self):
         return False
 
-
-NO_ANSWER = (
-    "No answer in time. Nobody answered this request, so it was not done. The user did not "
-    "turn it down. Do not ask for it again in this turn. Do what you can without it, then say "
-    "what still needs their approval."
-)
 
 Approver = Callable[["PreparedTool"], Awaitable[bool | Literal["always"] | TurnedDown | Unanswered]]
 

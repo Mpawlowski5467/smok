@@ -73,7 +73,7 @@ class Session:
         self.last_event = 0
         self.listeners = set()
         self.pending = {}
-        # When each of them counts as refused.
+        # Until when each of them waits for an answer.
         self.deadlines = {}
         self.task = None
         self.title = "New session"

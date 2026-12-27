@@ -232,9 +232,9 @@ the top of the conversation, and the list is grouped by what matters first:
   IDs; stale IDs cannot grant a later action.
 - A request waits for ten minutes, also while the page is closed or reconnecting. The card
   says so when two minutes are left. Without an answer nothing is done, and the step shows
-  **No answer in time**, not **Not allowed**. The model is told that nobody answered and
-  that this was no refusal. It goes on without that step and doesn't ask for the same thing
-  again until your next message, so tell Smok if you still want it.
+  **No answer in time**, not **Not allowed**. The model reads the same as after a refusal.
+  It goes on without that step and doesn't ask for the same thing again until your next
+  message, so tell Smok if you still want it.
 - A question from Smok appears above the message box once its turn is over. Answer it,
   or choose **Not now** and find it later under **Plans and notes**.
 

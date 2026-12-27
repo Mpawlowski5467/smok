@@ -12,7 +12,7 @@ from smok.loop import Agent, checkpoint_operation
 from smok.models import create_adapter
 from smok.models.base import ModelError
 from smok.models.profiles import resolve_model
-from smok.permissions import NO_ANSWER, PermissionPolicy, Unanswered
+from smok.permissions import PermissionPolicy, Unanswered
 from smok.python_runtime import inherit_runtime
 from smok.state import state_path, write_json
 from smok.team.config import EDIT_TOOLS, READ_TOOLS, TeamConfig
@@ -224,10 +224,9 @@ class Team:
         try:
             output = await agent.tools.execute(prepared, approved=approved)
         except (ToolError, OSError, ValueError) as exc:
-            content = NO_ANSWER if unanswered else str(exc)
-            self.emit(Event("tool_result", {**data, "content": content, "is_error": True}))
             if unanswered:
-                raise ToolError(content) from exc
+                data["unanswered"] = True
+            self.emit(Event("tool_result", {**data, "content": str(exc), "is_error": True}))
             raise
         self.emit(Event("tool_result", {**data, "content": output, "is_error": False}))
         return output

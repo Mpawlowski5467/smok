@@ -11,7 +11,6 @@ from pathlib import Path
 from uuid import uuid4
 
 from smok.evidence import valid_signature
-from smok.permissions import NO_ANSWER
 from smok.required_checks import validate_checks
 from smok.state import state_path, write_json
 from smok.workbench.outcomes import SUCCESSFUL, UNSUCCESSFUL, outcome
@@ -612,10 +611,10 @@ class Workbench:
                     status = "failed" if failed else "completed"
                     if failed and content.startswith("Timed out after"):
                         status = "timed_out"
+                    elif failed and data.get("unanswered"):
+                        status = "unanswered"
                     elif failed and content.lower().startswith("permission denied"):
                         status = "denied"
-                    elif failed and content.startswith(NO_ANSWER):
-                        status = "unanswered"
                     item.update(status=status, summary=content[:1000])
                     transition = item.get("edit_transition")
                     if not failed and transition:

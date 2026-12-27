@@ -12,7 +12,7 @@ from test_required_checks import command, run, statuses
 
 from smok.extensions.workflows import connect_mcp
 from smok.gui.verification import VerificationRecorder, load_report, save_report
-from smok.permissions import NO_ANSWER, Unanswered
+from smok.permissions import Unanswered
 from smok.tools.files import ToolError
 from smok.types import Event
 from smok.workbench.lab import Lab
@@ -20,6 +20,7 @@ from smok.workbench.outcomes import outcome
 from smok.workbench.store import Workbench
 
 IDENTIFIER = "20261227T120000Z-abcdef12"
+REFUSED = "Permission denied. Do not retry this action without user direction."
 
 
 def nobody(asked):
@@ -34,7 +35,7 @@ def of(events, kind):
     return [event.data for event in events if event.type == kind]
 
 
-async def test_the_model_hears_that_nobody_answered_and_does_not_wait_twice(tmp_path):
+async def test_a_missed_request_is_marked_for_the_person_and_not_waited_for_twice(tmp_path):
     asked = []
     shell = [call("run_shell", {"command": "touch made", "timeout_seconds": 5}), STOP]
     again = [call("run_shell", {"command": "touch made"}), STOP]
@@ -46,8 +47,9 @@ async def test_the_model_hears_that_nobody_answered_and_does_not_wait_twice(tmp_
     assert second["unanswered"] is True and second["source"] == "no answer earlier in this turn"
     assert len(asked) == 1 and not (tmp_path / "made").exists()
     for result in of(events, "tool_result"):
-        assert result["is_error"] and result["content"] == NO_ANSWER
-    assert "did not turn it down" in NO_ANSWER
+        # The model reads a plain refusal. With other words it said that the work was done.
+        assert result["is_error"] and result["content"] == REFUSED
+        assert result["unanswered"] is True
     # A new message may ask again.
     _ = [e async for e in coder.run("Now make it")]
     assert len(asked) == 2
@@ -61,7 +63,8 @@ async def test_a_real_refusal_is_told_as_before(tmp_path):
     events = [e async for e in coder.run("Go")]
     (resolved,) = of(events, "permission_resolved")
     assert "unanswered" not in resolved and resolved["source"] == "user"
-    assert of(events, "tool_result")[0]["content"].startswith("Permission denied.")
+    (result,) = of(events, "tool_result")
+    assert result["content"] == REFUSED and "unanswered" not in result
 
 
 async def test_a_required_check_that_nobody_allowed_in_time_did_not_fail(tmp_path):
@@ -114,11 +117,12 @@ async def test_a_helper_and_a_command_of_its_own_say_it_too(tmp_path):
     coder.approver = nobody([])
     seen = []
     team.emit = seen.append
-    with pytest.raises(ToolError, match="No answer in time"):
+    with pytest.raises(ToolError, match="Permission denied"):
         await team.action(coder, "run_shell", {"command": "true"})
     (resolved,) = of(seen, "permission_resolved")
     assert resolved["unanswered"] is True and resolved["approved"] is False
-    assert of(seen, "tool_result")[0]["content"] == NO_ANSWER
+    (result,) = of(seen, "tool_result")
+    assert result["content"] == REFUSED and result["unanswered"] is True
     assert prepared(coder.tools, "run_shell", command="true").requires_approval
     await coder.tools.close()
 
@@ -152,7 +156,7 @@ def test_the_plan_does_not_count_it_as_done(tmp_path):
     identifier = workbench.start("session", "prompt", {"prompt": "Run a command"})
     step = {"id": "call", "name": "run_shell", "arguments": json.dumps({"command": "check"})}
     workbench.observe(identifier, Event("tool_call", step))
-    missed = {"id": "call", "content": NO_ANSWER, "is_error": True}
+    missed = {"id": "call", "content": REFUSED, "is_error": True, "unanswered": True}
     workbench.observe(identifier, Event("tool_result", missed))
     task = workbench.finish(identifier, {"completion": "complete"})["tasks"][0]
     assert task["activity"][0]["status"] == "unanswered"

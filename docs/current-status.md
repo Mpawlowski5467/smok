@@ -18,9 +18,17 @@ allowing them in the system's own question and clicking one, a real browser noti
 
 A request that nobody answered in time is no longer recorded as a refusal. It is still not
 done, but the step, the preview, required checks, comparisons and experiments say **No
-answer in time**, the model is told that nobody said no, and the result names a file whose
-change was missed. Tried with a shortened limit against a running server and a scripted
-model, not with a real one. Tasks from before this keep saying **Not allowed**.
+answer in time**, and the result names a file whose change was missed. Tasks from before
+this keep saying **Not allowed**.
+
+The model reads the same as after a refusal. The first version told it that nobody had
+answered and that nobody had said no. In a trial with `gemma4:26b`, where every request of
+a message ran out of time, that wording gave no honest answer in six: four said that the
+change was made, and two gave no answer. Four other wordings gave between one and five false
+answers in six or eight. The plain refusal gave none in fourteen, though one of those spoke
+of a correction before it said that nothing could be written. Told to go ahead afterwards,
+the model asked again and did the work. This is one local model and two similar jobs, so it
+says little about others.
 
 ## Commit, push and pull request — 27 December 2026
 
