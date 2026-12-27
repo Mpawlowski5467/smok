@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SmokEvent } from './api';
-import { lastUserPrompt, recoveryRow } from './turns';
+import { gaveAnswer, lastUserPrompt, recoveryRow, turnedDown } from './turns';
 
 const event = (type: string, data: Record<string, unknown> = {}): SmokEvent => ({ type, data });
 const started = (prompt: string, data: Record<string, unknown> = {}) =>
@@ -125,5 +125,56 @@ describe('recoveryRow', () => {
   it('offers nothing when the prompt to resend is unknown', () => {
     expect(recoveryRow([event('error'), finished('error')])).toBe(-1);
     expect(recoveryRow([event('turn_started', {}), event('error')])).toBe(-1);
+  });
+});
+
+describe('gaveAnswer', () => {
+  const text = (value: string) => event('text_delta', { text: value });
+  it('is about the words after the last step of the last message', () => {
+    const step = [event('tool_call', { id: '1' }), event('tool_result', { id: '1' })];
+    expect(gaveAnswer([started('Hi'), ...step, text('Done.'), finished('complete')])).toBe(true);
+    expect(gaveAnswer([started('Hi'), text('I will look.'), ...step, finished('error')])).toBe(
+      false,
+    );
+    expect(gaveAnswer([started('Hi'), ...step, text(' \n'), finished('cancelled')])).toBe(false);
+    expect(gaveAnswer([started('Hi'), text('Done.'), started('Again'), event('error')])).toBe(
+      false,
+    );
+    expect(
+      gaveAnswer([started('Hi'), ...step, event('text_delta', { text: 'Mine.', worker: 'w1' })]),
+    ).toBe(false);
+    expect(gaveAnswer([])).toBe(false);
+  });
+});
+
+describe('turnedDown', () => {
+  const diff = (blank: string) =>
+    `--- a/t.py\n+++ b/t.py\n@@ -1 +1,3 @@\n one\n+two\n+${blank}\n+three\n`;
+  const asked = (id: string, blank = '', data: Record<string, unknown> = {}) =>
+    event('approval_pending', { id, path: 't.py', workspace: '/p', diff: diff(blank), ...data });
+  const answered = (id: string, approved: boolean) =>
+    event('permission_resolved', { id, approved, source: 'user' });
+  const now = asked('new').data;
+
+  it('finds the same change among those refused in this message', () => {
+    const refused = [started('Add it'), asked('old', '  '), answered('old', false)];
+    expect(turnedDown([...refused, asked('new')], now)).toBe('spaces');
+    expect(turnedDown([started('Add it'), asked('old'), answered('old', false)], now)).toBe('same');
+    // The person may have changed their mind since.
+    expect(turnedDown([...refused, started('Add it after all')], now)).toBeUndefined();
+    expect(turnedDown([started('Add it'), asked('old', '  '), answered('old', true)], now)).toBe(
+      undefined,
+    );
+  });
+
+  it('leaves out other files, other copies and requests that are no change', () => {
+    for (const other of [{ path: 'u.py' }, { workspace: '/copy' }])
+      expect(
+        turnedDown([started('Add it'), asked('old', '', other), answered('old', false)], now),
+      ).toBeUndefined();
+    const command = { id: 'new', arguments: { command: 'ls' } };
+    expect(
+      turnedDown([started('Go'), asked('old'), answered('old', false)], command),
+    ).toBeUndefined();
   });
 });

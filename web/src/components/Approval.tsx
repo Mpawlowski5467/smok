@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, MessageSquareText, TriangleAlert, X } from 'lucide-react';
 import { Button } from './ui/button';
-import { DiffLines, EditBlock } from './DiffView';
+import { DiffLines, EditBlock, unseen } from './DiffView';
 import { Names } from './Names';
-import type { Data } from '@/lib/api';
+import type { Data, SmokEvent } from '@/lib/api';
 import { letter } from '@/lib/comparison';
 import { approvalDiffLimit, parseDiff, reviewableHunks } from '@/lib/diff';
+import { turnedDown } from '@/lib/turns';
+import { plural } from '@/lib/work';
 import './review.css';
 
 export type Decide = (
@@ -20,7 +22,7 @@ const none: ReadonlySet<number> = new Set();
  * The request that is waiting for an answer, and which of its edits are still ticked.
  * The card and the Review panel show the same request, so they share this state.
  */
-export function useApprovalReview(pending: Data[]) {
+export function useApprovalReview(pending: Data[], events: SmokEvent[]) {
   const item: Data | undefined = pending[0];
   const id: string = item?.request_id || '';
   const [skips, setSkips] = useState<{ id: string; edits: ReadonlySet<number> }>({
@@ -45,7 +47,8 @@ export function useApprovalReview(pending: Data[]) {
     const timer = setTimeout(() => setReady(id), 400);
     return () => clearTimeout(timer);
   }, [id]);
-  return { item, id, ready: ready === id, waiting: pending.length, edits, skipped, keep };
+  const again = useMemo(() => item && turnedDown(events, item), [events, item]);
+  return { item, id, ready: ready === id, waiting: pending.length, edits, skipped, keep, again };
 }
 export type ApprovalReview = ReturnType<typeof useApprovalReview>;
 
@@ -237,7 +240,7 @@ export function ApprovalActions({
 function Removes({ item }: { item: Data }) {
   const { names, more, lines } = item.removes as { names: string[]; more: number; lines: number };
   return (
-    <p className="approval-removes">
+    <p className="approval-warning">
       <TriangleAlert size={18} aria-hidden="true" />
       <span>
         {names.length ? (
@@ -268,10 +271,18 @@ export function ApprovalCard({
   changesVisible: boolean;
   onShowChanges: () => void;
 }) {
-  const { item, id, waiting, edits } = review;
+  const { item, id, waiting, edits, again } = review;
   // One of several models that are compared asks for its own copy, not for the project.
   const copy = /\/runs\/[^/]+\/candidate-(\d+)$/.exec(item?.workspace || '')?.[1];
   const cut = typeof item?.diff === 'string' && item.diff.length >= approvalDiffLimit;
+  const unseenLines = useMemo(
+    () =>
+      parseDiff(typeof item?.diff === 'string' ? item.diff : '')
+        .flatMap((file) => file.sections)
+        .flatMap((section) => section.lines)
+        .filter((line) => line.sign === '+' && line.only).length,
+    [item],
+  );
   return (
     <>
       <p className="screen-reader" role="status">
@@ -297,9 +308,20 @@ export function ApprovalCard({
                   : cut
                     ? 'This change is very long. Only its first part is shown under Changes.'
                     : 'The edit is shown under Changes.'}
+                {!!unseenLines &&
+                  ` On ${plural(unseenLines, 'line')} only spaces or line endings differ.`}
               </p>
             ) : (
               <Request item={item} />
+            )}
+            {again && (
+              <p className="approval-warning">
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>
+                  You turned down this same change before.
+                  {again === 'spaces' && ' Only spaces are different now.'}
+                </span>
+              </p>
             )}
             {item.removes && <Removes item={item} />}
             {item.diff && !item.asks_again && !item.approval_scope && (
@@ -368,10 +390,12 @@ export function PendingChange({
                     onChange={(event) => keep(index, event.target.checked)}
                   />
                   Edit {index + 1} of {edits}
-                  <span className="muted">line {section.start}</span>
+                  <span className="muted">
+                    {[unseen(section), `line ${section.start}`].filter(Boolean).join(' · ')}
+                  </span>
                 </label>
               ) : (
-                `Line ${section.start}`
+                [`Line ${section.start}`, unseen(section)].filter(Boolean).join(' · ')
               )
             }
           >

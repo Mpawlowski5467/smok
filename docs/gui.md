@@ -105,7 +105,8 @@ the top of the conversation, and the list is grouped by what matters first:
   the limit and offers **Raise the limit…**, up to 40 steps. If the model was repeating
   itself, it says instead which step it tried and how often.
 - The list includes sessions started in the terminal. Opening one shows it without taking
-  it from the terminal. **Continue here** works once the other owner has released it. For
+  it from the terminal. **Continue here** works once the other owner has released it. A
+  task that was never started opens ready to write in, also after Smok was closed. For
   the other direction, choose **Continue in the terminal** in the **…** menu at the top: it
   keeps the history, stops the task's background commands, and shows the command to run.
 - The **…** menu also holds **Share a read-only copy**, **Go back to a checkpoint** and
@@ -187,8 +188,8 @@ the top of the conversation, and the list is grouped by what matters first:
   signatures are never displayed.
 - When the work ends, a box says what came of it: how many files changed, whether the
   checks passed on the files as they are now, and what you can do next, such as **See the
-  change**, **Add a check** or **Undo it…**. A check that was never run is called that, not
-  failed.
+  change**, **Add a check** or **Undo it…**, which names the files first. A check that was
+  never run is called that, not failed.
 - Errors and interrupted turns offer **Try again**, which resends the last message, and
   **Change the model**. A past message offers **Edit in a copy**, which starts a copy of
   the project at the checkpoint before that message and puts the text back in the message
@@ -214,6 +215,10 @@ the top of the conversation, and the list is grouped by what matters first:
   or more separate edits, each has a checkbox and only the ticked ones are written. The
   model is told which were applied and must re-read the file before editing it again. A
   diff longer than 100,000 characters is reviewed as one piece.
+- Spaces at the end of a changed line are marked with dots. Where a line differs only in
+  spaces or in its line ending, the change says so beside it, and the card counts such
+  lines. When the model asks again in the same message for a change you turned down, and
+  only spaces are different, the card tells you.
 - **Always allow this file** holds for every task in the project, until you remove it
   under **Settings → Permissions**. Smok still asks before a change to that file that
   removes a function, method or class, or makes the file at least 20 lines shorter, and

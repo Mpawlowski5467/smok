@@ -16,6 +16,7 @@ import {
   type ProjectDraft as Draft,
   type QueuedMessage,
 } from '../lib/project-navigation';
+import { openTaskState } from '../lib/task-state';
 
 export type SessionScope = { id: string; revision: number };
 export type Attachment = { name: string; media_type: string; data: string };
@@ -23,6 +24,13 @@ export type Attachment = { name: string; media_type: string; data: string };
 export type LoadedHistory = { limit: number; more: boolean };
 const historySteps = [1200, 3600, 6000];
 const emptyDraft: Draft = { prompt: '', attachments: [], revision: 0 };
+
+/** Nobody has asked anything in this task yet. */
+const unstarted = (view: SessionView) =>
+  !view.truncated_events &&
+  !view.state?.messages?.length &&
+  openTaskState({ events: view.events || [], busy: view.busy, waiting: false, question: false })
+    .state === 'new';
 
 /** All async work is bound to a selection, including reselecting the same session. */
 export function useSessionWorkspace(
@@ -145,7 +153,14 @@ export function useSessionWorkspace(
     navigateRef.current = navigate;
   });
   const select = useCallback(
-    (id: string) => navigateRef.current(() => api<SessionView>('/sessions/' + id)),
+    (id: string) =>
+      navigateRef.current(async () => {
+        const saved = await api<SessionView>('/sessions/' + id);
+        if (saved.owned || !unstarted(saved)) return saved;
+        // Nothing in it can be looked at, so it opens ready to write in, as it was before
+        // Smok was restarted. Where that can't be done, the page still offers it.
+        return api<SessionView>('/sessions', 'POST', { resume: id }).catch(() => saved);
+      }),
     [],
   );
   const open = useCallback(

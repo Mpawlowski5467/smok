@@ -120,6 +120,28 @@ test('a finished task shows its result, in view, with what to do next', async ({
   await expect(
     page.getByRole('complementary', { name: 'Review', exact: true }).getByLabel('Proposed changes'),
   ).toContainText('+after');
+
+  // Undoing from here names the files, as it does in Review.
+  const undo = result.getByRole('button', { name: 'Undo it…', exact: true });
+  await expect(undo).toHaveCount(0);
+  session.keep({ checkpoints: [{ id: 1, changes: ['app.py', 'greeting.txt'] }] });
+  await undo.click();
+  const question = result.getByRole('group', { name: 'Undo these changes?' });
+  await expect(question).toContainText(
+    'These 2 files go back to how they were before checkpoint 1:',
+  );
+  await expect(question.locator('code')).toHaveText(['app.py', 'greeting.txt']);
+  await expect(question.getByRole('button')).toHaveText(['Yes, undo it', 'Keep it']);
+  await expect(question.getByRole('button').first()).toBeInViewport({ ratio: 1 });
+  await question.getByRole('button', { name: 'Keep it', exact: true }).click();
+  // A change made since by another task is not what this box is about.
+  session.keep({
+    checkpoints: [
+      { id: 1, changes: ['app.py'] },
+      { id: 2, changes: ['other.py'] },
+    ],
+  });
+  await expect(undo).toHaveCount(0);
 });
 
 /** Lets the test say what came of the last message. */
@@ -208,6 +230,17 @@ test('a change that was never written is named in the result', async ({ page }) 
   await expect(result).toContainText('No files changed.');
   await expect(result).toContainText('Smok’s last changes to a.py and b.py were never written');
   await expect(result.getByRole('button')).toHaveCount(0);
+
+  // It stopped among its steps, so there is no answer that could say otherwise.
+  session.start('Then only the first.');
+  await expect(state(page)).toHaveText('Working');
+  session.emit('text_delta', { text: 'I will change a.py.' });
+  session.emit('tool_call', { id: 'edit-1', name: 'edit_file', arguments: '{"path":"a.py"}' });
+  session.emit('tool_result', { id: 'edit-1', content: 'old_text was not found', is_error: true });
+  session.finish('iteration_limit');
+  await expect(state(page)).toHaveText('Not finished');
+  await expect(result).toContainText('were never written.');
+  await expect(result).not.toContainText('whatever its answer says');
 });
 
 test('a check from an earlier message is not called a choice of the model', async ({ page }) => {
@@ -246,8 +279,12 @@ test('a message that ran out of steps leads to where the limit is set', async ({
   await expect(end).toContainText('The limit is 12 now.');
   await end.getByRole('button', { name: 'Raise the limit…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Limits for this task' });
-  await expect(dialog.getByLabel('Steps for one message')).toHaveValue('12');
-  await dialog.getByLabel('Steps for one message').fill('30');
+  const steps = dialog.getByLabel('Steps for one message');
+  await expect(steps).toHaveValue('12');
+  // It is what the window was opened for, so typing replaces it at once.
+  await expect(steps).toBeFocused();
+  await page.keyboard.type('30');
+  await expect(steps).toHaveValue('30');
   await dialog.getByRole('button', { name: 'Set limits', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(end).toContainText('The limit is 30 now.');

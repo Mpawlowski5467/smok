@@ -1,4 +1,5 @@
 import type { Data, SmokEvent } from './api';
+import { sameChange } from './diff';
 
 const alerts = ['error', 'budget_exhausted', 'turn_time_limit'];
 const userTurn = (event: SmokEvent) =>
@@ -25,6 +26,38 @@ export function lastUserPrompt(
         .map(({ media_type, data }: Data) => ({ media_type, data })),
     };
   }
+}
+
+/** Whether the person already refused this change in this message, exactly or but for spaces. */
+export function turnedDown(events: SmokEvent[], item: Data): ReturnType<typeof sameChange> {
+  if (typeof item.diff !== 'string') return;
+  const refused = new Set<string>();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const { type, data } = events[i];
+    if (data.worker) continue;
+    if (userTurn(events[i])) return;
+    if (type === 'permission_resolved' && data.approved === false) refused.add(data.id);
+    else if (
+      type === 'approval_pending' &&
+      refused.has(data.id) &&
+      data.path === item.path &&
+      data.workspace === item.workspace
+    ) {
+      const same = sameChange(String(data.diff), item.diff);
+      if (same) return same;
+    }
+  }
+}
+
+/** Whether the last message ended with words from the model, and not in the middle of its steps. */
+export function gaveAnswer(events: SmokEvent[]): boolean {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const { type, data } = events[i];
+    if (data.worker) continue;
+    if (type === 'text_delta' && String(data.text || '').trim()) return true;
+    if (type === 'tool_result' || type === 'tool_call' || userTurn(events[i])) return false;
+  }
+  return false;
 }
 
 /**

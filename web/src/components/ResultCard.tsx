@@ -6,6 +6,7 @@ import type { RequiredCheck, VerificationReport } from '@/lib/api';
 import type { TaskState } from '@/lib/task-state';
 import { plural } from '@/lib/work';
 import { Names } from './Names';
+import { UndoQuestion, type UndoTarget } from './UndoQuestion';
 import './result-card.css';
 
 const titles: Partial<Record<TaskState, string>> = {
@@ -62,8 +63,9 @@ export const testOrigin = (
 export function ResultCard({
   state,
   report,
+  answered,
   kept,
-  canUndo,
+  undoTarget,
   editable,
   onShown,
   onSee,
@@ -73,9 +75,12 @@ export function ResultCard({
 }: {
   state: TaskState;
   report: VerificationReport;
+  /** The last message ended with words of its own, which can claim more than was done. */
+  answered: boolean;
   /** Commands of the checks this project keeps. */
   kept?: string[];
-  canUndo: boolean;
+  /** What an undo would take back. It is only offered here if that is this change. */
+  undoTarget?: UndoTarget;
   editable: boolean;
   /** Called when the card has come up or changed, so that it can be kept in sight. */
   onShown: () => void;
@@ -85,8 +90,9 @@ export function ResultCard({
   /** Absent where a check can't be added now. */
   onAddCheck?: (command?: string) => void;
 }) {
-  const [asking, setAsking] = useState(false);
-  useEffect(onShown, [onShown, state, report]);
+  const [asking, setAsking] = useState<number>();
+  // Asking makes it longer, and the answer must not end up below the message box.
+  useEffect(onShown, [onShown, state, report, asking]);
   const files = report.changed_files.length;
   const checks = (report.required_checks || []).map((check) => check.command);
   const own = checks.length ? undefined : ownTest(report.checks);
@@ -147,25 +153,20 @@ export function ResultCard({
           <span>
             {unmade.length === 1 ? 'Smok’s last change to ' : 'Smok’s last changes to '}
             <Names names={unmade} />
-            {unmade.length === 1 ? ' was' : ' were'} never written, whatever its answer says.
+            {unmade.length === 1 ? ' was' : ' were'} never written
+            {answered && ', whatever its answer says'}.
           </span>
         </p>
       )}
-      {asking ? (
-        <div className="button-row" role="group" aria-label="Undo this change?">
-          <Button
-            disabled={!editable}
-            onClick={async () => {
-              setAsking(false);
-              await onUndo();
-            }}
-          >
-            Yes, undo it
-          </Button>
-          <Button variant="ghost" onClick={() => setAsking(false)}>
-            Keep it
-          </Button>
-        </div>
+      {asking !== undefined && asking === undoTarget?.change.id ? (
+        <UndoQuestion
+          target={undoTarget}
+          confirm="Yes, undo it"
+          keep="Keep it"
+          disabled={!editable}
+          undo={onUndo}
+          onClose={() => setAsking(undefined)}
+        />
       ) : (
         <div className="button-row">
           {!!checks.length && !['checked', 'undone'].includes(state) && (
@@ -187,8 +188,12 @@ export function ResultCard({
               {own ? 'Make it a check' : 'Add a check'}
             </Button>
           )}
-          {!!files && canUndo && state !== 'undone' && (
-            <Button variant="outline" disabled={!editable} onClick={() => setAsking(true)}>
+          {!!files && undoTarget && !undoTarget.older && state !== 'undone' && (
+            <Button
+              variant="outline"
+              disabled={!editable}
+              onClick={() => setAsking(undoTarget.change.id)}
+            >
               <Undo2 size={18} aria-hidden="true" />
               Undo it…
             </Button>

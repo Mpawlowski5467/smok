@@ -38,6 +38,8 @@ export type DiffLine = {
   number?: number;
   /** The file ends here without a line break. */
   unended?: boolean;
+  /** The line stands on the other side too, and only this about it is different. */
+  only?: 'spaces' | 'line ending';
 };
 export type DiffSection = { start: number; lines: DiffLine[] };
 export type DiffFile = {
@@ -51,6 +53,55 @@ export type DiffFile = {
   notes: string[];
   sections: DiffSection[];
 };
+
+const bare = (text: string) => text.replace(/\s+/g, '');
+
+/** Marks lines that are taken out and put back with nothing but other spaces. */
+function markSpaces(lines: DiffLine[]) {
+  for (let i = 0; i < lines.length; i++) {
+    let added = i;
+    while (lines[added]?.sign === '-') added += 1;
+    let end = added;
+    while (lines[end]?.sign === '+') end += 1;
+    let from = i;
+    for (const line of lines.slice(added, end)) {
+      const at = lines
+        .slice(from, added)
+        .findIndex((old) => old.text !== line.text && bare(old.text) === bare(line.text));
+      if (at < 0) continue;
+      const old = lines[from + at];
+      const ending = old.text.replace(/\r$/, '') === line.text.replace(/\r$/, '');
+      old.only = line.only = ending ? 'line ending' : 'spaces';
+      from += at + 1;
+    }
+    i = Math.max(i, end - 1);
+  }
+}
+
+/** What a section changes, if that can't be seen in it. */
+export function unseenChange(section: DiffSection): DiffLine['only'] {
+  const changed = section.lines.filter((line) => line.sign !== ' ');
+  if (!changed.length || changed.some((line) => !line.only)) return;
+  return changed.every((line) => line.only === 'line ending') ? 'line ending' : 'spaces';
+}
+
+/** Whether two diffs of one file change the same lines: exactly, or but for spaces. */
+export function sameChange(first: string, second: string): 'same' | 'spaces' | undefined {
+  const [one, two] = [first, second].map((diff) =>
+    parseDiff(diff)
+      .flatMap((file) => file.sections)
+      .flatMap((section) => section.lines)
+      .filter((line) => line.sign !== ' '),
+  );
+  const exact = (lines: DiffLine[]) => lines.map((line) => line.sign + line.text).join('\n');
+  if (exact(one) === exact(two)) return one.length ? 'same' : undefined;
+  const seen = (lines: DiffLine[]) =>
+    lines
+      .filter((line) => !line.only && bare(line.text))
+      .map((line) => line.sign + bare(line.text))
+      .join('\n');
+  return seen(one) && seen(one) === seen(two) ? 'spaces' : undefined;
+}
 
 const checkpointHeading = /^Checkpoint \d+ \((changes|undo)\)$/;
 const sectionHeader = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
@@ -132,5 +183,6 @@ export function parseDiff(diff: string): DiffFile[] {
     else files.push({ ...blank(path), notes: [row] });
     file = section = undefined;
   }
+  for (const { sections } of files) for (const { lines } of sections) markSpaces(lines);
   return files;
 }

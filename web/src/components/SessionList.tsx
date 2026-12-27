@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Info, RotateCcw, Trash2 } from 'lucide-react';
 import { api, type Data } from '@/lib/api';
@@ -52,6 +52,27 @@ function Summary({ session, brief = false }: { session: Data; brief?: boolean })
         {session.modelLabel ? ` · ${session.modelLabel}` : ''}
       </small>
     </>
+  );
+}
+
+/** Beside its row, and as tall as its text: it moves up where the window would cut it off. */
+function Preview({ row, top, left }: { row: Data; top: number; left: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(top);
+  useLayoutEffect(() => {
+    const height = box.current!.getBoundingClientRect().height;
+    setFits(Math.max(12, Math.min(top, window.innerHeight - height - 12)));
+  }, [row, top]);
+  return (
+    <div
+      ref={box}
+      id="chat-summary-preview"
+      role="tooltip"
+      className="chat-summary-preview"
+      style={{ top: fits, left }}
+    >
+      <Summary session={row} brief />
+    </div>
   );
 }
 
@@ -145,7 +166,7 @@ export function SessionList({
     setPreview({
       row,
       persistent,
-      top: Math.max(12, Math.min(rect.top, window.innerHeight - 340)),
+      top: rect.top,
       left: Math.max(12, Math.min(rect.right + 10, window.innerWidth - width - 12)),
     });
   };
@@ -239,14 +260,7 @@ export function SessionList({
       )}
       {preview &&
         createPortal(
-          <div
-            id="chat-summary-preview"
-            role="tooltip"
-            className="chat-summary-preview"
-            style={{ top: preview.top, left: preview.left }}
-          >
-            <Summary session={preview.row} brief />
-          </div>,
+          <Preview row={preview.row} top={preview.top} left={preview.left} />,
           document.body,
         )}
     </>

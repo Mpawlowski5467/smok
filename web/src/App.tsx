@@ -71,7 +71,7 @@ import { Composer } from './components/Composer';
 import { ActivityPanel } from './components/ActivityPanel';
 import { ApprovalCard, useApprovalReview } from './components/Approval';
 import { ReviewContext } from './components/ReviewContext';
-import { ReviewPanel, undoable, type Checkpoint, type ReviewTab } from './components/ReviewPanel';
+import { ReviewPanel, nextUndo, type Checkpoint, type ReviewTab } from './components/ReviewPanel';
 import {
   SessionList,
   taskGroup,
@@ -95,7 +95,7 @@ import type { SettingsSection } from './components/SettingsPage';
 import { api, type Data, type SessionView } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
 import { recordedChecks, requiredChecks } from './lib/required-checks';
-import { lastUserPrompt } from './lib/turns';
+import { gaveAnswer, lastUserPrompt } from './lib/turns';
 import { pollWhileVisible } from './lib/polling';
 import { changeModel } from './lib/model-settings';
 import { useSettingsQueue } from './hooks/useSettings';
@@ -770,6 +770,7 @@ function WorkspaceApp() {
   );
   const modelSelect = useRef<HTMLSelectElement>(null);
   const setLimits = useCallback(() => setModal('budget'), [setModal]);
+  const raiseStepLimit = useCallback(() => setModal('step-limit'), [setModal]);
   const chooseAnotherModel = useCallback(() => {
     modelSelect.current?.scrollIntoView({ block: 'nearest' });
     modelSelect.current?.focus();
@@ -796,7 +797,7 @@ function WorkspaceApp() {
     },
     [capture, selecting, applyView, reportFor],
   );
-  const approval = useApprovalReview(view?.pending || noPending);
+  const approval = useApprovalReview(view?.pending || noPending, events);
   const runChecksAgain = (commands: string[]) => {
     const scope = capture();
     if (canPrompt(scope))
@@ -1506,7 +1507,7 @@ function WorkspaceApp() {
                     busy={!!view?.busy && connection === 'Connected'}
                     onRetry={view?.owned && !view.busy ? retry : undefined}
                     stepLimit={view?.limits?.max_iterations}
-                    onRaiseLimit={view?.limits?.max_iterations < 40 ? setLimits : undefined}
+                    onRaiseLimit={view?.limits?.max_iterations < 40 ? raiseStepLimit : undefined}
                     onChooseModel={chooseAnotherModel}
                     onEditBranch={view?.owned ? editAndBranch : undefined}
                     branchable={branchable}
@@ -1525,8 +1526,9 @@ function WorkspaceApp() {
                 <ResultCard
                   state={seen.last || openState}
                   report={verification.report}
+                  answered={gaveAnswer(events)}
                   kept={snapshot?.promises.map((promise) => promise.check)}
-                  canUndo={undoable(checkpointRows)}
+                  undoTarget={nextUndo(checkpointRows, verification.report)}
                   editable={editable && !sending}
                   onShown={pinToEnd}
                   onSee={showChanges}
@@ -1918,8 +1920,13 @@ function WorkspaceApp() {
               </div>
             </Dialog>
           )}
-          {modal === 'budget' && (
-            <Budget limits={view?.limits} onClose={() => setModal('')} save={update} />
+          {(modal === 'budget' || modal === 'step-limit') && (
+            <Budget
+              limits={view?.limits}
+              forSteps={modal === 'step-limit'}
+              onClose={() => setModal('')}
+              save={update}
+            />
           )}
           {modal === 'palette' && (
             <CommandPalette
@@ -1941,10 +1948,13 @@ function WorkspaceApp() {
 }
 function Budget({
   limits,
+  forSteps,
   onClose,
   save,
 }: {
   limits?: Data;
+  /** It was opened to raise the number of steps, so typing goes there. */
+  forSteps: boolean;
   onClose: () => void;
   save: (d: Data) => Promise<SessionView | undefined>;
 }) {
@@ -1990,6 +2000,8 @@ function Budget({
             type="number"
             min="1"
             max="40"
+            autoFocus={forSteps}
+            onFocus={(e) => e.target.select()}
             disabled={saving}
             value={iterations}
             onChange={(e) => setIterations(e.target.value)}

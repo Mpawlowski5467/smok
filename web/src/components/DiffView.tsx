@@ -1,6 +1,30 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
-import { parseDiff, type DiffFile, type DiffSection } from '@/lib/diff';
+import {
+  parseDiff,
+  unseenChange,
+  type DiffFile,
+  type DiffLine,
+  type DiffSection,
+} from '@/lib/diff';
+
+/** Spaces at the end of a changed line are marked, because nothing else shows them. */
+function LineText({ line }: { line: DiffLine }) {
+  const end = line.sign === ' ' ? '' : /[ \t]*$/.exec(line.text)![0];
+  return (
+    <span className="edit-text">
+      {line.text.slice(0, line.text.length - end.length) || (end ? '' : ' ')}
+      {end && <span className="edit-spaces">{end}</span>}
+    </span>
+  );
+}
+
+const differs = { spaces: 'only spaces differ', 'line ending': 'only the line ending differs' };
+/** For the heading of an edit, if looking at the edit itself does not show what it does. */
+export const unseen = (section: DiffSection) => {
+  const only = unseenChange(section);
+  return only && differs[only];
+};
 
 /** One edit with line numbers. The numbers and signs are not part of a copied selection. */
 export const DiffLines = memo(function DiffLines({ section }: { section: DiffSection }) {
@@ -13,8 +37,11 @@ export const DiffLines = memo(function DiffLines({ section }: { section: DiffSec
         >
           <span className="edit-number">{line.number}</span>
           <span className="edit-sign">{line.sign}</span>
-          <span className="edit-text">{line.text || ' '}</span>
-          {line.unended && <span className="edit-unended">no line break at the end</span>}
+          <LineText line={line} />
+          {line.only && line.sign === '+' && (
+            <span className="edit-remark">{differs[line.only]}</span>
+          )}
+          {line.unended && <span className="edit-remark">no line break at the end</span>}
         </div>
       ))}
     </div>
@@ -56,7 +83,10 @@ function FileChange({ file, open, note }: { file: DiffFile; open: boolean; note?
         </p>
       ))}
       {file.sections.map((section, index) => (
-        <EditBlock key={index} heading={`Line ${section.start}`}>
+        <EditBlock
+          key={index}
+          heading={[`Line ${section.start}`, unseen(section)].filter(Boolean).join(' · ')}
+        >
           <DiffLines section={section} />
         </EditBlock>
       ))}

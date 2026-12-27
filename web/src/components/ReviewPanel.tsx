@@ -17,6 +17,7 @@ import { ApprovalActions, PendingChange, type ApprovalReview, type Decide } from
 import { FileChanges } from './DiffView';
 import { Names } from './Names';
 import { RequiredChecks } from './RequiredChecks';
+import { FileNames, UndoQuestion, type UndoTarget } from './UndoQuestion';
 import { Goals, KeptChecks, type ProjectActions } from './work/ProjectChecks';
 import { useWork } from '@/hooks/useProjectWork';
 import type { Verification } from '@/hooks/useVerification';
@@ -109,74 +110,53 @@ function writtenSoFar(events: SmokEvent[]) {
     }));
 }
 
-/** The change that an undo would take back, if there is one left. */
-export const nextUndo = (checkpoints: Checkpoint[]) =>
-  [...checkpoints]
+/**
+ * The change that an undo would take back, if there is one left. The result can arrive
+ * before the list that holds its checkpoint. Until both are here, this would be the change
+ * before that one, so there is none.
+ */
+export function nextUndo(
+  checkpoints: Checkpoint[],
+  report?: Pick<VerificationReport, 'checkpoint' | 'checkpoints'>,
+): UndoTarget | undefined {
+  if (!report || (report.checkpoint && !checkpoints.some(({ id }) => id >= report.checkpoint!)))
+    return;
+  const change = [...checkpoints]
     .reverse()
     .find((item) => !item.undone && !item.abandoned && !!item.changes?.length);
-export const undoable = (checkpoints: Checkpoint[]) => !!nextUndo(checkpoints);
-
-function FileNames({ paths }: { paths: string[] }) {
   return (
-    <ul className="undone-files">
-      {paths.slice(0, 20).map((path) => (
-        <li key={path}>
-          <code>{path}</code>
-        </li>
-      ))}
-      {paths.length > 20 && <li>and {paths.length - 20} more</li>}
-    </ul>
+    change && {
+      change,
+      older: report.checkpoint !== change.id && !report.checkpoints?.includes(change.id),
+    }
   );
 }
 
-/** Undoing always says first which files it would put back, and to what. */
 function UndoChange({
   target,
-  older,
   disabled,
   undo,
 }: {
-  target: Checkpoint;
-  /** It is not the change that the panel shows. */
-  older: boolean;
+  target: UndoTarget;
   disabled: boolean;
   undo: () => Promise<void>;
 }) {
   const [asking, setAsking] = useState<number>();
-  const paths = target.changes || [];
-  const label = older ? 'Undo an earlier change' : 'Undo latest changes';
-  if (asking !== target.id)
-    return (
-      <Button variant="outline" disabled={disabled} onClick={() => setAsking(target.id)}>
-        <Undo2 size={15} aria-hidden="true" />
-        {label}…
-      </Button>
-    );
-  return (
-    <div className="undo-ask" role="group" aria-label="Undo these changes?">
-      <p>
-        {older ? 'This is an earlier change in this project, maybe from another task. ' : ''}
-        {paths.length === 1
-          ? 'This file goes back to how it was before checkpoint '
-          : `These ${paths.length} files go back to how they were before checkpoint `}
-        {target.id}:
-      </p>
-      <FileNames paths={paths} />
-      <div className="button-row">
-        <Button
-          disabled={disabled}
-          onClick={async () => {
-            setAsking(undefined);
-            await undo();
-          }}
-        >
-          {label}
-        </Button>
-        <Button variant="ghost" onClick={() => setAsking(undefined)}>
-          Cancel
-        </Button>
-      </div>
-    </div>
+  const label = target.older ? 'Undo an earlier change' : 'Undo latest changes';
+  return asking === target.change.id ? (
+    <UndoQuestion
+      target={target}
+      confirm={label}
+      keep="Cancel"
+      disabled={disabled}
+      undo={undo}
+      onClose={() => setAsking(undefined)}
+    />
+  ) : (
+    <Button variant="outline" disabled={disabled} onClick={() => setAsking(target.change.id)}>
+      <Undo2 size={15} aria-hidden="true" />
+      {label}…
+    </Button>
   );
 }
 
@@ -288,12 +268,12 @@ function Checkpoints({
                   .filter(Boolean)
                   .join(' · ')}
               </span>
-              {!!item.changes?.length && (
-                <div className="checkpoint-files" title={item.changes.join('\n')}>
-                  <Names names={item.changes} />
-                </div>
-              )}
             </div>
+            {!!item.changes?.length && (
+              <div className="checkpoint-files" title={item.changes.join('\n')}>
+                <Names names={item.changes} />
+              </div>
+            )}
             {confirm === item.id ? (
               <RestoreChange
                 session={session}
@@ -462,17 +442,9 @@ export function ReviewPanel({
   // One that only reads works in the project itself, so it has no copy to look at.
   const copies = (report?.workers || []).filter((worker) => worker.workspace !== workspace);
   const undone = report?.action === 'undo';
-  const undoTarget = nextUndo(checkpoints);
-  // The result can arrive before the list that holds its checkpoint. Until both are here,
-  // the button would offer the change before that one.
-  const listed = !report?.checkpoint || checkpoints.some(({ id }) => id >= report.checkpoint!);
-  const undoChange = undoTarget && report && listed && !pendingChange && (
-    <UndoChange
-      target={undoTarget}
-      older={report.checkpoint !== undoTarget.id && !report.checkpoints?.includes(undoTarget.id)}
-      disabled={!editable || loading || report.busy}
-      undo={undo}
-    />
+  const undoTarget = nextUndo(checkpoints, report);
+  const undoChange = undoTarget && report && !pendingChange && (
+    <UndoChange target={undoTarget} disabled={!editable || loading || report.busy} undo={undo} />
   );
   const problem = error && (
     <p role="alert" className="text-danger">

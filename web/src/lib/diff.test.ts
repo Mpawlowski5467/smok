@@ -4,7 +4,9 @@ import {
   parseDiff,
   partialAcceptance,
   reviewableHunks,
+  sameChange,
   splitHunks,
+  unseenChange,
 } from './diff';
 
 const diff = [
@@ -179,5 +181,64 @@ describe('parseDiff', () => {
       '+++ new note',
       ' select 1;',
     ]);
+  });
+});
+
+describe('changes that are only spaces', () => {
+  const section = (...rows: string[]) =>
+    parseDiff(['--- a/n.md', '+++ b/n.md', '@@ -1,9 +1,9 @@', ...rows, ''].join('\n'))[0]
+      .sections[0];
+  const marked = (...rows: string[]) => section(...rows).lines.map((line) => line.only);
+
+  it('marks a line on both sides when nothing else about it is different', () => {
+    expect(marked(' # Pantry', '-', '+ ', ' Text')).toEqual([
+      undefined,
+      'spaces',
+      'spaces',
+      undefined,
+    ]);
+    expect(marked('-\tif low:', '+    if low:')).toEqual(['spaces', 'spaces']);
+    expect(marked('-one\r', '+one')).toEqual(['line ending', 'line ending']);
+    // Several lines at once, one of which really changes.
+    expect(marked('-a', '-b', '-c', '+a ', '+B', '+c ')).toEqual([
+      'spaces',
+      undefined,
+      'spaces',
+      'spaces',
+      undefined,
+      'spaces',
+    ]);
+  });
+
+  it('leaves alone what can be seen', () => {
+    expect(marked('-low = 1', '+low = 2')).toEqual([undefined, undefined]);
+    // A new empty line, a line that moved, and a file that only lost its last line break.
+    expect(marked(' a', '+', ' b')).toEqual([undefined, undefined, undefined]);
+    expect(marked('-a ', ' b', '+a')).toEqual([undefined, undefined, undefined]);
+    expect(marked('-end', '+end', '\\ No newline at end of file')).toEqual([undefined, undefined]);
+  });
+
+  it('says so of a section only if it changes nothing else', () => {
+    expect(unseenChange(section(' a', '-', '+ '))).toBe('spaces');
+    expect(unseenChange(section('-a\r', '+a', '-b\r', '+b'))).toBe('line ending');
+    expect(unseenChange(section('-', '+ ', ' a', '+new'))).toBeUndefined();
+    expect(unseenChange(section(' a'))).toBeUndefined();
+  });
+
+  it('recognises the same change with other spaces', () => {
+    const adds = (...rows: string[]) =>
+      ['--- a/t.py', '+++ b/t.py', '@@ -22,3 +22,9 @@', ' last', ...rows, ''].join('\n');
+    const first = adds('+', '+def test_zero(self):', '+    use(0)', '+    ', '+    use(-10)');
+    expect(sameChange(first, first)).toBe('same');
+    expect(sameChange(first, first.replace('-22,3', '-30,3'))).toBe('same');
+    const spaces = adds('+', '+def test_zero(self):', '+    use(0)', '+', '+    use(-10)');
+    expect(sameChange(first, spaces)).toBe('spaces');
+    // It now also touches the empty lines around it.
+    expect(sameChange(first, first + '@@ -40,2 +46,2 @@\n-\n+ \n end\n')).toBe('spaces');
+    expect(sameChange(first, first.replace('use(0)', 'use(1)'))).toBeUndefined();
+    expect(sameChange(first, adds('+def test_zero(self):'))).toBeUndefined();
+    // Two changes of nothing but spaces are not called the same for that.
+    expect(sameChange(adds('-', '+ '), adds('-a', '+a '))).toBeUndefined();
+    expect(sameChange('', '')).toBeUndefined();
   });
 });

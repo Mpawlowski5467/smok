@@ -55,6 +55,75 @@ test('task previews work on hover and keyboard focus without generating a summar
   expect(actions).toHaveLength(1);
 });
 
+test('a preview is shown to its last line, also where the window is low', async ({ page }) => {
+  const id = await freshChat(page);
+  // The page knows the open task better than the list does, so point at another one.
+  await freshChat(page);
+  const long = 'The amounts are rounded up to whole packs, and the list is in order. ';
+  const outcomes = ['write_file', 'run_shell', 'edit_file'].map((name) => ({ name, ok: true }));
+  const summary = { request: long.repeat(4), reply: long.repeat(4), outcomes };
+  const filled = (rows: Record<string, any>[]) =>
+    rows.map((row) =>
+      row.id === id ? { ...row, title: long.repeat(2).slice(0, 90), summary } : row,
+    );
+  await page.route(/\/api\/(bootstrap|sessions)$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    const found = await response.json();
+    const json = Array.isArray(found)
+      ? filled(found)
+      : { ...found, sessions: filled(found.sessions) };
+    await route.fulfill({ response, json });
+  });
+  for (const height of [900, 480]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.goto('/');
+    const row = page.locator(`[data-session-id="${id}"]`);
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toContainText('The amounts are rounded');
+    await row.hover();
+    const preview = page.getByRole('tooltip');
+    await expect(preview).toBeVisible();
+    // The last line says how the task stands. It used to be cut off below 320 pixels.
+    await expect(preview.locator('small')).toBeInViewport({ ratio: 1 });
+    const [cut, bottom] = await preview.evaluate((element) => [
+      element.scrollHeight - element.clientHeight,
+      window.innerHeight - element.getBoundingClientRect().bottom,
+    ]);
+    expect(cut, `at ${height}`).toBeLessThanOrEqual(0);
+    expect(bottom, `at ${height}`).toBeGreaterThanOrEqual(11);
+    await page.mouse.move(700, 20);
+  }
+});
+
+test('a task that was never started opens ready to write in', async ({ page }) => {
+  const id = await freshChat(page);
+  // As after a restart: the task is only a saved one now.
+  const released = await page.request.delete(`/api/sessions/${id}`, { headers: { origin } });
+  expect(released.ok()).toBe(true);
+  const message = page.getByRole('textbox', { name: 'Message Smok', exact: true });
+  const row = page.locator(`[data-session-id="${id}"]`);
+  await page.goto('/');
+  await expect(page.locator('.session-row.selected')).toHaveCount(1);
+  await row.click();
+  await expect(row).toHaveAttribute('aria-current', 'page');
+  await expect(message).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Continue here', exact: true })).toHaveCount(0);
+
+  // Where it can't be opened, such as one that a terminal has open, the page still offers it.
+  await page.request.delete(`/api/sessions/${id}`, { headers: { origin } });
+  await page.route('**/api/sessions', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { detail: 'This session is open elsewhere.' } })
+      : route.fallback(),
+  );
+  await page.goto('/');
+  await expect(page.locator('.session-row.selected')).toHaveCount(1);
+  await row.click();
+  await expect(page.getByRole('button', { name: 'Continue here', exact: true })).toBeVisible();
+  await expect(page.getByText('This session is open elsewhere.')).toHaveCount(0);
+});
+
 test('moving the selected task to the Trash keeps its journal and Undo restores it', async ({
   page,
 }) => {

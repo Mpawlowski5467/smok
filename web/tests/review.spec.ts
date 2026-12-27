@@ -377,6 +377,62 @@ test('a change that removes something says what, also for a file that is always 
   await expect(card(page)).toContainText('This makes the file 40 lines shorter.');
 });
 
+test('changes that are only spaces can be seen, and so can one that was turned down before', async ({
+  page,
+}, testInfo) => {
+  const session = await liveSession(page);
+  const test = (blank: string) =>
+    [
+      '--- a/README.md',
+      '+++ b/README.md',
+      '@@ -1,3 +1,3 @@',
+      ' # Pantry',
+      '-',
+      '+ ',
+      ' Keeps track of what is there.',
+      '@@ -9,2 +9,5 @@',
+      ' Run the tests.',
+      '+',
+      '+You cannot take out zero.',
+      `+${blank}`,
+      '+Not even once.',
+      '',
+    ].join('\n');
+  const ask = (request: string, id: string, blank: string) =>
+    session.emit(
+      'approval_pending',
+      proposal(request, { id, path: 'README.md', diff: test(blank), hunks: 2, workspace: '/p' }),
+    );
+  session.start('Mention it in the README.');
+  ask('approval-1', 'edit-1', '  ');
+  await expect(card(page)).toContainText('On 1 line only spaces or line endings differ.');
+  await expect(card(page)).not.toContainText('You turned down');
+  const edits = panel(page).locator('.edit-block');
+  await expect(edits.nth(0)).toContainText('only spaces differ · line 1');
+  await expect(edits.nth(1).locator('.edit-heading')).not.toContainText('only spaces');
+  // One mark for each stretch of spaces that ends a changed line, and none elsewhere.
+  await expect(panel(page).locator('.edit-spaces')).toHaveText([' ', '  '], {
+    useInnerText: false,
+  });
+  await page.screenshot({ path: testInfo.outputPath('spaces.png'), animations: 'disabled' });
+
+  session.emit('permission_resolved', { id: 'edit-1', approved: false, source: 'user' });
+  session.emit('approval_closed', { request_id: 'approval-1' });
+  await expect(card(page)).toHaveCount(0);
+  ask('approval-2', 'edit-2', '');
+  await expect(card(page)).toContainText(
+    'You turned down this same change before. Only spaces are different now.',
+  );
+  await page.screenshot({ path: testInfo.outputPath('again.png'), animations: 'disabled' });
+  session.emit('approval_closed', { request_id: 'approval-2' });
+  await expect(card(page)).toHaveCount(0);
+
+  // Another change to the same file has not been turned down.
+  session.emit('approval_pending', proposal('approval-3', { path: 'README.md', workspace: '/p' }));
+  await expect(card(page)).toBeVisible();
+  await expect(card(page)).not.toContainText('You turned down');
+});
+
 test('going to a checkpoint in a long task leaves the top row where it is', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 768 });
   const session = await liveSession(page);
@@ -634,7 +690,16 @@ test('checkpoints say when they were made and name their files, also before goin
   await expect(rows.nth(1)).toContainText(`${time} · No changes`);
   await expect(rows.nth(2)).toContainText('a.py, b.py, c.py and 2 more');
   // One from before the time was kept only names its files.
-  await expect(rows.nth(3).locator('.checkpoint-about')).toHaveText('Checkpoint 1stock.py');
+  await expect(rows.nth(3).locator('.checkpoint-about')).toHaveText('Checkpoint 1');
+  await expect(rows.nth(3).locator('.checkpoint-files')).toHaveText('stock.py');
+  // One without changes has the least to say, so it takes the least room.
+  const box = async (row: number, part = '') =>
+    (await (part ? rows.nth(row).locator(part) : rows.nth(row)).boundingBox())!;
+  for (const row of [0, 1, 2, 3]) {
+    const [about, buttons] = [await box(row, '.checkpoint-about'), await box(row, '.button-row')];
+    expect(buttons.x, `row ${row}`).toBeGreaterThanOrEqual(about.x + about.width);
+  }
+  for (const row of [0, 2]) expect((await box(1)).height).toBeLessThan((await box(row)).height);
 
   await rows.nth(3).getByRole('button', { name: 'Restore', exact: true }).click();
   const question = panel(page).getByRole('group', { name: 'Go back to checkpoint 1?' });

@@ -54,12 +54,12 @@
 .approval-request > details {
   color: var(--soft);
 }
-.approval-request > .approval-removes {
+.approval-request > .approval-warning {
   display: flex;
   gap: 8px;
   color: var(--ink);
 }
-.approval-removes svg {
+.approval-warning svg {
   flex-shrink: 0;
   margin-top: 3px;
   color: var(--warn);
@@ -290,12 +290,16 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.edit-unended {
+.edit-remark {
   flex-shrink: 0;
   padding-right: 14px;
   font-style: italic;
   color: var(--soft);
   user-select: none;
+}
+/* One dot for each space. They are drawn, not text, so a copied line stays as it is. */
+.edit-spaces {
+  background: radial-gradient(circle, var(--warn) 1.4px, transparent 1.9px) 0 50% / 1ch 1ch repeat-x;
 }
 .edit-skipped {
   opacity: 0.45;
@@ -345,27 +349,31 @@
   padding: 0;
   list-style: none;
 }
+/* The buttons stay beside the name. The files take a line of their own below. */
 .checkpoint-list > li {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
+  gap: 4px 12px;
   padding: 9px 0;
   border-top: 1px solid var(--line);
 }
-.checkpoint-list strong {
-  margin-right: 9px;
-}
 .checkpoint-about {
+  display: grid;
+  min-width: 0;
+}
+.checkpoint-list > li > .button-row {
+  grid-area: 1 / 2;
+  flex-wrap: nowrap;
+}
+.checkpoint-files,
+.checkpoint-list .undo-ask {
+  grid-column: 1 / -1;
   min-width: 0;
 }
 .checkpoint-files {
   color: var(--soft);
   overflow-wrap: anywhere;
-}
-.checkpoint-list .undo-ask {
-  flex-basis: 100%;
 }
 .undone-files {
   margin: 0;
