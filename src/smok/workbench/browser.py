@@ -11,7 +11,7 @@ import sys
 from urllib.parse import urljoin, urlsplit
 
 from smok.extensions.catalog import fingerprint
-from smok.permissions import PermissionPolicy
+from smok.permissions import PermissionPolicy, Unanswered
 from smok.tools.registry import PreparedTool
 from smok.types import ToolCall, ToolSpec
 
@@ -306,14 +306,15 @@ async def run_browser(root, settings, data, approver, *, permission_mode=None, b
         ),
     )
     policy = PermissionPolicy(settings, permission_mode)
-    allowed = policy.allowed(prepared)
+    allowed, decision = policy.allowed(prepared), None
     if not allowed and approver is not None:
         decision = await approver(prepared)
         allowed = decision in (True, "always")
         if decision == "always":
             policy.remember(prepared)
     if not allowed:
-        return {"kind": "browser", "status": "denied", "runs": []}
+        status = "unanswered" if isinstance(decision, Unanswered) else "denied"
+        return {"kind": "browser", "status": status, "runs": []}
     if getattr(sys, "frozen", False):
         # Playwright otherwise assumes Chromium was embedded beside its extracted
         # driver. Smok ships the driver and uses the separately installed normal

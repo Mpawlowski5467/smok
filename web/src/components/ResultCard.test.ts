@@ -4,6 +4,7 @@ import { notPassed, ownTest, testOrigin } from './ResultCard';
 it('says why the checks do not count', () => {
   expect(notPassed([{ status: 'failed' }, { status: 'missing' }])).toContain('failed');
   expect(notPassed([{ status: 'denied' }])).toContain('not allowed to run');
+  expect(notPassed([{ status: 'unanswered' }])).toContain('Nobody answered in time');
   expect(notPassed([{ status: 'missing' }])).toMatch(/^The check was never run/);
   expect(notPassed([{ status: 'passed' }, { status: 'missing' }])).toMatch(/^At least one check/);
   expect(notPassed([{ status: 'stale' }])).toContain('changed after the check ran');

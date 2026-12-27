@@ -16,6 +16,12 @@ notification. macOS refuses notifications from an app in a temporary folder. Not
 allowing them in the system's own question and clicking one, a real browser notification
 (the tests use a stand-in), and Windows or Linux.
 
+A request that nobody answered in time is no longer recorded as a refusal. It is still not
+done, but the step, the preview, required checks, comparisons and experiments say **No
+answer in time**, the model is told that nobody said no, and the result names a file whose
+change was missed. Tried with a shortened limit against a running server and a scripted
+model, not with a real one. Tasks from before this keep saying **Not allowed**.
+
 ## Commit, push and pull request — 27 December 2026
 
 Review has a fourth tab, **Git**, that takes changes from a commit to a pull request. Each

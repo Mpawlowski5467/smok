@@ -39,7 +39,7 @@ from smok.journal import ID_PATTERN, Journal
 from smok.loop import Agent, checkpoint_operation
 from smok.lsp import LanguageServers
 from smok.models import create_adapter
-from smok.permissions import PermissionPolicy, TurnedDown
+from smok.permissions import PermissionPolicy, TurnedDown, Unanswered
 from smok.required_checks import validate_checks
 from smok.settings import ProjectSettings
 from smok.state import state_path, write_json
@@ -235,7 +235,7 @@ class Session:
             async with asyncio.timeout(APPROVAL_SECONDS):
                 return await future
         except TimeoutError:
-            return False
+            return Unanswered()
         finally:
             self.pending.pop(key, None)
             self.deadlines.pop(key, None)

@@ -20,7 +20,7 @@ from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 
 from smok.checkpoints import EXCLUDED, Checkpoints, git_environment
-from smok.permissions import PermissionPolicy
+from smok.permissions import PermissionPolicy, Unanswered
 from smok.python_runtime import command_environment, inherit_runtime, runtime_context
 from smok.secrets import secret_file
 from smok.settings import ProjectSettings
@@ -583,18 +583,19 @@ class Lab:
                 )
             )
             policy = PermissionPolicy(self.settings, self.permission_mode)
-            permitted = policy.allowed(prepared)
+            permitted, decision = policy.allowed(prepared), None
             if not permitted and approver is not None:
                 decision = await approver(prepared)
                 permitted = decision in (True, "always")
                 if decision == "always":
                     policy.remember(prepared)
             if not permitted:
+                missed = isinstance(decision, Unanswered)
                 return {
-                    "status": "denied",
+                    "status": "unanswered" if missed else "denied",
                     "ok": False,
                     "command": command,
-                    "output": "Permission denied.",
+                    "output": "Nobody answered in time." if missed else "Permission denied.",
                     "exit_code": None,
                 }
             try:
@@ -650,7 +651,7 @@ class Lab:
                 }
             )
         comparable = all(
-            item["status"] != "denied"
+            item["status"] not in {"denied", "unanswered"}
             and item["exit_code"] is not None
             and not item["output_truncated"]
             for item in runs

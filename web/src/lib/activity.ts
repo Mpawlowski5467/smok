@@ -49,12 +49,14 @@ export function turnActivity(
       .filter((event) => event.type === 'tool_result')
       .map((event) => [event.data.id, event.data]),
   );
-  /** Refused by the person or a rule. The model gets an error, but nothing failed. */
-  const denied = new Set(
-    turn
-      .filter((event) => event.type === 'permission_resolved' && event.data.approved === false)
-      .map((event) => event.data.id),
+  const refused = turn.filter(
+    (event) => event.type === 'permission_resolved' && event.data.approved === false,
   );
+  const ids = (events: SmokEvent[]) => new Set(events.map((event) => event.data.id));
+  /** Refused by the person or a rule. The model gets an error, but nothing failed. */
+  const denied = ids(refused.filter((event) => !event.data.unanswered));
+  /** The same for a request that nobody answered in time. */
+  const unanswered = ids(refused.filter((event) => event.data.unanswered));
   const calls = turn.filter((event) => event.type === 'tool_call');
   const activeCalls = busy && !finish ? calls.filter((event) => !results.has(event.data.id)) : [];
   const latest = reverse.find((event) =>
@@ -145,6 +147,7 @@ export function turnActivity(
     calls,
     results,
     denied,
+    unanswered,
     notes,
     visible: busy || !!start || !!finish || !!notes.length,
     moving: ['waiting', 'thinking', 'working', 'writing'].includes(phase),

@@ -167,6 +167,11 @@ describe('turnedDown', () => {
     );
   });
 
+  it('does not count a request that nobody answered in time', () => {
+    const missed = event('permission_resolved', { id: 'old', approved: false, unanswered: true });
+    expect(turnedDown([started('Add it'), asked('old'), missed], now)).toBeUndefined();
+  });
+
   it('leaves out other files, other copies and requests that are no change', () => {
     for (const other of [{ path: 'u.py' }, { workspace: '/copy' }])
       expect(

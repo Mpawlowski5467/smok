@@ -42,6 +42,6 @@ export function overallCheck(checks: RequiredCheck[] | undefined): CheckState {
   if (checks.every((check) => check.status === 'passed')) return 'passed';
   if (some('failed', 'denied')) return 'failed';
   if (some('stale')) return 'stale';
-  if (some('missing')) return 'missing';
+  if (some('missing', 'unanswered')) return 'missing';
   return 'unknown';
 }

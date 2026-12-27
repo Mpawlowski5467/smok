@@ -100,7 +100,8 @@ the top of the conversation, and the list is grouped by what matters first:
   its changes are left. Tasks from before this was added show it from their next message.
 - The result also names files whose last change by the model was refused, so that it was
   never written, whatever the answer says. A message that tried to change files and changed
-  none is **Not finished**. Changes you turned down yourself are not listed.
+  none is **Not finished**. Changes you turned down yourself are not listed; changes you
+  were asked about and didn't answer in time are.
 - When a task reaches the limit of steps for one message, the conversation says so, names
   the limit and offers **Raise the limit…**, up to 40 steps. If the model was repeating
   itself, it says instead which step it tried and how often.
@@ -228,8 +229,12 @@ the top of the conversation, and the list is grouped by what matters first:
 - Always allow saves the core's exact action/file scope, including hook/server context
   where applicable. Shell grants also bind backend, image, and network settings;
   legacy unscoped shell rules need renewed approval. Approvals use unique live request
-  IDs; stale IDs cannot grant a later action. Pending approvals survive reconnects and
-  deny after ten minutes. The card says so when two minutes are left.
+  IDs; stale IDs cannot grant a later action.
+- A request waits for ten minutes, also while the page is closed or reconnecting. The card
+  says so when two minutes are left. Without an answer nothing is done, and the step shows
+  **No answer in time**, not **Not allowed**. The model is told that nobody answered and
+  that this was no refusal. It goes on without that step and doesn't ask for the same thing
+  again until your next message, so tell Smok if you still want it.
 - A question from Smok appears above the message box once its turn is over. Answer it,
   or choose **Not now** and find it later under **Plans and notes**.
 
@@ -246,8 +251,8 @@ it tells you:
   notification appears too, once you allow it when the system asks, which happens at the
   first request. On other systems the taskbar entry asks for attention.
 
-Each request is shown once, and once more when two minutes are left before it counts as
-refused. An answered request takes its notification back. The text names the file or the
+Each request is shown once, and once more when two minutes are left before Smok goes on
+without it. An answered request takes its notification back. The text names the file or the
 kind of action and the task, never a command or the content of a change, since it can
 appear on a locked screen. A request that was on your screen when it came does not notify
 you until the reminder.

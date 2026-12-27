@@ -23,7 +23,20 @@ class TurnedDown:
         return False
 
 
-Approver = Callable[["PreparedTool"], Awaitable[bool | Literal["always"] | TurnedDown]]
+class Unanswered:
+    """Nobody answered in time. It is false too, so nothing is done, but no person said no."""
+
+    def __bool__(self):
+        return False
+
+
+NO_ANSWER = (
+    "No answer in time. Nobody answered this request, so it was not done. The user did not "
+    "turn it down. Do not ask for it again in this turn. Do what you can without it, then say "
+    "what still needs their approval."
+)
+
+Approver = Callable[["PreparedTool"], Awaitable[bool | Literal["always"] | TurnedDown | Unanswered]]
 
 
 def command_matches(command: str, pattern: str) -> bool:

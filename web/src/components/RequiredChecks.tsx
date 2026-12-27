@@ -5,6 +5,7 @@ const labels = {
   missing: 'Not run',
   failed: 'Failed',
   denied: 'Not allowed',
+  unanswered: 'No answer in time',
   stale: 'Files or environment changed',
   unavailable: 'Could not compare files',
   background_running: 'Background work in progress',

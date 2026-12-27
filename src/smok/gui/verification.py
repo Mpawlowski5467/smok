@@ -263,6 +263,7 @@ def _validate_result(report):
                 "unavailable",
                 "background_running",
                 "denied",
+                "unanswered",
             }
             for row in rows
         ):
@@ -475,7 +476,8 @@ class VerificationRecorder:
         """Remember a file change that was refused, unless a later one to that file worked.
 
         A model can say that it made a change which was never written. The person who turned
-        one down knows that it was not made, so that is left out.
+        one down knows that it was not made, so that is left out. One that nobody answered in
+        time stays, because nobody may have seen it.
         """
         identifier = data.get("id")
         if kind == "tool_call" and data.get("name") in {"write_file", "edit_file"}:
@@ -492,7 +494,8 @@ class VerificationRecorder:
                 )
                 self.tries[identifier] = (name, args)
         elif kind == "permission_resolved" and data.get("approved") is False:
-            self.turned_down.add(identifier)
+            if not data.get("unanswered"):
+                self.turned_down.add(identifier)
         elif kind == "tool_result" and identifier in self.tries:
             name, args = self.tries.pop(identifier)
             self.failed_tries.pop(name, None)

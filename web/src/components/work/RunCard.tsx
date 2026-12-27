@@ -21,6 +21,7 @@ const notes: Record<string, string> = {
   measured: 'The result is recorded. What it means is for you to decide.',
   verified: 'The command passed on the files it was given. It says nothing about other files.',
   denied: 'It was not allowed, so the command did not run.',
+  unanswered: 'Nobody answered in time, so the command did not run.',
   timed_out: 'It ran out of time. Read what it printed before you try again.',
   inconclusive: 'The result doesn’t settle it.',
 };

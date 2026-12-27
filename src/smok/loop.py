@@ -26,7 +26,14 @@ from smok.journal import Journal
 from smok.models.base import ModelAdapter, ModelError
 from smok.models.context_limits import apply_context_limits, token_limit
 from smok.models.profiles import ModelConfig
-from smok.permissions import Approver, PermissionPolicy, TurnedDown, deny
+from smok.permissions import (
+    NO_ANSWER,
+    Approver,
+    PermissionPolicy,
+    TurnedDown,
+    Unanswered,
+    deny,
+)
 from smok.reliability import (
     TurnDeadlineExceeded,
     deadline_guidance,
@@ -1024,7 +1031,7 @@ class Agent:
         observed = (starting_revision, starting_evidence)
         reviewed = None
         review_message = None
-        denied = set()
+        denied, missed = set(), set()
         repeats = {}
         failed_commands = 0
         empty_retries = 0
@@ -1242,7 +1249,7 @@ class Agent:
             batch = await self._read_batch(calls)
             for index, call in enumerate(calls):
                 evidence_start = len(self.tools.shell_evidence)
-                permission_denied, direction = False, ""
+                permission_denied, unanswered, direction = False, False, ""
                 yield Event(
                     "tool_call", {"id": call.id, "name": call.name, "arguments": call.arguments}
                 )
@@ -1266,7 +1273,10 @@ class Agent:
                     approved, partial = False, None
                     if prepared.requires_approval:
                         key = denial_key(prepared)
-                        if key in denied:
+                        if key in missed:
+                            # Asking again would only wait as long once more.
+                            unanswered, source = True, "no answer earlier in this turn"
+                        elif key in denied:
                             source = "denied earlier in this turn"
                         elif self.policy.allowed(prepared):
                             approved, source = True, self.policy.mode + " / saved rules"
@@ -1284,6 +1294,9 @@ class Agent:
                             source = "user"
                             if isinstance(decision, TurnedDown):
                                 direction = decision.reason
+                            elif isinstance(decision, Unanswered):
+                                unanswered, source = True, "no answer in time"
+                                missed.add(key)
                             if decision == "always":
                                 self.policy.remember(prepared)
                             if isinstance(decision, dict) and prepared.write:
@@ -1307,6 +1320,7 @@ class Agent:
                                 "approved": approved,
                                 "source": source,
                                 **({"reason": direction} if direction else {}),
+                                **({"unanswered": True} if unanswered else {}),
                             },
                         )
                     output = await self.tools.execute(prepared, approved=approved)
@@ -1324,7 +1338,7 @@ class Agent:
                 except _Finished:
                     pass
                 except (ToolError, OSError, UnicodeError, ValueError) as exc:
-                    text = str(exc)
+                    text = NO_ANSWER if unanswered else str(exc)
                     if direction:
                         text += (
                             "\nThe user turned this down and said what to do instead: " + direction
@@ -1337,6 +1351,7 @@ class Agent:
                         result,
                         self.tools.shell_evidence[evidence_start:],
                         denied=permission_denied,
+                        unanswered=unanswered,
                     )
                 self.save()
                 if call.name == "write_todos" and not result.is_error:

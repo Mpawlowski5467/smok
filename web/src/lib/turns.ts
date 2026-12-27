@@ -36,7 +36,9 @@ export function turnedDown(events: SmokEvent[], item: Data): ReturnType<typeof s
     const { type, data } = events[i];
     if (data.worker) continue;
     if (userTurn(events[i])) return;
-    if (type === 'permission_resolved' && data.approved === false) refused.add(data.id);
+    // One that ran out of time may never have been seen.
+    if (type === 'permission_resolved' && data.approved === false && !data.unanswered)
+      refused.add(data.id);
     else if (
       type === 'approval_pending' &&
       refused.has(data.id) &&

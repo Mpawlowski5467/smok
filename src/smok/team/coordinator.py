@@ -12,7 +12,7 @@ from smok.loop import Agent, checkpoint_operation
 from smok.models import create_adapter
 from smok.models.base import ModelError
 from smok.models.profiles import resolve_model
-from smok.permissions import PermissionPolicy
+from smok.permissions import NO_ANSWER, PermissionPolicy, Unanswered
 from smok.python_runtime import inherit_runtime
 from smok.state import state_path, write_json
 from smok.team.config import EDIT_TOOLS, READ_TOOLS, TeamConfig
@@ -199,10 +199,11 @@ class Team:
     async def action(self, agent, name, args):
         prepared = agent.tools.prepare(ToolCall(uuid4().hex, name, json.dumps(args)))
         approved = not prepared.requires_approval or agent.policy.allowed(prepared)
-        source = "policy"
+        source, unanswered = "policy", False
         if not approved:
-            source = "user"
             decision = await self.approve_child(prepared)
+            unanswered = isinstance(decision, Unanswered)
+            source = "no answer in time" if unanswered else "user"
             approved = decision is True or decision == "always"
             if decision == "always":
                 agent.policy.remember(prepared)
@@ -210,7 +211,12 @@ class Team:
             self.emit(
                 Event(
                     "permission_resolved",
-                    {"id": prepared.call.id, "approved": approved, "source": source},
+                    {
+                        "id": prepared.call.id,
+                        "approved": approved,
+                        "source": source,
+                        **({"unanswered": True} if unanswered else {}),
+                    },
                 )
             )
         data = {"id": prepared.call.id, "name": name, "workspace": str(agent.tools.workspace.root)}
@@ -218,7 +224,10 @@ class Team:
         try:
             output = await agent.tools.execute(prepared, approved=approved)
         except (ToolError, OSError, ValueError) as exc:
-            self.emit(Event("tool_result", {**data, "content": str(exc), "is_error": True}))
+            content = NO_ANSWER if unanswered else str(exc)
+            self.emit(Event("tool_result", {**data, "content": content, "is_error": True}))
+            if unanswered:
+                raise ToolError(content) from exc
             raise
         self.emit(Event("tool_result", {**data, "content": output, "is_error": False}))
         return output
@@ -327,6 +336,8 @@ class Team:
                                     and not event.data["approved"]
                                 ):
                                     result["denied"] = True
+                                    if event.data.get("unanswered"):
+                                        result["unanswered"] = True
                                 if event.type in {"error", "budget_exhausted"}:
                                     result["errors"].append(event.data["message"][:2000])
                         if result["reason"] != "complete" or result["denied"]:

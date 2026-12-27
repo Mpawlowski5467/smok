@@ -59,7 +59,7 @@ def session_projection(root, identifier):
     header, state, title = None, {}, "New session"
     request, reply, completion, turn_seen = "", "", None, False
     internal_seen, versions = False, 0
-    outcomes, denied = deque(maxlen=3), set()
+    outcomes, denied = deque(maxlen=3), {}
     for segment in Journal.history_paths(path):
         first = True
         for item, _ in Journal.records(segment, strict=segment != path):
@@ -112,18 +112,14 @@ def session_projection(root, identifier):
                 # The next assistant text is a new message after its tool work.
                 reply = ""
             elif kind == "permission_resolved" and data.get("approved") is False:
-                denied.add(str(data.get("id")))
+                denied[str(data.get("id"))] = "unanswered" if data.get("unanswered") else "denied"
             elif kind == "tool_result":
                 # The model gets a refusal as an error, but nothing went wrong.
-                refused = data.get("is_error") and str(data.get("id")) in denied
+                refused = data.get("is_error") and denied.get(str(data.get("id")))
                 outcomes.append(
                     {
                         "tool": excerpt(data.get("name"), 60),
-                        "status": "denied"
-                        if refused
-                        else "error"
-                        if data.get("is_error")
-                        else "completed",
+                        "status": refused or ("error" if data.get("is_error") else "completed"),
                     }
                 )
             elif kind == "turn_finished":

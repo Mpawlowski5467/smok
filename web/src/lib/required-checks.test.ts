@@ -44,6 +44,8 @@ describe('overallCheck', () => {
     expect(of('passed', 'missing')).toBe('missing');
     expect(of('stale', 'missing', 'failed')).toBe('failed');
     expect(of('denied')).toBe('failed');
+    // Nobody said no and nothing failed: it only never ran.
+    expect(of('unanswered')).toBe('missing');
     expect(of('passed', 'unavailable')).toBe('unknown');
     expect(of('background_running')).toBe('unknown');
   });

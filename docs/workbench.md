@@ -68,9 +68,9 @@ Closing the page does not stop the models; **Stop** does.
 
 ## Evidence and restart behavior
 
-Runs distinguish **denied**, **timed out**, **failed**, **inconclusive**, **measured**
-and **verified** outcomes. A returned experiment or an exit code alone does not
-mark its task complete. Measurements stay open for review; an intentionally failed
+Runs distinguish **denied**, **unanswered** (nobody answered the request in time),
+**timed out**, **failed**, **inconclusive**, **measured** and **verified** outcomes. A
+returned experiment or an exit code alone does not mark its task complete. Measurements stay open for review; an intentionally failed
 command in a failure rehearsal is a measurement of that expected failure.
 Verified promise checks cover their captured source and observed environment,
 not general correctness. Their evidence becomes stale when those inputs change.

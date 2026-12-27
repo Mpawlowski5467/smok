@@ -14,6 +14,7 @@ from test_gui import ORIGIN, login, setup, wait_for
 
 from smok.gui import attention
 from smok.gui.projects import ProjectManager, ProjectRegistry, steady_port
+from smok.permissions import Unanswered
 
 
 @pytest.fixture
@@ -70,13 +71,13 @@ def test_little_time_left_is_said_once_more(client):
     session.deadlines[request["request_id"]] = time.monotonic() + 60
     (row,) = attention.waiting(service)
     assert row["soon"] and row["title"] == "Smok needs your answer soon"
-    assert "turned down in two minutes" in row["body"]
+    assert "Without an answer in two minutes, Smok goes on without it." in row["body"]
     session.decide(request["request_id"], "deny")
     wait_for(client, asking, lambda view: not view["pending"])
     assert not session.deadlines
 
 
-async def test_no_answer_still_counts_as_refused(tmp_path, monkeypatch):
+async def test_no_answer_allows_nothing_and_is_no_refusal(tmp_path, monkeypatch):
     monkeypatch.setattr("smok.gui.service.APPROVAL_SECONDS", 0.01)
     service, _ = setup(tmp_path)
     try:
@@ -84,7 +85,8 @@ async def test_no_answer_still_counts_as_refused(tmp_path, monkeypatch):
         prepared = SimpleNamespace(
             write=None, permission_data=lambda: {"name": "run_shell", "arguments": {}}
         )
-        assert await session.approve(prepared) is False
+        answer = await session.approve(prepared)
+        assert not answer and isinstance(answer, Unanswered)
         assert not session.pending and not session.deadlines
     finally:
         await service.close()

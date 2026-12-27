@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from smok.state import write_json
 
 APPROVAL_SECONDS = 600
-# Said once more when this much is left, since no answer counts as a refusal.
+# Said once more when this much is left, since Smok then goes on without what it asked for.
 LAST_CALL_SECONDS = 120
 MAX_REQUESTS = 20
 # The desktop app reads lines of at most 16 KB.
@@ -81,7 +81,7 @@ def waiting(service):
                 "session_id": session.id,
                 "title": "Smok needs your answer soon" if soon else "Smok needs your answer",
                 "body": asked
-                + (" Without an answer it is turned down in two minutes." if soon else "")
+                + (" Without an answer in two minutes, Smok goes on without it." if soon else "")
                 + f"\n{task} · {service.root.name}",
                 "soon": soon,
             }

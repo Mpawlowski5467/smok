@@ -33,6 +33,7 @@ export const taskStates: Record<string, string> = {
   verified: 'Checked',
   failed: 'Failed',
   denied: 'Not allowed',
+  unanswered: 'No answer in time',
   timed_out: 'Ran out of time',
   inconclusive: 'No clear result',
   measured: 'Result recorded',
@@ -61,7 +62,7 @@ export function mark(status = ''): Mark {
   if (['running', 'starting', 'awaiting_approval'].includes(status)) return 'busy';
   if (successful(status)) return 'ok';
   if (['failed', 'denied', 'timed_out', 'interrupted'].includes(status)) return 'bad';
-  if (['blocked', 'needs_review', 'inconclusive'].includes(status)) return 'warn';
+  if (['blocked', 'needs_review', 'inconclusive', 'unanswered'].includes(status)) return 'warn';
   return 'none';
 }
 

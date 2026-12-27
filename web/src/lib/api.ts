@@ -43,7 +43,14 @@ export type SessionView = Data & {
 export type RequiredCheck = {
   command: string;
   status:
-    'passed' | 'missing' | 'failed' | 'denied' | 'stale' | 'unavailable' | 'background_running';
+    | 'passed'
+    | 'missing'
+    | 'failed'
+    | 'denied'
+    | 'unanswered'
+    | 'stale'
+    | 'unavailable'
+    | 'background_running';
 };
 export type VerificationReport = {
   required_checks?: RequiredCheck[];

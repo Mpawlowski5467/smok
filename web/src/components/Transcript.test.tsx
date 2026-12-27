@@ -138,6 +138,26 @@ describe('Transcript', () => {
     expect(body.textContent?.split('You said:')).toHaveLength(2);
   });
 
+  it('says that nobody answered in time, which is no refusal and no failure', async () => {
+    const step = (id: string, permission: SmokEvent['data']): SmokEvent[] => [
+      { type: 'tool_call', data: { id, name: 'run_shell', arguments: '{"command":"ls"}' } },
+      { type: 'permission_resolved', data: { id, approved: false, ...permission } },
+      { type: 'tool_result', data: { id, content: 'No answer in time.', is_error: true } },
+    ];
+    const missed = step('a', { source: 'no answer in time', unanswered: true });
+    await show(<Transcript events={missed} pending={pending} />);
+    expect(host.querySelector('.tool-status')?.textContent).toBe('No answer in time');
+    expect(host.querySelector('.tool-body')!.firstElementChild?.textContent).toBe(
+      'Nobody answered in time, so this was not done. Tell Smok if you still want it.',
+    );
+    await show(
+      <Transcript events={[...missed, ...step('b', { source: 'user' })]} pending={pending} />,
+    );
+    expect(host.querySelector('.step-summary')?.textContent).toBe(
+      '2 steps · 1 not allowed · 1 not answered in time',
+    );
+  });
+
   it('says that a message was stuck when it ended on the same step again and again', async () => {
     const read = (id: number, path = 'a.py'): SmokEvent[] => [
       { type: 'tool_call', data: { id, name: 'read_file', arguments: JSON.stringify({ path }) } },

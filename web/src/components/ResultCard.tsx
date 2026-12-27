@@ -25,6 +25,7 @@ export const notPassed = (checks: Pick<RequiredCheck, 'status'>[]) => {
   const has = (...statuses: RequiredCheck['status'][]) =>
     checks.some(({ status }) => statuses.includes(status));
   if (has('failed', 'denied')) return 'At least one check failed or was not allowed to run.';
+  if (has('unanswered')) return 'Nobody answered in time, so at least one check did not run.';
   if (has('missing'))
     return `${checks.length === 1 ? 'The check' : 'At least one check'} was never run, so nothing shows yet that it works.`;
   if (has('stale')) return 'A file changed after the check ran, so its result does not count.';

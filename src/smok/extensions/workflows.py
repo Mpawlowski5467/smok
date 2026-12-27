@@ -6,6 +6,7 @@ from contextlib import aclosing
 from uuid import uuid4
 
 from smok.extensions.review import review_prompt
+from smok.permissions import Unanswered
 from smok.tools.files import ToolError
 from smok.types import Event, Message, Text, ToolCall
 
@@ -71,15 +72,19 @@ async def connect_mcp(agent, server):
     call = ToolCall(uuid4().hex, "mcp_connect", json.dumps({"server": server}))
     prepared = agent.tools.prepare(call)
     approved = agent.policy.allowed(prepared)
-    source = "saved policy"
+    source, unanswered = "saved policy", False
     if not approved:
         yield Event("permission_requested", prepared.permission_data())
         decision = await agent.approver(prepared)
         approved = decision is True or decision == "always"
         if decision == "always":
             agent.policy.remember(prepared)
-        source = "user"
-    yield Event("permission_resolved", {"id": call.id, "approved": approved, "source": source})
+        unanswered = isinstance(decision, Unanswered)
+        source = "no answer in time" if unanswered else "user"
+    data = {"id": call.id, "approved": approved, "source": source}
+    yield Event("permission_resolved", {**data, "unanswered": True} if unanswered else data)
+    if unanswered:
+        raise ToolError("Nobody answered in time, so the server was not connected.")
     result = await agent.tools.execute(prepared, approved=approved)
     agent.messages.append(
         Message(

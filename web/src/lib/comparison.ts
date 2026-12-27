@@ -109,7 +109,9 @@ export function readComparison(
     const problem = !done
       ? ''
       : row.denied
-        ? 'Something it asked for was not allowed.'
+        ? row.unanswered
+          ? 'It asked for something, and nobody answered in time.'
+          : 'Something it asked for was not allowed.'
         : row.errors?.[0] ||
           row.patch_error ||
           (row.reason === 'complete' ? '' : reasons[row.reason] || 'It did not finish.');

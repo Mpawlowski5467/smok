@@ -4,7 +4,7 @@ export type WaitingRequest = {
   session_id: string;
   title: string;
   body: string;
-  /** Little time is left before it counts as refused. */
+  /** Little time is left before Smok goes on without it. */
   soon: boolean;
 };
 type Notice = { close: () => void };

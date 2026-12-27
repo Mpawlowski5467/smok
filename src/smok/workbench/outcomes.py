@@ -1,7 +1,7 @@
 """Distinguish execution receipts from proof that the requested work succeeded."""
 
 SUCCESSFUL = {"completed", "verified"}
-UNSUCCESSFUL = {"denied", "timed_out", "failed", "cancelled", "inconclusive"}
+UNSUCCESSFUL = {"denied", "unanswered", "timed_out", "failed", "cancelled", "inconclusive"}
 
 
 def outcome(kind, result):
@@ -29,11 +29,13 @@ def outcome(kind, result):
     rows = checks(result)
     broken = result.get("broken_result")
     if isinstance(broken, dict) and (
-        broken.get("status") in {"denied", "timed_out"} or broken.get("timed_out")
+        broken.get("status") in {"denied", "unanswered", "timed_out"} or broken.get("timed_out")
     ):
         rows.append(broken)
     if any(row.get("status") == "denied" for row in rows):
         return "denied"
+    if any(row.get("status") == "unanswered" for row in rows):
+        return "unanswered"
     if any(row.get("timed_out") or row.get("status") == "timed_out" for row in rows):
         return "timed_out"
     if status == "measured":

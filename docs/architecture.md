@@ -201,7 +201,9 @@ from the core iterator. No timeout context remains active while a client renders
 yielded event. The outer routed turn owns one deadline across escalation and shadow
 work. Expiry closes the source iterator and completes cancellation/checkpoint cleanup
 before recording a `time_limit` outcome. Exact denied-action identities are retained
-within a turn before consulting approval policy. See [reliability](reliability.md).
+within a turn before consulting approval policy. An approver that waited in vain returns
+`permissions.Unanswered`, which is false like a refusal, and `permission_resolved` then
+carries `unanswered: true`. See [reliability](reliability.md).
 
 In 0.10, the iterator also scopes the active deadline through a context variable while
 requesting each event. Nested routed work inherits the earliest deadline. Model system

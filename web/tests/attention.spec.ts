@@ -194,8 +194,61 @@ test('the request says when little time is left', async ({ page }) => {
   await expect(card).not.toContainText('two more minutes');
   await look(page, false);
   session.emit('waiting', { requests: [request(session.id, { soon: true })] });
-  await expect(card).toContainText('Smok waits at most two more minutes.');
+  await expect(card).toContainText(
+    'Smok waits at most two more minutes. Without an answer it goes on without this.',
+  );
   expect(await shown(page)).toHaveLength(1);
+});
+
+test('a request that ran out of time is not called a refusal', async ({ page }, testInfo) => {
+  const session = await liveSession(page);
+  session.start('Tidy app.py and run the tests.');
+  const step = (id: string, name: string, args: object) =>
+    session.emit('tool_call', { id, name, arguments: JSON.stringify(args) });
+  const missed = (id: string) => {
+    session.emit('permission_resolved', {
+      id,
+      approved: false,
+      source: 'no answer in time',
+      unanswered: true,
+    });
+    session.emit('approval_closed', { request_id: 'ask-' + id });
+    session.emit('tool_result', { id, content: 'No answer in time.', is_error: true });
+  };
+  const change = {
+    name: 'edit_file',
+    path: 'app.py',
+    workspace: '/p',
+    diff: '--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-one\n+two\n',
+    hunks: 1,
+  };
+  const card = page.getByRole('region', { name: 'Permission requested' });
+  step('read', 'read_file', { path: 'app.py' });
+  session.emit('tool_result', { id: 'read', content: 'one' });
+  step('edit', 'edit_file', { path: 'app.py' });
+  session.emit('approval_pending', { ...change, id: 'edit', request_id: 'ask-edit' });
+  await expect(card).toBeVisible();
+  missed('edit');
+  await expect(card).toHaveCount(0);
+
+  // The same change again is new to someone who never saw the first request.
+  step('edit-2', 'edit_file', { path: 'app.py' });
+  session.emit('approval_pending', { ...change, id: 'edit-2', request_id: 'ask-edit-2' });
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText('You turned down');
+  missed('edit-2');
+  session.finish();
+  const summary = page.getByRole('button', { name: /2 not answered in time/ });
+  await expect(summary).toBeVisible();
+  await expect(summary).not.toContainText('not allowed');
+  await summary.click();
+  const row = page.locator('.tool-call').nth(1);
+  await expect(row.locator('.tool-status')).toHaveText('No answer in time');
+  await row.locator('summary').click();
+  await expect(row).toContainText(
+    'Nobody answered in time, so this was not done. Tell Smok if you still want it.',
+  );
+  await page.screenshot({ path: testInfo.outputPath('missed.png'), animations: 'disabled' });
 });
 
 test('the desktop app shows the notification, and its click opens the task', async ({ page }) => {

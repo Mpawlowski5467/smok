@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleAlert,
   CircleX,
+  Clock,
   Columns2,
   Gauge,
   GitBranch,
@@ -99,6 +100,7 @@ export function Diff({ diff }: { diff: string }) {
 const toolStatus = {
   error: 'Failed',
   denied: 'Not allowed',
+  unanswered: 'No answer in time',
   done: 'Done',
   waiting: 'Waiting for you',
   working: 'Working',
@@ -111,6 +113,7 @@ type ToolState = keyof typeof toolStatus;
 const stateIcons: Record<ToolState, typeof Check> = {
   error: CircleX,
   denied: Minus,
+  unanswered: Clock,
   done: Check,
   waiting: Pause,
   working: LoaderCircle,
@@ -355,10 +358,13 @@ const Row = memo(function Row({
     const Icon = stateIcons[state];
     const decision = permission && (
       <div className="small muted tool-permission">
-        {permission.approved ? 'Allowed' : 'Not allowed'} · {permission.source}
+        {permission.unanswered
+          ? 'Nobody answered in time, so this was not done. Tell Smok if you still want it.'
+          : `${permission.approved ? 'Allowed' : 'Not allowed'} · ${permission.source}`}
         {permission.reason && <div className="tool-said">You said: {permission.reason}</div>}
       </div>
     );
+    const explains = permission?.reason || permission?.unanswered;
     return (
       <details className={'tool-call tool-motion tool-' + state + entrance}>
         <summary>
@@ -387,8 +393,8 @@ const Row = memo(function Row({
           <ChevronRight size={16} className="tool-chevron" aria-hidden="true" />
         </summary>
         <div className="tool-body">
-          {/* What someone said is why the step went as it did, so it comes first. */}
-          {permission?.reason && decision}
+          {/* What someone said, or that nobody did, is why the step went as it did. */}
+          {explains && decision}
           <p className="tool-raw">
             Tool: <code>{e.data.name}</code>
           </p>
@@ -398,7 +404,7 @@ const Row = memo(function Row({
               : JSON.stringify(e.data.arguments ?? {}, null, 2)}
           </pre>
           {diff && <Diff diff={diff.diff} />}
-          {!permission?.reason && decision}
+          {!explains && decision}
           {result && <pre className={result.is_error ? 'text-danger' : ''}>{result.content}</pre>}
         </div>
       </details>
@@ -671,6 +677,7 @@ function Steps({
   const notes = [
     [count('error', 'interrupted'), 'failed'],
     [count('denied'), 'not allowed'],
+    [count('unanswered'), 'not answered in time'],
     [count('stopped', 'unknown'), 'not finished'],
   ] as const;
   const Mark =
@@ -793,8 +800,11 @@ export const Transcript = memo(function Transcript({
     const result = results.get(e.data.id)?.data;
     const end = toolEndings.get(i);
     // A refusal reaches the model as an error, but nothing went wrong.
-    return perms.get(e.data.id)?.approved === false
-      ? 'denied'
+    const permission = perms.get(e.data.id);
+    return permission?.approved === false
+      ? permission.unanswered
+        ? 'unanswered'
+        : 'denied'
       : result?.is_error
         ? 'error'
         : result

@@ -71,6 +71,11 @@ describe('readComparison', () => {
     ['no changes', { patch_chars: 0 }, ''],
     ['a time limit', { reason: 'timeout' }, 'It ran out of time.'],
     ['a refusal', { denied: true }, 'Something it asked for was not allowed.'],
+    [
+      'a request nobody answered',
+      { denied: true, unanswered: true },
+      'It asked for something, and nobody answered in time.',
+    ],
     ['an error', { errors: ['The model went away.'] }, 'The model went away.'],
     ['a patch that could not be made', { patch_error: 'Too large.' }, 'Too large.'],
   ])('does not offer a version with %s', (_, more, problem) => {

@@ -50,7 +50,7 @@ class RequiredChecks:
             + self.reminder
         )
 
-    def observe(self, call, result, evidence, *, denied):
+    def observe(self, call, result, evidence, *, denied, unanswered=False):
         # A failed preparation, denial or hook may have produced no shell receipt, or
         # a successful receipt followed by a tool error. Neither revives an older pass.
         try:
@@ -62,7 +62,7 @@ class RequiredChecks:
             return
         self.signatures.pop(command, None)
         if result.is_error:
-            self.status[command] = "denied" if denied else "failed"
+            self.status[command] = "unanswered" if unanswered else "denied" if denied else "failed"
             return
         self.status[command] = "unavailable"
         for row in reversed(evidence):

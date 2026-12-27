@@ -122,6 +122,7 @@ const outcomes: Record<RequiredCheck['status'], string> = {
   passed: 'passed',
   failed: 'did not pass',
   denied: 'was not run',
+  unanswered: 'was not run',
   missing: 'was not run',
   stale: 'was not run since the last change',
   unavailable: 'not confirmed',

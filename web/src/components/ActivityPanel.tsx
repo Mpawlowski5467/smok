@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Circle,
   CircleAlert,
+  Clock,
   Cpu,
   LoaderCircle,
   Minus,
@@ -145,7 +146,8 @@ export function ActivityPanel({
                 const tool = event.type === 'tool_call';
                 const result = tool ? activity.results.get(event.data.id) : undefined;
                 const denied = tool && activity.denied.has(event.data.id);
-                const failed = !!result?.is_error && !denied;
+                const unanswered = tool && activity.unanswered.has(event.data.id);
+                const failed = !!result?.is_error && !denied && !unanswered;
                 const unresolved = tool && !result && busy && !activity.finish;
                 const item = tool
                   ? stepWords(
@@ -161,9 +163,11 @@ export function ActivityPanel({
                   ? result
                     ? denied
                       ? 'Not allowed'
-                      : failed
-                        ? 'Failed'
-                        : 'Done'
+                      : unanswered
+                        ? 'No answer in time'
+                        : failed
+                          ? 'Failed'
+                          : 'Done'
                     : unresolved
                       ? activity.phase === 'reconnecting'
                         ? 'Connection lost'
@@ -179,7 +183,9 @@ export function ActivityPanel({
                     ? CircleAlert
                     : denied
                       ? Minus
-                      : Check
+                      : unanswered
+                        ? Clock
+                        : Check
                   : tool
                     ? unresolved && activity.moving
                       ? Circle
