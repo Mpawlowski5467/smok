@@ -14,9 +14,12 @@ if TYPE_CHECKING:
 
 
 class TurnedDown:
-    """A refusal that says what to do instead. It is false, so any client reads it as a no."""
+    """A person's no, maybe with what to do instead. It is false, so any client reads it as one.
 
-    def __init__(self, reason: str):
+    A plain ``False`` is a no that nobody said, as when there was no one to ask.
+    """
+
+    def __init__(self, reason: str = ""):
         self.reason = reason
 
     def __bool__(self):
@@ -26,8 +29,8 @@ class TurnedDown:
 class Unanswered:
     """Nobody answered in time. It is false too, so nothing is done, but no person said no.
 
-    Events carry it for the person. The model reads the same as after a refusal: told that
-    nobody answered, a local model repeated its requests and then said the work was done.
+    Events carry it for the person. The model reads only that permission was denied: told
+    that nobody answered, a local model repeated its requests and then said the work was done.
     """
 
     def __bool__(self):

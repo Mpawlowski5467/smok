@@ -17,13 +17,16 @@ export function FileNames({ paths }: { paths: string[] }) {
 /** What an undo would take back. */
 export type UndoTarget = {
   change: Checkpoint;
-  /** It is not the change of the last message, which is the one on screen. */
-  older: boolean;
+  /**
+   * The latest one is the change on screen, of this task's last message. When there is a
+   * newer one, another task has changed the project since.
+   */
+  place: 'latest' | 'newer' | 'earlier';
 };
 
 /** Undoing always says first which files it would put back, and to what. */
 export function UndoQuestion({
-  target: { change, older },
+  target: { change, place },
   confirm,
   keep,
   disabled,
@@ -41,7 +44,11 @@ export function UndoQuestion({
   return (
     <div className="undo-ask" role="group" aria-label="Undo these changes?">
       <p>
-        {older ? 'This is an earlier change in this project, maybe from another task. ' : ''}
+        {place === 'newer'
+          ? 'This is a newer change in this project, maybe from another task. '
+          : place === 'earlier'
+            ? 'This is an earlier change in this project, maybe from another task. '
+            : ''}
         {paths.length === 1
           ? 'This file goes back to how it was before checkpoint '
           : `These ${paths.length} files go back to how they were before checkpoint `}

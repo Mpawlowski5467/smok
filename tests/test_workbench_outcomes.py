@@ -6,6 +6,7 @@ import json
 import pytest
 from test_workbench_cancellation import setup
 
+from smok.loop import REFUSED
 from smok.permissions import allow
 from smok.types import Event
 from smok.workbench import Workbench
@@ -87,6 +88,7 @@ async def test_timeout_exception_is_not_generic_failed_or_completed(tmp_path):
     [
         ("Exit code: 17\nFailure", False, "failed"),
         ("Permission denied. Do not retry this action without user direction.", True, "denied"),
+        (REFUSED, True, "denied"),
         ("Timed out after 1 seconds", True, "timed_out"),
     ],
 )

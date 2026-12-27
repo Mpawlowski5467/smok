@@ -12,7 +12,7 @@ from test_required_checks import command, run, statuses
 
 from smok.extensions.workflows import connect_mcp
 from smok.gui.verification import VerificationRecorder, load_report, save_report
-from smok.permissions import Unanswered
+from smok.permissions import TurnedDown, Unanswered
 from smok.tools.files import ToolError
 from smok.types import Event
 from smok.workbench.lab import Lab
@@ -55,16 +55,17 @@ async def test_a_missed_request_is_marked_for_the_person_and_not_waited_for_twic
     assert len(asked) == 2
 
 
-async def test_a_real_refusal_is_told_as_before(tmp_path):
+async def test_a_real_refusal_is_told_as_one(tmp_path):
     async def no(_request):
-        return False
+        return TurnedDown()
 
     coder = agent(tmp_path, [command("true"), DONE], approver=no)
     events = [e async for e in coder.run("Go")]
     (resolved,) = of(events, "permission_resolved")
     assert "unanswered" not in resolved and resolved["source"] == "user"
     (result,) = of(events, "tool_result")
-    assert result["content"] == REFUSED and "unanswered" not in result
+    assert result["content"].startswith("Permission denied by the user.")
+    assert "unanswered" not in result
 
 
 async def test_a_required_check_that_nobody_allowed_in_time_did_not_fail(tmp_path):

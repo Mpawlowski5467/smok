@@ -568,6 +568,26 @@ test('a long line is shown to its end, beside its number', async ({ page }) => {
   }
 });
 
+test('what was undone stands below the end of the message', async ({ page }, testInfo) => {
+  const session = await liveSession(page);
+  session.start('Tidy the notes.');
+  session.emit('text_delta', { text: 'They are tidy.' });
+  session.finish();
+  session.emit('checkpoint_restored', { id: 4, undone: true, paths: ['notes.txt'] });
+  const conversation = page.locator('.chat-content');
+  await expect(conversation).toContainText('Undid checkpoint 4. One file is back to how it was.');
+  await expect(conversation).toContainText(
+    /They are tidy\.[\s\S]*Finished[\s\S]*Undid checkpoint 4/,
+  );
+  await page.screenshot({ path: testInfo.outputPath('undone-after.png'), animations: 'disabled' });
+  // Once there is another message it is a part of what came before.
+  session.start('Now the letters.');
+  await expect(conversation).toContainText(
+    /They are tidy\.[\s\S]*Undid checkpoint 4[\s\S]*Now the/,
+  );
+  await expect(conversation.locator('.event-banner')).toHaveCount(1);
+});
+
 test('an older change is undone only after its files are named', async ({ page }) => {
   const session = await liveSession(page);
   let changed: string[] = [];
@@ -634,6 +654,21 @@ test('an older change is undone only after its files are named', async ({ page }
   checkpoints(['app.py']);
   await panel(page).getByRole('button', { name: 'Undo latest changes…', exact: true }).click();
   await expect(question.locator('code')).toHaveText(['app.py']);
+  // Another task has changed something since. That is no earlier change.
+  await question.getByRole('button', { name: 'Cancel', exact: true }).click();
+  session.keep({
+    checkpoints: [
+      { id: newest, changes: ['app.py'] },
+      { id: newest + 1, changes: ['README.md'] },
+    ],
+  });
+  await panel(page).getByRole('button', { name: 'Undo a newer change…', exact: true }).click();
+  await expect(question).toContainText(
+    'This is a newer change in this project, maybe from another task.',
+  );
+  await expect(question.locator('code')).toHaveText(['README.md']);
+  await question.getByRole('button', { name: 'Cancel', exact: true }).click();
+  checkpoints(['app.py']);
   const result = page.getByRole('region', { name: 'Result', exact: true });
   await expect(result).toContainText('Done, not checked');
   await expect(result).toContainText('Smok also ran python3 -m unittest -q, and it succeeded');

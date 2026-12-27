@@ -129,10 +129,33 @@ async def test_a_refusal_can_tell_the_model_what_to_do_instead(tmp_path):
     assert result["content"].endswith("said what to do instead: Only rename line 3.")
 
 
+async def test_the_model_hears_that_a_person_said_no(tmp_path):
+    """Without that it took a plain "Turn it down" for a restriction of its tools."""
+    write = [call("write_file", {"path": "a.txt", "content": NEW}), STOP]
+
+    async def refusals(answer):
+        async def approver(_prepared):
+            return answer
+
+        events = [
+            e async for e in agent(tmp_path, [write, write, DONE], approver=approver).run("Go")
+        ]
+        assert sum(e.type == "permission_requested" for e in events) == 1
+        assert not (tmp_path / "a.txt").exists()
+        return [e.data["content"] for e in events if e.type == "tool_result"]
+
+    first, again = await refusals(TurnedDown())
+    # Other code recognizes a refusal by how it starts.
+    assert first.startswith("Permission denied by the user.")
+    assert again.startswith("Permission denied by the user, who turned this down already.")
+    # Nobody was asked here, or nobody answered, so it does not claim that.
+    assert all(text.startswith("Permission denied. ") for text in await refusals(False))
+
+
 async def test_a_refusal_with_words_never_counts_as_a_yes():
-    refusal = TurnedDown("No.")
-    assert not refusal
-    assert refusal is not True and refusal != "always" and refusal not in (True, "always")
+    for refusal in (TurnedDown("No."), TurnedDown()):
+        assert not refusal
+        assert refusal is not True and refusal != "always" and refusal not in (True, "always")
 
 
 async def test_gui_takes_words_only_with_a_refusal(tmp_path):
@@ -166,6 +189,8 @@ async def test_gui_takes_words_only_with_a_refusal(tmp_path):
             status, _ = await decide(decision=decision, reason="Not this.", hunks=[0])
             assert status == 409
         assert (await decide(decision="deny", reason="x" * 2001))[0] == 422
-        assert await decide(decision="deny", reason="   ") == (200, False)
+        for body in ({}, {"reason": "   "}):
+            status, answer = await decide(decision="deny", **body)
+            assert status == 200 and isinstance(answer, TurnedDown) and not answer.reason
         status, answer = await decide(decision="deny", reason=" Leave line 20. ")
         assert status == 200 and not answer and answer.reason == "Leave line 20."

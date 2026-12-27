@@ -31,7 +31,7 @@ import { RequiredChecks } from './RequiredChecks';
 import { number, type Data, type SmokEvent } from '@/lib/api';
 import { asked, letter } from '@/lib/comparison';
 import { partialAcceptance } from '@/lib/diff';
-import { lastTurn } from '@/lib/git';
+import { lastTurn, laterStep } from '@/lib/git';
 import { repeatedStep, stepsSummary, stepWords, toolArguments } from '@/lib/steps';
 import { endingWords, ranOut } from '@/lib/task-state';
 import { recoveryRow } from '@/lib/turns';
@@ -514,22 +514,7 @@ const Row = memo(function Row({
         <span>Version {letter(Number(e.data.candidate) || 0)} is in your files.</span>
       </div>
     );
-  if (e.type === 'checkpoint_restored')
-    return (
-      <div className={'event-banner' + entrance}>
-        {e.data.undone ? <Undo2 size={16} /> : <GitBranch size={16} />}
-        <div>
-          {e.data.undone
-            ? `Undid checkpoint ${e.data.id}. ${putBack(e.data.paths)}`
-            : e.data.restored
-              ? `Went back to checkpoint ${e.data.restored}. This is now checkpoint ${e.data.id}.`
-              : // Saved before undoing and going back were told apart.
-                `Files were put back to how they were earlier.`}
-          <Unrestorable paths={e.data.unrestorable} label="Not restored" />
-        </div>
-      </div>
-    );
-  if (e.type === 'git_step') return <GitStepRow data={e.data} />;
+  if (laterStep(e)) return <LaterStep event={e} entrance={entrance} />;
   if (e.type === 'checkpoint_finished' && e.data.unrestorable?.length)
     return (
       <div role="status" className={'event-notice' + entrance}>
@@ -583,8 +568,33 @@ const Row = memo(function Row({
   return null;
 });
 
+/** What a person did about the changes: it stands among the messages or below the last one. */
+export function LaterStep({
+  event: { type, data },
+  entrance = '',
+}: {
+  event: SmokEvent;
+  entrance?: string;
+}) {
+  if (type === 'git_step') return <GitStepRow data={data} />;
+  return (
+    <div className={'event-banner' + entrance}>
+      {data.undone ? <Undo2 size={16} /> : <GitBranch size={16} />}
+      <div>
+        {data.undone
+          ? `Undid checkpoint ${data.id}. ${putBack(data.paths)}`
+          : data.restored
+            ? `Went back to checkpoint ${data.restored}. This is now checkpoint ${data.id}.`
+            : // Saved before undoing and going back were told apart.
+              `Files were put back to how they were earlier.`}
+        <Unrestorable paths={data.unrestorable} label="Not restored" />
+      </div>
+    </div>
+  );
+}
+
 /** A commit, a push or a pull request that the person made from Review. */
-export function GitStepRow({ data }: { data: Data }) {
+function GitStepRow({ data }: { data: Data }) {
   const { step, commit, differs } = data;
   return (
     <div className="event-banner git-step-row">
@@ -874,7 +884,7 @@ export const Transcript = memo(function Transcript({
   const later = lastTurn(visible);
   visible.forEach((event, index) => {
     // These come below the result of the last message, not between it and its answer.
-    if (event.type === 'git_step' && index > later) return;
+    if (laterStep(event) && index > later) return;
     if (event.type === 'turn_started') {
       failed = false;
       calls = [];

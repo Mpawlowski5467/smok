@@ -223,7 +223,7 @@ test('from changes to a pull request, one approved step at a time', async ({ pag
     differs: ['app.py'],
   });
   session.emit('git_step', { step: 'pull_request', repository: 'ada/tool', ...pullRequest });
-  const rows = page.getByRole('log', { name: 'Commits and pushes' });
+  const rows = page.getByRole('log', { name: 'Since the last message' });
   await expect(rows).toContainText('You committed 2 files to fix-the-greeting: bbbbbbb');
   await expect(rows).toContainText('A commit hook or another program changed app.py.');
   await expect(rows.getByRole('link', { name: 'pull request #7' })).toBeVisible();

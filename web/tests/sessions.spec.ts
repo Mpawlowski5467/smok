@@ -96,6 +96,84 @@ test('a preview is shown to its last line, also where the window is low', async 
   }
 });
 
+test('a launch link opened in the same tab connects without a reload', async ({ page }) => {
+  const id = await freshChat(page);
+  const open = (token: string) =>
+    page.evaluate((token) => {
+      Object.assign(window, { before: true });
+      location.hash = `token=${token}`;
+    }, token);
+  const before = () => page.evaluate(() => 'before' in window);
+  // A link from another start of Smok says so and takes nothing away.
+  await open('from-yesterday');
+  await expect(page.getByText('Invalid launch token.')).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  expect(await before()).toBe(true);
+  await expect(page.locator(`[data-session-id="${id}"]`)).toHaveClass(/selected/);
+
+  // As after a restart of Smok: the browser is no longer signed in.
+  await page.context().clearCookies();
+  const loaded = page.waitForEvent('load');
+  await open('browser-test');
+  await loaded;
+  expect(await before()).toBe(false);
+  await expect(page.locator('.session-row.selected')).toHaveCount(1);
+  await expect(page.getByText('Invalid launch token.')).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe('');
+});
+
+test('continuing a saved task keeps its result in sight', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 720 });
+  const id = await freshChat(page);
+  await page.route(`**/api/sessions/${id}/verification`, (route) =>
+    route.fulfill({
+      json: {
+        action: 'prompt',
+        checkpoint: null,
+        changed_files: ['app.py'],
+        unmade: ['tests/test_app.py'],
+        diff: '',
+        completion: 'complete',
+        final_bytes_verified: false,
+        checks: [],
+        detail: '',
+        busy: false,
+      },
+    }),
+  );
+  await page
+    .getByRole('textbox', { name: 'Message Smok', exact: true })
+    .fill('Look at this list.\n' + 'One more line.\n'.repeat(40));
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  const result = page.locator('.result-card');
+  await expect(result).toBeInViewport({ ratio: 0.95, timeout: 15000 });
+  await page.request.delete(`/api/sessions/${id}`, { headers: { origin } });
+  await page.goto('/');
+  await page.locator(`[data-session-id="${id}"]`).click();
+  await expect(result).toBeInViewport({ ratio: 0.95 });
+  // The result is gone while the task is being opened. When rows above it get shorter at the
+  // moment it returns, the browser moves the conversation up and says so. No reader did that.
+  await page.evaluate(() => {
+    let gone = false;
+    new MutationObserver(() => {
+      const shown = !!document.querySelector('.result-card');
+      if (shown && gone) {
+        const area = document.querySelector('.chat-scroll')!;
+        area.scrollTop -= 1;
+        area.dispatchEvent(new Event('scroll'));
+        Object.assign(window, { reported: true });
+      }
+      gone = !shown;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.getByRole('button', { name: 'Continue here', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => 'reported' in window)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Continue here', exact: true })).toHaveCount(0);
+  await expect(result).toBeInViewport({ ratio: 0.95 });
+  await expect(page.getByRole('button', { name: 'Go to the newest' })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('continued.png'), animations: 'disabled' });
+});
+
 test('a task that was never started opens ready to write in', async ({ page }) => {
   const id = await freshChat(page);
   // As after a restart: the task is only a saved one now.

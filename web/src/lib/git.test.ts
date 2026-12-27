@@ -62,6 +62,9 @@ it('laterSteps are the ones since the last turn', () => {
   const turn = [asked('Next'), asked('Copy', { worker: 'a' }), event('turn_finished')];
   expect(laterSteps([asked('First'), before, ...turn, after])).toEqual([after]);
   expect(laterSteps([before])).toEqual([before]);
+  // An undo comes after the message it takes back, so it is one of them.
+  const undone = event('checkpoint_restored', { id: 4, undone: true });
+  expect(laterSteps([asked('First'), undone, ...turn, undone, after])).toEqual([undone, after]);
   expect(laterSteps([])).toEqual([]);
 });
 
