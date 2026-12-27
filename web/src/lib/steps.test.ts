@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { repeatedStep, stepsSummary, stepWords, toolArguments, toolDetail } from './steps';
+import {
+  repeatedStep,
+  stepsSummary,
+  stepWords,
+  toolArguments,
+  toolDetail,
+  stepOutcome,
+} from './steps';
 
 describe('toolArguments', () => {
   it('parses JSON text and accepts an object as it is', () => {
@@ -134,5 +141,17 @@ describe('repeatedStep', () => {
     expect(repeatedStep([...times(5, read('a.py')), read('b.py')])).toBeUndefined();
     // Reading on through a long file is not a repeat.
     expect(repeatedStep([1, 201, 401].map((offset) => read('a.py', { offset })))).toBeUndefined();
+  });
+});
+
+describe('stepOutcome', () => {
+  it('tells a step in words when only its tool is known', () => {
+    const say = (tool: string, status: string) => stepOutcome({ tool, status });
+    expect(say('edit_file', 'completed')).toBe('Changed a file');
+    expect(say('run_shell', 'error')).toBe('Running a command failed');
+    expect(say('write_file', 'denied')).toBe('Changing a file was not allowed');
+    expect(say('list_dir', 'completed')).toBe('Looked through the project');
+    expect(say('grep', 'completed')).toBe('Searched for something');
+    expect(say('add_note', 'completed')).toBe('Used add note');
   });
 });

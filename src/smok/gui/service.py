@@ -51,6 +51,8 @@ from smok.types import Event, Message, Text, messages_to_data
 from smok.usage import RunBudget
 from smok.workbench import Workbench
 
+PREVIEW_FORMAT = 2  # Change it with what a saved preview of a task holds.
+
 
 def same_services(current, updated):
     """Whether two settings start the same MCP servers, web access and language servers."""
@@ -1074,6 +1076,10 @@ class Service:
             cached = self.receipt_cache[identifier] = (stamp, receipt_facts(root, identifier))
         return cached[1]
 
+    def restore_changes(self, identifier, checkpoint):
+        """What going back to a checkpoint would change; reads only saved history."""
+        return Checkpoints(self.root_for(identifier)).restore_changes(checkpoint)
+
     def _signature(self, root):
         """The files as they are now, read again at most twice a minute for the list."""
         known = self.signatures
@@ -1095,8 +1101,8 @@ class Service:
             saved = json.loads(sidecar.read_text())
             if saved.get("stamp") != list(stamp) or not isinstance(saved.get("row"), dict):
                 return None
-            if "versions" not in saved["row"]:
-                return None  # written before comparisons were part of a row
+            if saved.get("format") != PREVIEW_FORMAT:
+                return None  # written by a version that made these rows differently
             return saved["row"] if saved["row"].get("id") == path.stem else None
         except (OSError, ValueError, AttributeError):
             return None
@@ -1104,7 +1110,10 @@ class Service:
     @staticmethod
     def _save_projection(path, stamp, projection):
         try:
-            write_json(path.with_suffix(".preview.json"), {"stamp": list(stamp), "row": projection})
+            write_json(
+                path.with_suffix(".preview.json"),
+                {"format": PREVIEW_FORMAT, "stamp": list(stamp), "row": projection},
+            )
         except OSError:
             pass  # a read-only folder still lists; it just re-reads next time
 

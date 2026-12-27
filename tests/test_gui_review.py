@@ -1,16 +1,20 @@
 import asyncio
 import json
 import os
+import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from test_gui import ORIGIN, Model, login, setup, wait_for
 
+from smok.gui import server
 from smok.gui.config import Configuration
 from smok.gui.server import create_app
 from smok.gui.service import Service
 from smok.gui.setup_check import generation_check
+from smok.models.context_limits import apply_context_limits
 from smok.state import state_path
 from smok.types import Event, ToolResult
 
@@ -301,3 +305,63 @@ def test_watch_socket_attaches_live_listener_after_another_tab_resumes(tmp_path)
             # The following loop gives the server a turn after a read-only snapshot.
             client.get(path)
             assert service.sessions[identifier].listeners
+
+
+def test_the_end_of_a_message_brings_its_checkpoint_at_once(tmp_path, monkeypatch):
+    """It used to come up to two seconds later, with buttons named after the one before."""
+    # While the clock stands still, nothing is sent merely because it is time again.
+    clock = [0]
+    monkeypatch.setattr(server, "time", SimpleNamespace(monotonic=lambda: clock[0], time=time.time))
+    (tmp_path / "hello.py").write_text("before\n")
+    _, app = setup(tmp_path)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        identifier = client.post("/api/sessions", json={}).json()["id"]
+        path = f"/api/sessions/{identifier}"
+        client.patch(path, json={"permissions": "auto-edit"})
+        packets = []
+        with client.websocket_connect(ORIGIN.replace("http:", "ws:") + path + "/events") as ws:
+
+            def until_idle():
+                while not packets or packets[-1]["type"] != "idle":
+                    packets.append(ws.receive_json())
+
+            client.post(
+                path + "/actions", json={"action": "prompt", "data": {"prompt": "edit hello"}}
+            )
+            until_idle()
+            # A second action, so that a missing answer fails here and does not wait for ever.
+            wait_for(client, identifier, lambda view: not view["busy"])
+            client.post(path + "/actions", json={"action": "reload"})
+            packets.append(ws.receive_json())
+            clock[0] = 1e9  # The server notices a closed connection only when it sends.
+        assert packets[-1]["type"] == "metadata" and packets[-1]["data"]["busy"] is False
+        (checkpoint,) = packets[-1]["data"]["checkpoints"]
+        assert checkpoint["changes"] == ["hello.py"] and checkpoint["at"]
+
+        found = client.get(f"{path}/checkpoints/{checkpoint['id']}").json()
+        assert found == {"id": checkpoint["id"], "changes": [], "unrestorable": []}
+        assert client.get(f"{path}/checkpoints/99").status_code == 409
+
+
+def test_a_tested_context_limit_is_not_called_the_users_own(tmp_path):
+    config = Service(tmp_path, model="local/gui-test", factory=Model).config
+    name = "ollama/gemma4:26b"
+
+    def limits(**profile):
+        config.data["profiles"] = {name: profile} if profile else {}
+        return config.resolve(name).context_limits
+
+    assert limits()["tested"] and limits()["manual_context_tokens"] == 65536
+    # Another of its settings changes nothing about where the limit came from.
+    assert limits(temperature=0.5)["tested"]
+    assert "tested" not in limits(context_window=65536)
+    assert "tested" not in limits(context_mode="auto")
+    assert "tested" not in config.resolve("local/gui-test").context_limits
+    # What the running model reports is put with it and keeps that.
+    config.data["profiles"] = {}
+    selected = config.resolve(name)
+    reported = apply_context_limits(selected, {"runtime_context_tokens": 32768})
+    assert reported.context_limits["tested"]
+    config.observe_context(selected, {"runtime_context_tokens": 32768})
+    assert config.resolve(name).context_limits["tested"]

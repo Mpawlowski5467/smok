@@ -45,7 +45,9 @@ test('accepting two of three proposed changes writes only those two', async ({ p
   await review.getByText('Go back to a checkpoint', { exact: false }).click();
   const newest = review.locator('.checkpoint-list li').first();
   await expect(newest).toContainText('Undone');
+  await expect(newest.locator('.checkpoint-files')).toHaveText('notes.txt');
   await newest.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(newest.locator('.undone-files')).toHaveText('notes.txt');
   await newest.getByRole('button', { name: /^Confirm restore checkpoint/ }).click();
   await expect(
     review.getByRole('heading', { name: '1 file changed by going back to a checkpoint' }),
@@ -86,7 +88,9 @@ test('what to do instead reaches the model, and the step says it was not allowed
   await expect(tool).toContainText('Not allowed');
   await expect(tool).not.toContainText('Failed');
   await tool.locator('summary').click();
-  await expect(tool).toContainText('You said: Leave note one as it is.');
+  await expect(tool.locator('.tool-body > :first-child')).toContainText(
+    'You said: Leave note one as it is.',
+  );
 
   const id = await page.locator('.session-row.selected').getAttribute('data-session-id');
   const view = await (await page.request.get(`/api/sessions/${id}`)).json();
@@ -94,6 +98,19 @@ test('what to do instead reaches the model, and the step says it was not allowed
     .flatMap((message: any) => message.content)
     .filter((block: any) => block.type === 'tool_result');
   expect(results.at(-1).content).toMatch(/^Permission denied\.[^]*Leave note one as it is\.$/);
+  // The preview says it in words, too.
+  const row = page.locator(`[data-session-id="${id}"]`);
+  await expect
+    .poll(async () => {
+      const rows = await (await page.request.get('/api/sessions')).json();
+      return rows.find((item: any) => item.id === id).summary.outcomes.at(-1);
+    })
+    .toEqual({ tool: 'write_file', status: 'denied' });
+  await page.reload();
+  await row.scrollIntoViewIfNeeded();
+  await row.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Changing a file was not allowed');
+  await expect(page.getByRole('tooltip')).not.toContainText('write_file');
   // The new checkpoint, which every message gets, holds no change.
   expect(view.checkpoints.at(-1).changes || []).toEqual([]);
 });

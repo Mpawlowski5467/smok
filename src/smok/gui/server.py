@@ -395,6 +395,10 @@ def create_app(
     async def verification(identifier: str):
         return await service.verification_async(identifier)
 
+    @app.get("/api/sessions/{identifier}/checkpoints/{checkpoint}")
+    async def restore_changes(identifier: str, checkpoint: int):
+        return await asyncio.to_thread(service.restore_changes, identifier, checkpoint)
+
     @app.get("/api/sessions/{identifier}/acceptance")
     async def acceptance(identifier: str):
         # Validate session ownership/existence, including watch-only and branch sessions.
@@ -610,6 +614,7 @@ def create_app(
                     await socket.close(code=1012)
                     break
                 if owned:
+                    packet = {"type": "nothing"}
                     try:
                         packet = await asyncio.wait_for(queue.get(), 2)
                         if packet["type"] == "resync":
@@ -617,7 +622,10 @@ def create_app(
                         await socket.send_json(packet)
                     except TimeoutError:
                         pass
-                    if time.monotonic() - last_metadata > 0.3:
+                    # After the last event of an action nothing more may come for a while,
+                    # so what it changed, such as the checkpoints, is sent right away.
+                    ended = packet["type"] == "idle"
+                    if ended or time.monotonic() - last_metadata > 0.3:
                         data = owned.view(metadata=True)
                         await socket.send_json({"type": "metadata", "data": data})
                         last_metadata = time.monotonic()

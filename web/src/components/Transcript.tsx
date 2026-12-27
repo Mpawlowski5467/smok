@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleX,
   Columns2,
+  Gauge,
   GitBranch,
   History,
   LoaderCircle,
@@ -161,10 +162,13 @@ function RestoredHistory({ messages }: { messages: Data[] }) {
 /** Offered on the row that ended the latest turn badly; absent everywhere else. */
 function RecoveryActions({
   onRetry,
+  onRaiseLimit,
   onChooseModel,
   disabled,
 }: {
   onRetry: () => void;
+  /** Present where the turn ended at a limit that can be raised. */
+  onRaiseLimit?: () => void;
   onChooseModel?: () => void;
   disabled: boolean;
 }) {
@@ -180,6 +184,18 @@ function RecoveryActions({
         <RotateCcw size={16} aria-hidden="true" />
         Try again
       </Button>
+      {onRaiseLimit && (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          title="Set how many steps one message may take"
+          onClick={onRaiseLimit}
+        >
+          <Gauge size={16} aria-hidden="true" />
+          Raise the limit…
+        </Button>
+      )}
       {onChooseModel && (
         <Button
           variant="ghost"
@@ -230,6 +246,9 @@ type RowProps = {
   stuckOn?: Data;
   stuckTimes?: number;
   onRetry?: () => void;
+  /** Steps one message may take now. */
+  stepLimit?: number;
+  onRaiseLimit?: () => void;
   onChooseModel?: () => void;
   /** Checkpoint to branch from to rewrite this user message, when one exists. */
   branchFrom?: number;
@@ -250,6 +269,8 @@ const Row = memo(function Row({
   stuckOn,
   stuckTimes = 0,
   onRetry,
+  stepLimit,
+  onRaiseLimit,
   onChooseModel,
   branchFrom,
   onEditBranch,
@@ -258,7 +279,12 @@ const Row = memo(function Row({
 }: RowProps) {
   const entrance = e.live ? ' transcript-live-entry' : '';
   const recovery = onRetry && (
-    <RecoveryActions onRetry={onRetry} onChooseModel={onChooseModel} disabled={actionsDisabled} />
+    <RecoveryActions
+      onRetry={onRetry}
+      onRaiseLimit={onRaiseLimit}
+      onChooseModel={onChooseModel}
+      disabled={actionsDisabled}
+    />
   );
   if (e.type === 'history_restored') return <RestoredHistory messages={e.data.messages} />;
   if (e.type === 'turn_started' && !e.data.internal)
@@ -322,6 +348,12 @@ const Row = memo(function Row({
     );
     const partial = partialAcceptance(permission?.source);
     const Icon = stateIcons[state];
+    const decision = permission && (
+      <div className="small muted tool-permission">
+        {permission.approved ? 'Allowed' : 'Not allowed'} · {permission.source}
+        {permission.reason && <div className="tool-said">You said: {permission.reason}</div>}
+      </div>
+    );
     return (
       <details className={'tool-call tool-motion tool-' + state + entrance}>
         <summary>
@@ -350,6 +382,8 @@ const Row = memo(function Row({
           <ChevronRight size={16} className="tool-chevron" aria-hidden="true" />
         </summary>
         <div className="tool-body">
+          {/* What someone said is why the step went as it did, so it comes first. */}
+          {permission?.reason && decision}
           <p className="tool-raw">
             Tool: <code>{e.data.name}</code>
           </p>
@@ -358,18 +392,8 @@ const Row = memo(function Row({
               ? e.data.arguments
               : JSON.stringify(e.data.arguments ?? {}, null, 2)}
           </pre>
-          {diff && (
-            <>
-              <div className="file-path">{diff.path}</div>
-              <Diff diff={diff.diff} />
-            </>
-          )}
-          {permission && (
-            <div className="small muted tool-permission">
-              {permission.approved ? 'Allowed' : 'Not allowed'} · {permission.source}
-              {permission.reason && <div>You said: {permission.reason}</div>}
-            </div>
-          )}
+          {diff && <Diff diff={diff.diff} />}
+          {!permission?.reason && decision}
           {result && <pre className={result.is_error ? 'text-danger' : ''}>{result.content}</pre>}
         </div>
       </details>
@@ -420,6 +444,7 @@ const Row = memo(function Row({
       <div className={'muted turn-end' + entrance}>
         <span>
           {endingWords(e.data.reason)}
+          {onRaiseLimit && stepLimit && ` The limit is ${stepLimit} now.`}
           {stuck && (
             <>
               {' '}
@@ -650,6 +675,8 @@ export const Transcript = memo(function Transcript({
   pending,
   busy = false,
   onRetry,
+  stepLimit,
+  onRaiseLimit,
   onChooseModel,
   onEditBranch,
   branchable,
@@ -661,6 +688,9 @@ export const Transcript = memo(function Transcript({
   busy?: boolean;
   /** Resend the last user prompt. Omit while a turn runs or the session is read-only. */
   onRetry?: () => void;
+  /** Steps one message may take now, and the place to change that. */
+  stepLimit?: number;
+  onRaiseLimit?: () => void;
   /** Move to the model picker, where the surrounding screen has one. */
   onChooseModel?: () => void;
   /** Branch at a checkpoint and continue there with the given prompt as a draft. */
@@ -736,6 +766,8 @@ export const Transcript = memo(function Transcript({
     stuck?: ReturnType<typeof repeatedStep>,
   ) => {
     const recoverable = !!onRetry && !pending.length && i === recovery;
+    // More of the same step would not have helped.
+    const raisable = recoverable && e.data.reason === 'iteration_limit' && !stuck;
     const branchFrom = onEditBranch ? before.get(i) : undefined;
     const canBranch = branchFrom !== undefined && !!branchable?.has(branchFrom);
     return (
@@ -750,6 +782,8 @@ export const Transcript = memo(function Transcript({
         stuckOn={stuck?.call}
         stuckTimes={stuck?.times}
         onRetry={recoverable ? onRetry : undefined}
+        stepLimit={raisable ? stepLimit : undefined}
+        onRaiseLimit={raisable ? onRaiseLimit : undefined}
         onChooseModel={recoverable ? onChooseModel : undefined}
         branchFrom={canBranch ? branchFrom : undefined}
         onEditBranch={canBranch ? onEditBranch : undefined}

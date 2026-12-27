@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { notPassed, ownTest } from './ResultCard';
+import { notPassed, ownTest, testOrigin } from './ResultCard';
 
 it('says why the checks do not count', () => {
   expect(notPassed([{ status: 'failed' }, { status: 'missing' }])).toContain('failed');
@@ -33,4 +33,21 @@ it('names a test the model ran itself only while it still counts', () => {
     { source: 'background' },
   ])
     expect(ownTest([run('pytest -q', extra)])).toBeUndefined();
+});
+
+it('does not call a check someone set before a choice of the model', () => {
+  const before = [
+    {
+      action: 'prompt',
+      changed_files: ['a.py'],
+      required_checks: [{ command: 'pytest -q', status: 'passed' as const }],
+    },
+    { action: 'prompt', changed_files: ['b.py'] },
+  ];
+  expect(testOrigin('pytest -q', before)).toBe('You set it as a check earlier in this task.');
+  expect(testOrigin('npm test', before, ['npm test'])).toBe(
+    'It is one of the checks this project keeps.',
+  );
+  expect(testOrigin('ruff check .', before, ['npm test'])).toMatch(/^Smok chose that test itself/);
+  expect(testOrigin('ruff check .')).toMatch(/^Smok chose that test itself/);
 });

@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 from test_gui import ORIGIN, login, setup, wait_for
 
-from smok.gui.history import SessionTrash, session_projection
+from smok.gui.history import SessionTrash, plain, session_projection
+from smok.gui.service import Service
 from smok.journal import Journal
 from smok.state import state_path
 from smok.types import Event
@@ -184,6 +185,63 @@ def test_preview_is_bounded_actual_content_and_never_loads_images_or_provider_st
     ]
     assert summary["completion"] == "complete" and "PRIVATE" not in json.dumps(row)
     assert len(json.dumps(row)) < 1500
+
+
+@pytest.mark.parametrize(
+    ("answer", "shown"),
+    [
+        (
+            "## Done\n\nI changed **two** files:\n\n"
+            "- `stock.py`: added *low* stock\n- [docs](docs/a.md)",
+            "Done. I changed two files: • stock.py: added low stock • docs",
+        ),
+        ("```python\nprint(1)\n```\n> Quoted\n\n---\n1. First", "print(1) Quoted 1. First"),
+        ("| File | Lines |\n|---|---:|\n| a.py | 3 |", "| File | Lines | | a.py | 3 |"),
+        (
+            "# **What is left**\n\nNothing.\n\n### Files:\na.py",
+            "What is left. Nothing. Files: a.py",
+        ),
+        # These only look like Markdown.
+        (
+            "Use `__init__.py` and `*.py`, 2 * 3 * 4, a_b_c.",
+            "Use __init__.py and *.py, 2 * 3 * 4, a_b_c.",
+        ),
+        ("Cut off in the **middle of", "Cut off in the middle of"),
+        (None, ""),
+    ],
+)
+def test_an_answer_is_told_without_its_markdown(answer, shown):
+    assert " ".join(plain(answer).split()) == shown
+
+
+def test_preview_tells_a_refusal_from_a_failure_and_drops_markdown(tmp_path):
+    journal = Journal(tmp_path)
+    journal.write(Event("turn_started", {"prompt": "Keep **this** as typed"}))
+    for identifier, name, approved in (("a", "edit_file", False), ("b", "run_shell", True)):
+        journal.write(Event("permission_resolved", {"id": identifier, "approved": approved}))
+        journal.write(Event("tool_result", {"id": identifier, "name": name, "is_error": True}))
+    journal.write(Event("text_delta", {"text": "I left **a.py** as it was."}))
+    journal.write(Event("turn_finished", {"reason": "complete"}))
+    journal.close()
+    summary = session_projection(tmp_path, journal.id)["summary"]
+    assert summary["outcomes"] == [
+        {"tool": "edit_file", "status": "denied"},
+        {"tool": "run_shell", "status": "error"},
+    ]
+    assert summary["reply"] == "I left a.py as it was."
+    assert summary["request"] == "Keep **this** as typed"
+
+
+def test_a_preview_saved_by_an_earlier_version_is_made_again(tmp_path):
+    path, stamp = tmp_path / "a.jsonl", (1, 2)
+    row = {"id": "a", "versions": 0}
+    Service._save_projection(path, stamp, row)
+    assert Service._saved_projection(path, stamp) == row
+    saved = path.with_suffix(".preview.json")
+    old = json.loads(saved.read_text())
+    del old["format"]
+    saved.write_text(json.dumps(old))
+    assert Service._saved_projection(path, stamp) is None
 
 
 def test_trash_write_failure_keeps_idle_owned_chat_open(tmp_path, monkeypatch):

@@ -31,8 +31,14 @@ export function ContextLimits({
       limits?.runtime_configured_source,
     ],
     ['Requested for next call', limits?.requested_context_tokens, null],
-    ['Manual ceiling', limits?.manual_context_tokens, null],
-    ['Smok working budget', limits?.working_tokens ?? workingTokens, limits?.source],
+    [limits?.tested ? 'Tested ceiling' : 'Manual ceiling', limits?.manual_context_tokens, null],
+    [
+      'Smok working budget',
+      limits?.working_tokens ?? workingTokens,
+      limits?.tested && limits.source === 'Manual working budget'
+        ? 'Smok’s tested settings for this model'
+        : limits?.source,
+    ],
     ['Response allowance', limits?.output_reserve_tokens ?? outputReserve, null],
     ['Model output maximum', limits?.max_output_tokens, limits?.output_source],
   ] as const;
@@ -43,7 +49,8 @@ export function ContextLimits({
         {rows
           .filter(
             ([label, value]) =>
-              !['Requested for next call', 'Manual ceiling'].includes(label) || value != null,
+              !['Requested for next call', 'Manual ceiling', 'Tested ceiling'].includes(label) ||
+              value != null,
           )
           .map(([label, value, source]) => (
             <div key={label}>

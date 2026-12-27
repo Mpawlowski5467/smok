@@ -46,10 +46,23 @@ export const ownTest = (checks: VerificationReport['checks']) =>
         testing.test(check.command),
     )?.command;
 
+/** Where such a test comes from: a check someone set before is not the model's own choice. */
+export const testOrigin = (
+  command: string,
+  standing: VerificationReport['standing'] = [],
+  kept: string[] = [],
+) =>
+  standing.some((earlier) => earlier.required_checks?.some((check) => check.command === command))
+    ? 'You set it as a check earlier in this task.'
+    : kept.includes(command)
+      ? 'It is one of the checks this project keeps.'
+      : 'Smok chose that test itself, so look at what it covers, or make it your check.';
+
 /** What came of the task, and the next thing to do about it. */
 export function ResultCard({
   state,
   report,
+  kept,
   canUndo,
   editable,
   onShown,
@@ -60,6 +73,8 @@ export function ResultCard({
 }: {
   state: TaskState;
   report: VerificationReport;
+  /** Commands of the checks this project keeps. */
+  kept?: string[];
   canUndo: boolean;
   editable: boolean;
   /** Called when the card has come up or changed, so that it can be kept in sight. */
@@ -115,7 +130,7 @@ export function ResultCard({
           ) : own ? (
             <>
               {changed}. Smok also ran <code>{own}</code>, and it succeeded on the files as they are
-              now. Smok chose that test itself, so look at what it covers, or make it your check.
+              now. {testOrigin(own, report.standing, kept)}
             </>
           ) : (
             `${changed}. Nothing has shown yet that it works.`

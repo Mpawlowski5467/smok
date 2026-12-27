@@ -210,6 +210,49 @@ test('a change that was never written is named in the result', async ({ page }) 
   await expect(result.getByRole('button')).toHaveCount(0);
 });
 
+test('a check from an earlier message is not called a choice of the model', async ({ page }) => {
+  const session = await liveSession(page);
+  const say = await results(page, session.id);
+  const result = page.locator('.result-card');
+  const checks = [{ command: 'pytest -q', ok: true, source: 'shell', matches_current_files: true }];
+  const work = async (report: Record<string, any>) => {
+    say({ changed_files: ['app.py'], checks, ...report });
+    session.start('Go on.');
+    await expect(state(page)).toHaveText('Working');
+    session.emit('text_delta', { text: 'Done.' });
+    session.finish();
+  };
+  await work({});
+  await expect(result).toContainText('Smok chose that test itself');
+  await work({
+    standing: [
+      {
+        action: 'prompt',
+        changed_files: ['app.py'],
+        required_checks: [{ command: 'pytest -q', status: 'passed' }],
+      },
+    ],
+  });
+  await expect(result).toContainText('You set it as a check earlier in this task.');
+  await expect(result).not.toContainText('Smok chose that test itself');
+});
+
+test('a message that ran out of steps leads to where the limit is set', async ({ page }) => {
+  const session = await liveSession(page);
+  session.start('Look at everything.');
+  session.emit('text_delta', { text: 'I looked at some of it.' });
+  session.finish('iteration_limit');
+  const end = page.locator('.turn-end');
+  await expect(end).toContainText('The limit is 12 now.');
+  await end.getByRole('button', { name: 'Raise the limit…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Limits for this task' });
+  await expect(dialog.getByLabel('Steps for one message')).toHaveValue('12');
+  await dialog.getByLabel('Steps for one message').fill('30');
+  await dialog.getByRole('button', { name: 'Set limits', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(end).toContainText('The limit is 30 now.');
+});
+
 test('on a phone the tasks, the conversation and Review take turns', async ({ page }) => {
   const session = await liveSession(page);
   await page.setViewportSize({ width: 390, height: 844 });

@@ -47,6 +47,8 @@ def apply_context_limits(config, metadata=None):
             )
         ),
     )
+    if config.context_mode == "manual" and previous.get("tested") is True:
+        limits["tested"] = True  # Whose limit it is stays known when a report changes it.
     return replace(
         config,
         context_window=limits["working_tokens"],

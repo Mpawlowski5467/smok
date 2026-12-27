@@ -1,6 +1,6 @@
 # Task previews and Trash
 
-Hover over a task in the list, focus it with the keyboard, or press its information button to see a quick preview. Press Escape to dismiss the preview. It shows short excerpts from the latest request and reply, up to three recent steps, and how the last turn ended.
+Hover over a task in the list, focus it with the keyboard, or press its information button to see a quick preview. Press Escape to dismiss the preview. It shows short excerpts from the latest request and reply, up to three recent steps in words (such as "Changed a file" or "Running a command failed"), and how the last turn ended. The reply is shown without its Markdown marks.
 
 Previews come from the task's local journal. Opening a preview does not ask a model to summarize the conversation or send a request to a provider. Images, provider continuation data, tool arguments, and raw tool output are excluded. These are excerpts, not a complete account of the work; open the task and its Review panel to inspect the full conversation and evidence. Each request/reply excerpt is limited to 320 characters in the API, with shorter excerpts in the hover card.
 

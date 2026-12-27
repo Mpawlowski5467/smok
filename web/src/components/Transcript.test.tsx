@@ -132,9 +132,10 @@ describe('Transcript', () => {
     ];
     await show(<Transcript events={events} pending={pending} />);
     expect(host.querySelector('.tool-status')?.textContent).toBe('Not allowed');
-    expect(host.querySelector('.tool-permission')?.textContent).toContain(
-      'You said: Keep the name.',
-    );
+    // It explains the step, so it comes before what the model sent and got.
+    const body = host.querySelector('.tool-body')!;
+    expect(body.firstElementChild?.textContent).toContain('You said: Keep the name.');
+    expect(body.textContent?.split('You said:')).toHaveLength(2);
   });
 
   it('says that a message was stuck when it ended on the same step again and again', async () => {
@@ -158,6 +159,40 @@ describe('Transcript', () => {
     expect(host.querySelector('.turn-end')?.textContent).toBe(
       'Smok reached the limit of steps for one message.',
     );
+  });
+
+  it('offers a higher limit where a message ran out of steps', async () => {
+    const start: SmokEvent = { type: 'turn_started', data: { prompt: 'Go on.' } };
+    const read = (id: number, path: string): SmokEvent[] => [
+      { type: 'tool_call', data: { id, name: 'read_file', arguments: JSON.stringify({ path }) } },
+      { type: 'tool_result', data: { id, content: 'text' } },
+    ];
+    const end = (reason: string): SmokEvent => ({ type: 'turn_finished', data: { reason } });
+    const raise = vi.fn();
+    const draw = (events: SmokEvent[]) =>
+      show(
+        <Transcript
+          events={events}
+          pending={pending}
+          onRetry={vi.fn()}
+          stepLimit={12}
+          onRaiseLimit={raise}
+        />,
+      );
+    const button = () =>
+      [...host.querySelectorAll('button')].find((item) => item.textContent === 'Raise the limit…');
+    await draw([start, ...read(1, 'a.py'), end('iteration_limit')]);
+    expect(host.querySelector('.turn-end > span')?.textContent).toBe(
+      'Smok reached the limit of steps for one message. The limit is 12 now.',
+    );
+    button()!.click();
+    expect(raise).toHaveBeenCalledOnce();
+    // It does not help one that was stuck, or that ended for another reason.
+    const same = [1, 2, 3, 4].flatMap((id) => read(id, 'a.py'));
+    await draw([start, ...same, end('iteration_limit')]);
+    expect(button()).toBeUndefined();
+    await draw([start, ...read(1, 'a.py'), end('cancelled')]);
+    expect(button()).toBeUndefined();
   });
 
   it('tells an undo from going back to a checkpoint', async () => {

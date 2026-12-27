@@ -21,6 +21,31 @@ def excerpt(value, limit=320):
     return text[:limit] + ("…" if len(text) > limit else "")
 
 
+def plain(text, limit=1280):
+    """An answer without its Markdown marks, for a place that shows a line or two of it."""
+    if not isinstance(text, str):
+        return ""
+    code = []
+
+    def keep(match):
+        code.append(match[1])
+        return f"\0{len(code) - 1}\0"
+
+    text = re.sub(r"(?m)^\s*(?:```|~~~).*$", "", text[:limit].replace("\0", ""))
+    # What stands between backticks is not Markdown, such as `__init__.py` or `*.md`.
+    text = re.sub(r"`+([^`\n]+)`+", keep, text)
+    # Its own line set a heading apart; in running text a full stop has to.
+    text = re.sub(r"(?m)^\s*#{1,6}\s+(.*?[^\s.:!?])\s*$", r"\1.", text)
+    text = re.sub(r"(?m)^\s*(?:#{1,6}|>)\s+", "", text)
+    text = re.sub(r"(?m)^\s*(?:-{3,}|\*{3,}|\|[-:| ]+\|)\s*$", "", text)
+    text = re.sub(r"(?m)^(\s*)[-*+]\s+", r"\1• ", text)
+    text = re.sub(r"!?\[([^\]\n]*)\]\([^)\s]*\)", r"\1", text)
+    # The end of a long answer is cut off, so the closing mark can be missing.
+    text = re.sub(r"(?m)(?<!\w)\*\*(?=\S)(.+?)(?:\*\*|$)", r"\1", text)
+    text = re.sub(r"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])", r"\1", text)
+    return re.sub(r"\0(\d+)\0", lambda match: code[int(match[1])], text)
+
+
 def asked(task):
     """What was asked of several models, without the project's notes added for them."""
     return str(task or "").split("\n\nProject workbench")[0]
@@ -34,7 +59,7 @@ def session_projection(root, identifier):
     header, state, title = None, {}, "New session"
     request, reply, completion, turn_seen = "", "", None, False
     internal_seen, versions = False, 0
-    outcomes = deque(maxlen=3)
+    outcomes, denied = deque(maxlen=3), set()
     for segment in Journal.history_paths(path):
         first = True
         for item, _ in Journal.records(segment, strict=segment != path):
@@ -86,11 +111,19 @@ def session_projection(root, identifier):
             elif kind == "tool_call":
                 # The next assistant text is a new message after its tool work.
                 reply = ""
+            elif kind == "permission_resolved" and data.get("approved") is False:
+                denied.add(str(data.get("id")))
             elif kind == "tool_result":
+                # The model gets a refusal as an error, but nothing went wrong.
+                refused = data.get("is_error") and str(data.get("id")) in denied
                 outcomes.append(
                     {
                         "tool": excerpt(data.get("name"), 60),
-                        "status": "error" if data.get("is_error") else "completed",
+                        "status": "denied"
+                        if refused
+                        else "error"
+                        if data.get("is_error")
+                        else "completed",
                     }
                 )
             elif kind == "turn_finished":
@@ -101,7 +134,7 @@ def session_projection(root, identifier):
     for message in state.get("messages", [])[-40:]:
         role = message.get("role")
         text = " ".join(
-            excerpt(block.get("text"))
+            excerpt(plain(block.get("text")) if role == "assistant" else block.get("text"))
             for block in message.get("content", [])[:16]
             if block.get("type") == "text"
         )
@@ -115,6 +148,8 @@ def session_projection(root, identifier):
     elif completion != "running" and request == state_request and state_reply:
         # Completed turns use the final persisted answer, after any narrated tool work.
         reply = state_reply
+    else:
+        reply = excerpt(plain(reply))
     if header is None:
         raise ValueError("Missing session header.")
     return {
@@ -130,7 +165,7 @@ def session_projection(root, identifier):
         "worker": internal_seen and not turn_seen,
         "summary": {
             "request": request,
-            "reply": excerpt(reply),
+            "reply": reply,
             "outcomes": list(outcomes),
             "completion": completion,
         },

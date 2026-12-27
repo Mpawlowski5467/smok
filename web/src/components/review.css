@@ -357,6 +357,16 @@
 .checkpoint-list strong {
   margin-right: 9px;
 }
+.checkpoint-about {
+  min-width: 0;
+}
+.checkpoint-files {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.checkpoint-list .undo-ask {
+  flex-basis: 100%;
+}
 .undone-files {
   margin: 0;
   padding-left: 20px;

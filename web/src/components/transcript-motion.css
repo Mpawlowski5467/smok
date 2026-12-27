@@ -103,6 +103,10 @@ svg.tool-state-working {
 .tool-permission {
   color: var(--soft);
 }
+.tool-said {
+  color: var(--ink);
+  font-size: 15px;
+}
 .prose-streaming > p:nth-last-child(2) {
   display: inline;
 }

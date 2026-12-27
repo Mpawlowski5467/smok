@@ -769,6 +769,7 @@ function WorkspaceApp() {
     [checkpoints],
   );
   const modelSelect = useRef<HTMLSelectElement>(null);
+  const setLimits = useCallback(() => setModal('budget'), [setModal]);
   const chooseAnotherModel = useCallback(() => {
     modelSelect.current?.scrollIntoView({ block: 'nearest' });
     modelSelect.current?.focus();
@@ -1273,7 +1274,7 @@ function WorkspaceApp() {
       id: 'checkpoints',
       icon: <History size={18} />,
       title: 'Go back to a checkpoint',
-      note: 'Before any earlier message',
+      note: 'After any earlier message',
       disabled: !checkpointRows.length,
       run: askForCheckpoints,
     },
@@ -1504,6 +1505,8 @@ function WorkspaceApp() {
                     pending={view?.pending || noPending}
                     busy={!!view?.busy && connection === 'Connected'}
                     onRetry={view?.owned && !view.busy ? retry : undefined}
+                    stepLimit={view?.limits?.max_iterations}
+                    onRaiseLimit={view?.limits?.max_iterations < 40 ? setLimits : undefined}
                     onChooseModel={chooseAnotherModel}
                     onEditBranch={view?.owned ? editAndBranch : undefined}
                     branchable={branchable}
@@ -1522,6 +1525,7 @@ function WorkspaceApp() {
                 <ResultCard
                   state={seen.last || openState}
                   report={verification.report}
+                  kept={snapshot?.promises.map((promise) => promise.check)}
                   canUndo={undoable(checkpointRows)}
                   editable={editable && !sending}
                   onShown={pinToEnd}
@@ -1771,6 +1775,7 @@ function WorkspaceApp() {
             key={selected}
             id={selected}
             busy={!!view?.busy}
+            started={!fresh}
             editable={editable && !sending}
             workspace={view?.workspace}
             connected={connection === 'Connected' && !selecting}
@@ -1820,7 +1825,7 @@ function WorkspaceApp() {
                 started={events.length > 0}
                 request={sessionRequest}
                 onCompact={() => run('compact')}
-                onBudget={() => setModal('budget')}
+                onBudget={setLimits}
               />
             }
           />

@@ -6,6 +6,7 @@ import { groupTasks, taskNote, type TaskState } from '@/lib/task-state';
 import { TaskStateIcon } from './TaskStateIcon';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
+import { stepOutcome } from '@/lib/steps';
 import { plural } from '@/lib/work';
 import './SessionList.css';
 
@@ -41,7 +42,7 @@ function Summary({ session, brief = false }: { session: Data; brief?: boolean })
       {!!summary.outcomes?.length && (
         <p>
           <span>Last steps</span>
-          {summary.outcomes.map((item: Data) => `${item.tool}: ${item.status}`).join(' · ')}
+          {summary.outcomes.map(stepOutcome).join(' · ')}
         </p>
       )}
       {!summary.request && !summary.reply && !summary.outcomes?.length && <p>No messages yet.</p>}

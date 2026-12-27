@@ -92,6 +92,8 @@ the top of the conversation, and the list is grouped by what matters first:
   date**. A task that changed files without a required check is **Done, not checked**, also
   when the model says it is finished. When the model ran a test itself and it succeeded on
   the files as they are now, the result names that command and offers **Make it a check**.
+  It also says so when that command is a check you set earlier in the task, or one the
+  project keeps.
 - The state is about the whole task, not only its last message. After a question that
   changed nothing, and after an undo, the task goes back to what its earlier messages
   showed, compared again with the files as they are now. It says **Undone** when none of
@@ -99,8 +101,9 @@ the top of the conversation, and the list is grouped by what matters first:
 - The result also names files whose last change by the model was refused, so that it was
   never written, whatever the answer says. A message that tried to change files and changed
   none is **Not finished**. Changes you turned down yourself are not listed.
-- When a task reaches the limit of steps for one message, the conversation says so. If the
-  model was repeating itself, it also says which step it tried and how often.
+- When a task reaches the limit of steps for one message, the conversation says so, names
+  the limit and offers **Raise the limit…**, up to 40 steps. If the model was repeating
+  itself, it says instead which step it tried and how often.
 - The list includes sessions started in the terminal. Opening one shows it without taking
   it from the terminal. **Continue here** works once the other owner has released it. For
   the other direction, choose **Continue in the terminal** in the **…** menu at the top: it
@@ -202,7 +205,8 @@ the top of the conversation, and the list is grouped by what matters first:
   **Accept change**, **Always allow this file**, and **Turn it down**; for a command,
   **Run it**, **Always allow this command**, and **Don’t run it**. **Say what to do
   instead…** turns the request down and gives your words to the model, which goes on from
-  there. A step you turned down is shown as **Not allowed**. The buttons start
+  there. A step you turned down is shown as **Not allowed**, and its details begin with
+  what you said. The buttons start
   working a moment after a new request appears, so a double click cannot answer the
   next one. Saved rules and auto-edit/full-auto modes can approve changes without
   another prompt.
@@ -301,9 +305,11 @@ Compaction clears earlier file-read records and adds a notice requiring fresh
 `read_file` calls before editing existing files. Saved summaries do not grant edits.
 
 **Go back to a checkpoint**, in **Review → Changes**, lists the earlier checkpoints.
-**Restore** returns files to the end of a completed one, also one you have undone. It
-checks later file changes first and records the restoration as a new checkpoint, so it
-can be undone.
+Each says when it was made and which files changed; checkpoints made before Smok kept
+the time show only the files. **Restore** returns files to the end of a completed one,
+also one you have undone. It first names the files that would change and asks you to
+confirm. It checks later file changes and records the restoration as a new checkpoint,
+so it can be undone.
 Background processes in the same GUI workspace must be stopped first. Changes made
 outside Smok can prevent automatic restoration.
 
@@ -317,7 +323,9 @@ over the conversation until you close it, and on a phone it is a tab. It has thr
   last message changed nothing, the button says **Undo an earlier change…** instead.
 - **Checks** shows whether the required checks still hold for the files as they are
   now, the recorded commands, and your own list.
-- **Context** shows the working context, pinned files, model routing, usage and cost.
+- **Context** shows the working context, pinned files, model routing, usage and cost. It
+  also says where the limit comes from: you, Smok, or Smok's tested settings for the
+  model.
 
 Checkpoint comparisons include shell-written files and applied worker patches within
 the checkpoint's capture limits. Isolated worker changes have their own workspace labels; they do not imply that a

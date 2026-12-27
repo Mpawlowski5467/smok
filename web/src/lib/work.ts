@@ -8,6 +8,15 @@ export const lines = (value: string) =>
 
 export const plural = (count: number, one: string, many = one + 's') =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`;
+/** The time alone for today, with the day for anything older. */
+export const clock = (seconds: number, now = new Date()) => {
+  const at = new Date(seconds * 1000);
+  return at.toLocaleString(undefined, {
+    ...(at.toDateString() === now.toDateString() ? {} : { day: 'numeric', month: 'short' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
 
 export const successful = (status?: string) => status === 'completed' || status === 'verified';
 

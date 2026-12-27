@@ -16,6 +16,8 @@ export type ContextLimitsData = {
   notes: string[];
   requested_context_tokens: number | null;
   manual_context_tokens?: number | null;
+  /** Nobody here set the limit: it comes with the settings Smok tested the model with. */
+  tested?: boolean;
 };
 export type SmokEvent = {
   type: string;
@@ -51,6 +53,8 @@ export type VerificationReport = {
   unmade?: string[];
   /** Where an earlier message brought the task, when the last one changed nothing itself. */
   stands?: Pick<VerificationReport, 'action' | 'changed_files' | 'required_checks'>;
+  /** What earlier messages of the task brought, oldest first. */
+  standing?: Pick<VerificationReport, 'action' | 'changed_files' | 'required_checks'>[];
   diff: string;
   completion: string | null;
   checks: {

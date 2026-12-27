@@ -311,3 +311,43 @@ test('saving another model preference leaves automatic context and its discovere
     expect(restored.ok()).toBe(true);
   }
 });
+
+test('a limit from the tested settings is not called the user’s own', async ({ page }) => {
+  let tested = true;
+  const manual = () => ({
+    ...limits({
+      mode: 'manual',
+      manual_context_tokens: 65536,
+      working_tokens: 65536,
+      source: 'Manual working budget',
+    }),
+    ...(tested ? { tested } : {}),
+  });
+  await page.routeWebSocket('**/api/sessions/*/events', (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const event = JSON.parse(String(message));
+      if (event.data?.context) event.data.context.context_limits = manual();
+      socket.send(JSON.stringify(event));
+    });
+  });
+  await page.route('**/api/sessions**', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (data.context) data.context.context_limits = manual();
+    await route.fulfill({ response, json: data });
+  });
+  await start(page);
+  const panel = await openReview(page, 'Context');
+  await expect(panel).toContainText('limit from Smok’s tested settings');
+  await panel.getByText('Context limits and sources', { exact: true }).click();
+  await expect(panel.locator('dl')).toContainText('Tested ceiling');
+  await expect(panel.locator('dl')).not.toContainText('Manual');
+
+  tested = false;
+  await page.reload();
+  await openReview(page, 'Context');
+  await expect(panel).toContainText('limit set by you');
+  await panel.getByText('Context limits and sources', { exact: true }).click();
+  await expect(panel.locator('dl')).toContainText('Manual ceiling');
+});

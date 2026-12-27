@@ -15,19 +15,29 @@ import { Button } from './ui/button';
 import { AcceptanceNotes } from './AcceptanceNotes';
 import { ApprovalActions, PendingChange, type ApprovalReview, type Decide } from './Approval';
 import { FileChanges } from './DiffView';
+import { Names } from './Names';
 import { RequiredChecks } from './RequiredChecks';
 import { Goals, KeptChecks, type ProjectActions } from './work/ProjectChecks';
 import { useWork } from '@/hooks/useProjectWork';
 import type { Verification } from '@/hooks/useVerification';
-import type { SmokEvent, VerificationReport } from '@/lib/api';
+import { api, type SmokEvent, type VerificationReport } from '@/lib/api';
 import { partialAcceptance } from '@/lib/diff';
 import { overallCheck, type CheckState } from '@/lib/required-checks';
-import { plural } from '@/lib/work';
+import { clock, plural } from '@/lib/work';
 import './review.css';
 import './work/work.css';
 
 export type ReviewTab = 'changes' | 'checks' | 'context';
-export type Checkpoint = { id: number; undone?: boolean; abandoned?: boolean; changes?: string[] };
+export type Checkpoint = {
+  id: number;
+  undone?: boolean;
+  abandoned?: boolean;
+  changes?: string[];
+  /** When it was made, in seconds. Older ones have no time. */
+  at?: number;
+  /** It was made by going back to this one. */
+  restored_from?: number;
+};
 
 const tabs: [ReviewTab, string][] = [
   ['changes', 'Changes'],
@@ -106,6 +116,19 @@ export const nextUndo = (checkpoints: Checkpoint[]) =>
     .find((item) => !item.undone && !item.abandoned && !!item.changes?.length);
 export const undoable = (checkpoints: Checkpoint[]) => !!nextUndo(checkpoints);
 
+function FileNames({ paths }: { paths: string[] }) {
+  return (
+    <ul className="undone-files">
+      {paths.slice(0, 20).map((path) => (
+        <li key={path}>
+          <code>{path}</code>
+        </li>
+      ))}
+      {paths.length > 20 && <li>and {paths.length - 20} more</li>}
+    </ul>
+  );
+}
+
 /** Undoing always says first which files it would put back, and to what. */
 function UndoChange({
   target,
@@ -138,14 +161,7 @@ function UndoChange({
           : `These ${paths.length} files go back to how they were before checkpoint `}
         {target.id}:
       </p>
-      <ul className="undone-files">
-        {paths.slice(0, 20).map((path) => (
-          <li key={path}>
-            <code>{path}</code>
-          </li>
-        ))}
-        {paths.length > 20 && <li>and {paths.length - 20} more</li>}
-      </ul>
+      <FileNames paths={paths} />
       <div className="button-row">
         <Button
           disabled={disabled}
@@ -164,7 +180,67 @@ function UndoChange({
   );
 }
 
+/** What going back would change, read when it is asked and shown before it is done. */
+function RestoreChange({
+  session,
+  id,
+  disabled,
+  restore,
+  cancel,
+}: {
+  session: string;
+  id: number;
+  disabled: boolean;
+  restore: () => Promise<void>;
+  cancel: () => void;
+}) {
+  const [answer, setAnswer] = useState<{ changes?: string[]; error?: string }>();
+  useEffect(() => {
+    let open = true;
+    api<{ changes: string[] }>(`/sessions/${session}/checkpoints/${id}`).then(
+      (found) => open && setAnswer(found),
+      (error) => open && setAnswer({ error: String(error).replace(/^Error: /, '') }),
+    );
+    return () => {
+      open = false;
+    };
+  }, [session, id]);
+  const paths = answer?.changes;
+  return (
+    <div className="undo-ask" role="group" aria-label={`Go back to checkpoint ${id}?`}>
+      {answer?.error ? (
+        <p role="alert" className="text-danger">
+          {answer.error}
+        </p>
+      ) : !paths ? (
+        <p role="status">Looking at what would change…</p>
+      ) : paths.length ? (
+        <>
+          <p>
+            {paths.length === 1
+              ? 'This file goes back to how it was after checkpoint '
+              : `These ${paths.length} files go back to how they were after checkpoint `}
+            {id}:
+          </p>
+          <FileNames paths={paths} />
+        </>
+      ) : (
+        <p>Nothing would change. Smok last left the files as they were after checkpoint {id}.</p>
+      )}
+      <div className="button-row">
+        <Button size="sm" disabled={disabled || !paths?.length} onClick={() => void restore()}>
+          Confirm restore checkpoint {id}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={cancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Checkpoints({
+  session,
   items,
   asked,
   disabled,
@@ -172,6 +248,7 @@ function Checkpoints({
   restore,
   branch,
 }: {
+  session: string;
   items: Checkpoint[];
   /** Someone came here for this list, so open it. */
   asked: boolean;
@@ -199,34 +276,35 @@ function Checkpoints({
       <ul className="checkpoint-list">
         {[...items].reverse().map((item) => (
           <li key={item.id}>
-            <div>
+            <div className="checkpoint-about">
               <strong>Checkpoint {item.id}</strong>
               <span className="muted">
-                {item.undone
-                  ? 'Undone'
-                  : item.abandoned
-                    ? 'Interrupted'
-                    : item.changes?.length
-                      ? plural(item.changes.length, 'file')
-                      : 'No changes'}
+                {[
+                  item.at && clock(item.at),
+                  item.restored_from && `Went back to checkpoint ${item.restored_from}`,
+                  item.undone && 'Undone',
+                  item.abandoned ? 'Interrupted' : !item.changes?.length && 'No changes',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
+              {!!item.changes?.length && (
+                <div className="checkpoint-files" title={item.changes.join('\n')}>
+                  <Names names={item.changes} />
+                </div>
+              )}
             </div>
             {confirm === item.id ? (
-              <div className="button-row">
-                <Button
-                  size="sm"
-                  disabled={disabled}
-                  onClick={async () => {
-                    setConfirm(undefined);
-                    await restore(item.id);
-                  }}
-                >
-                  Confirm restore checkpoint {item.id}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirm(undefined)}>
-                  Cancel
-                </Button>
-              </div>
+              <RestoreChange
+                session={session}
+                id={item.id}
+                disabled={disabled}
+                cancel={() => setConfirm(undefined)}
+                restore={async () => {
+                  setConfirm(undefined);
+                  await restore(item.id);
+                }}
+              />
             ) : (
               <div className="button-row">
                 <Button
@@ -312,6 +390,7 @@ function RecordedCommands({ checks }: { checks: VerificationReport['checks'] }) 
 export function ReviewPanel({
   id,
   busy,
+  started,
   editable,
   workspace,
   connected,
@@ -333,6 +412,8 @@ export function ReviewPanel({
 }: {
   id: string;
   busy: boolean;
+  /** Something was asked in this task. */
+  started: boolean;
   editable: boolean;
   /** The project folder this chat works in. */
   workspace?: string;
@@ -382,7 +463,10 @@ export function ReviewPanel({
   const copies = (report?.workers || []).filter((worker) => worker.workspace !== workspace);
   const undone = report?.action === 'undo';
   const undoTarget = nextUndo(checkpoints);
-  const undoChange = undoTarget && report && !pendingChange && (
+  // The result can arrive before the list that holds its checkpoint. Until both are here,
+  // the button would offer the change before that one.
+  const listed = !report?.checkpoint || checkpoints.some(({ id }) => id >= report.checkpoint!);
+  const undoChange = undoTarget && report && listed && !pendingChange && (
     <UndoChange
       target={undoTarget}
       older={report.checkpoint !== undoTarget.id && !report.checkpoints?.includes(undoTarget.id)}
@@ -402,17 +486,19 @@ export function ReviewPanel({
         <>
           {written.map((change) => (
             <section key={change.id}>
-              <div className="pending-heading">
-                <code>{change.path}</code>
-                <span>Written</span>
-              </div>
               {change.partial ? (
-                <p className="muted">
-                  {change.partial} edits were accepted. The file’s final changes appear here when
-                  Smok finishes.
-                </p>
+                <>
+                  <div className="pending-heading">
+                    <code>{change.path}</code>
+                    <span>Written</span>
+                  </div>
+                  <p className="muted">
+                    {change.partial} edits were accepted. The file’s final changes appear here when
+                    Smok finishes.
+                  </p>
+                </>
               ) : (
-                <FileChanges diff={change.diff} paths={[change.path]} />
+                <FileChanges diff={change.diff} paths={[change.path]} note="Written" />
               )}
             </section>
           ))}
@@ -430,7 +516,7 @@ export function ReviewPanel({
             <section>
               <p className="review-empty">
                 <strong>
-                  {undoTarget ? 'Nothing changed since your last message' : 'No changes yet'}
+                  {started ? 'Nothing changed since your last message' : 'No changes yet'}
                 </strong>
                 Every file Smok edits appears here, with what was added and removed.
               </p>
@@ -473,6 +559,7 @@ export function ReviewPanel({
         </>
       )}
       <Checkpoints
+        session={id}
         items={checkpoints}
         asked={checkpointsAsked}
         disabled={!editable || busy}

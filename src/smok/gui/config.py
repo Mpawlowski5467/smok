@@ -14,7 +14,12 @@ from smok.extensions.web import Web
 from smok.gui.context_observations import ContextObservations
 from smok.gui.credentials import CredentialStore
 from smok.models.context_limits import apply_context_limits
-from smok.models.profiles import ModelConfig, bundled_profiles, resolve_model
+from smok.models.profiles import (
+    ModelConfig,
+    bundled_profiles,
+    has_tuned_settings,
+    resolve_model,
+)
 from smok.models.providers import provider_catalog
 from smok.secrets import injected
 from smok.settings import ProjectSettings
@@ -100,7 +105,20 @@ class Configuration:
                 else {}
             )
         metadata = {**metadata, **{k: v for k, v in observed.items() if v is not None}}
+        if self.has_tested_context(selected):
+            selected = replace(selected, context_limits={"tested": True})
         return apply_context_limits(selected, metadata)
+
+    def has_tested_context(self, config):
+        """The limit is part of Smok's tested settings, and nobody here has set one."""
+        if config.context_mode != "manual" or not has_tuned_settings(config.name):
+            return False
+        custom = self.read(self.config_path) if self.config_path else {}
+        own = (custom.get("models", {}), self.data.get("profiles", {}))
+        return not any(
+            {"context_window", "context_mode"} & models.get(config.name, {}).keys()
+            for models in own
+        )
 
     def context_identity(self, config):
         if config.context_identity:

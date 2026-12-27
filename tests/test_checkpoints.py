@@ -3,6 +3,7 @@ import os
 import random
 import shutil
 import subprocess
+import time
 
 import pytest
 from test_loop import DONE, STOP, ScriptedModel, call
@@ -660,3 +661,28 @@ def test_restore_after_undo_matches_the_checkpoint_whatever_came_before(tmp_path
 
 def undoable(checkpoints):
     return any(item["changes"] and not item["undone"] for item in checkpoints.list())
+
+
+def test_checkpoints_say_when_they_were_made_and_what_they_went_back_to(tmp_path):
+    before = int(time.time())
+    checkpoints, _ = turns(tmp_path, "v1", "v2")
+    checkpoints.restore_to(1)
+    rows = checkpoints.list()
+    assert [row.get("restored_from") for row in rows] == [None, None, 1]
+    assert all(before <= row["at"] <= time.time() for row in rows)
+    # Those from before the time was kept are listed without one.
+    del checkpoints.history[0]["at"]
+    checkpoints._save()
+    assert "at" not in Checkpoints(tmp_path).list()[0]
+
+
+def test_what_a_restore_would_change_is_told_without_doing_it(tmp_path):
+    checkpoints, file = turns(tmp_path, "v1", "v2", None)
+    (tmp_path / "other.txt").write_text("mine")
+    expected = {"id": 1, "changes": ["a.txt"], "unrestorable": []}
+    assert checkpoints.restore_changes(1) == expected
+    assert checkpoints.restore_changes(3)["changes"] == []
+    assert file.read_text() == "v2" and len(checkpoints.list()) == 3
+    assert checkpoints.restore_to(1)["changes"] == expected["changes"]
+    with pytest.raises(ToolError, match="completed checkpoint"):
+        checkpoints.restore_changes(9)

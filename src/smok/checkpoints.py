@@ -603,7 +603,13 @@ class Checkpoints:
                 return None
             before = self.pending["before"]["entries"]
             changes = self.changed(before, after["entries"])
-            record = {**self.pending, "after": after, "undone": False, "changes": changes}
+            record = {
+                **self.pending,
+                "after": after,
+                "undone": False,
+                "changes": changes,
+                "at": int(time.time()),
+            }
             record.pop("tracked", None)
             skipped = self._restorable(changes, before, after["entries"])[1]
             if skipped:
@@ -794,9 +800,22 @@ class Checkpoints:
                 "changes": r.get("changes", []),
                 "undone": r.get("undone", False),
                 "abandoned": r.get("abandoned", False),
+                # When it was finished, which older and interrupted ones don't say, and the
+                # one it went back to.
+                **{key: r[key] for key in ("at", "restored_from") if key in r},
             }
             for r in self.history
         ]
+
+    def restore_changes(self, identifier):
+        """The files that restoring a completed boundary would change, without doing it."""
+        self._load()
+        target = next((r for r in self.history if r["id"] == identifier), None)
+        if not target or "after" not in target:
+            raise ToolError("Choose a completed checkpoint.")
+        now, then = self._left_by_smok(), target["after"]["entries"]
+        paths, skipped = self._restorable(self.changed(now, then), now, then)
+        return {"id": identifier, "changes": paths, "unrestorable": skipped}
 
     def _left_by_smok(self):
         """The files as Smok last left them: the newest boundary, less any undo made since.
@@ -848,6 +867,7 @@ class Checkpoints:
                 "after": after,
                 "changes": paths,
                 "undone": False,
+                "at": int(time.time()),
                 "restored_from": identifier,
                 **({"unrestorable": skipped} if skipped else {}),
             }

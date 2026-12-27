@@ -557,3 +557,111 @@ test('an older change is undone only after its files are named', async ({ page }
     'python3 -m unittest -q',
   );
 });
+
+/** The saved result of a message that changed one file in the given checkpoint. */
+const receipt = (checkpoint: number, path: string) => ({
+  action: 'prompt',
+  checkpoint,
+  checkpoints: [checkpoint],
+  changed_files: [path],
+  diff: diff.replaceAll('app.py', path),
+  completion: 'complete',
+  final_bytes_verified: false,
+  checks: [],
+  detail: '',
+  busy: false,
+});
+
+test('nothing is offered to undo until the checkpoint of the result is listed', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  const older = { id: 1, changes: ['README.md'] };
+  session.keep({ checkpoints: [older] });
+  await openReview(page, 'Changes');
+  // Nothing was asked here yet, so there is no last message to speak of.
+  await expect(panel(page)).toContainText('No changes yet');
+  await expect(panel(page)).not.toContainText('Nothing changed since your last message');
+
+  await page.route(`**/api/sessions/${session.id}/verification`, (route) =>
+    route.fulfill({ json: receipt(2, 'app.py') }),
+  );
+  session.start('Tidy app.py.');
+  // Otherwise the page can miss that there was work, and keeps the result from before.
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  session.emit('text_delta', { text: 'Done.' });
+  session.finish();
+  await expect(panel(page).getByLabel('Proposed changes')).toHaveCount(3);
+  // It would have undone the change before this one, under another name.
+  const undo = panel(page).getByRole('button', { name: /^Undo/ });
+  await expect(undo).toHaveCount(0);
+  session.keep({ checkpoints: [older, { id: 2, changes: ['app.py'] }] });
+  await expect(undo).toHaveText('Undo latest changes…');
+});
+
+test('checkpoints say when they were made and name their files, also before going back', async ({
+  page,
+}, testInfo) => {
+  const session = await liveSession(page);
+  const sent: any[] = [];
+  await page.route(`**/api/sessions/${session.id}/actions`, async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true } });
+  });
+  let changes = ['stock.py', 'README.md'];
+  await page.route(`**/api/sessions/${session.id}/checkpoints/*`, (route) =>
+    route.fulfill({ json: { id: 1, changes, unrestorable: [] } }),
+  );
+  const at = Math.floor(Date.now() / 1000);
+  session.keep({
+    checkpoints: [
+      { id: 1, changes: ['stock.py'] },
+      { id: 2, changes: ['a.py', 'b.py', 'c.py', 'd.py', 'e.py'], at: at - 3 * 86400 },
+      { id: 3, changes: [], at },
+      { id: 4, changes: ['a.py'], at, undone: true, restored_from: 1 },
+    ],
+  });
+  await openReview(page, 'Changes');
+  await panel(page).getByText('Go back to a checkpoint', { exact: false }).click();
+  const rows = panel(page).locator('.checkpoint-list > li');
+  const time = await page.evaluate(
+    (seconds) =>
+      new Date(seconds * 1000).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit' }),
+    at,
+  );
+  await expect(rows.nth(0)).toContainText(`${time} · Went back to checkpoint 1 · Undone`);
+  await expect(rows.nth(0).locator('code')).toHaveText(['a.py']);
+  await expect(rows.nth(1)).toContainText(`${time} · No changes`);
+  await expect(rows.nth(2)).toContainText('a.py, b.py, c.py and 2 more');
+  // One from before the time was kept only names its files.
+  await expect(rows.nth(3).locator('.checkpoint-about')).toHaveText('Checkpoint 1stock.py');
+
+  await rows.nth(3).getByRole('button', { name: 'Restore', exact: true }).click();
+  const question = panel(page).getByRole('group', { name: 'Go back to checkpoint 1?' });
+  await expect(question).toContainText('These 2 files go back to how they were after checkpoint 1');
+  await expect(question.locator('code')).toHaveText(['stock.py', 'README.md']);
+  await page.screenshot({ path: testInfo.outputPath('checkpoints.png'), animations: 'disabled' });
+  expect(sent).toEqual([]);
+  await question.getByRole('button', { name: 'Confirm restore checkpoint 1', exact: true }).click();
+  await expect
+    .poll(() => sent)
+    .toEqual([expect.objectContaining({ action: 'restore', data: { checkpoint: 1 } })]);
+
+  changes = [];
+  await rows.nth(1).getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(panel(page)).toContainText('Nothing would change.');
+  await expect(panel(page).getByRole('button', { name: /^Confirm restore/ })).toBeDisabled();
+});
+
+test('a file written during the work is named once', async ({ page }) => {
+  const session = await liveSession(page);
+  await openReview(page, 'Changes');
+  session.start('Tidy app.py.');
+  const call = { id: 'edit-1', name: 'edit_file', arguments: '{"path":"app.py"}' };
+  session.emit('tool_call', call);
+  session.emit('diff', { id: 'edit-1', path: 'app.py', diff });
+  session.emit('permission_resolved', { id: 'edit-1', approved: true, source: 'user' });
+  session.emit('tool_result', { id: 'edit-1', name: 'edit_file', content: 'Written.' });
+  await expect(panel(page)).toContainText('Written');
+  await expect(panel(page).locator('code').filter({ hasText: 'app.py' })).toHaveCount(1);
+});

@@ -72,7 +72,9 @@ export function ReviewContext({
           {Math.round(fraction * 100)}% used, with room kept for the answer
           {' · '}
           {ctx.context_limits?.mode === 'manual'
-            ? 'limit set by you'
+            ? ctx.context_limits.tested
+              ? 'limit from Smok’s tested settings'
+              : 'limit set by you'
             : ctx.context_limits?.mode === 'auto'
               ? 'limit set by Smok'
               : 'limit from your settings'}

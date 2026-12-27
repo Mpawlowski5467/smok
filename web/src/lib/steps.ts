@@ -76,6 +76,15 @@ export function stepWords(call: Data, tense: StepTense): { verb: string; detail:
   return { verb, detail: detail === '.' ? 'the project' : detail || unnamed[kind] || 'something' };
 }
 
+/** A finished step where only its tool is known, such as "Changed a file" or "Running a command failed". */
+export function stepOutcome({ tool, status }: Data): string {
+  const { verb, detail } = stepWords({ name: tool }, status === 'completed' ? 'done' : 'now');
+  const words = detail ? `${verb} ${detail}` : verb;
+  return status === 'completed'
+    ? words
+    : `${words} ${status === 'denied' ? 'was not allowed' : 'failed'}`;
+}
+
 /** Fewer than this many equal steps in a row is ordinary work, such as running a test again. */
 const stuckAfter = 3;
 
