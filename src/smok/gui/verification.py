@@ -15,6 +15,8 @@ from smok.tools.files import unified_diff
 
 MAX_DIFF = 100_000
 MAX_SAVED = 8_000_000
+MAX_STANDING = 50
+MAX_UNMADE = 20
 
 
 def _path(root, kind, identifier):
@@ -111,8 +113,59 @@ def save_notes(root, identifier, notes, revision):
     return {**notes, "revision": revision + 1, "stored": True}
 
 
-def empty_report(*, completion=None):
+def standing_results(report):
+    """Results of a task's earlier messages that still say something, oldest first.
+
+    A question changes nothing, and an undo takes back one message. Neither may hide that
+    changes from before are still there, or whether they were checked.
+    """
+    rows = list(report.get("standing", []))
+    if report.get("action") != "undo" and (
+        report["changed_files"] or report.get("required_checks")
+    ):
+        required = {item["command"] for item in report.get("required_checks", [])}
+        rows.append(
+            {
+                "action": report.get("action"),
+                "checkpoints": report.get("checkpoints", []),
+                "changed_files": report["changed_files"][:20],
+                "required_checks": report.get("required_checks", []),
+                "checks": [
+                    {
+                        key: row[key]
+                        for key in ("command", "ok", "workspace", "source", "file_evidence")
+                        if key in row
+                    }
+                    for row in report["checks"]
+                    if row["command"] in required
+                ],
+            }
+        )
+    return rows[-MAX_STANDING:]
+
+
+def standing_result(report):
+    """The earlier result a task still stands at, where its last message made none itself."""
+    own = report["changed_files"] or report.get("required_checks") or report.get("unmade")
+    rows = report.get("standing")
+    return rows[-1] if rows and (report.get("action") == "undo" or not own) else None
+
+
+def _still_standing(rows, history):
+    """The earlier results that were not taken back since, here or in another task."""
+    undone = {record["id"] for record in history if record.get("undone")}
+    kept = [
+        row for row in rows if not row["checkpoints"] or not undone.issuperset(row["checkpoints"])
+    ]
+    # With the changes gone, a check that ran on them says nothing about the task any more.
+    return kept if kept == rows or any(row["changed_files"] for row in kept) else []
+
+
+def empty_report(*, completion=None, after=None):
+    """A result without content. `after` is the task's result before it."""
+    standing = standing_results(after) if after else []
     return {
+        **({"standing": standing} if standing else {}),
         "checkpoint": None,
         "checkpoints": [],
         "changed_files": [],
@@ -144,11 +197,10 @@ def _load_report(root, identifier):
     if (
         saved.get("version") != 1
         or not isinstance(report, dict)
-        or not isinstance(report.get("changed_files"), list)
-        or not all(isinstance(path, str) for path in report["changed_files"])
         or not isinstance(report.get("diff"), str)
-        or not isinstance(report.get("checks"), list)
         or not isinstance(report.get("workers", []), list)
+        or not isinstance(report.get("standing", []), list)
+        or not _names(report.get("unmade", []))
         or not isinstance(report.get("detail"), str)
         or (report.get("completion") is not None and not isinstance(report["completion"], str))
         or (report.get("task_id") is not None and not isinstance(report["task_id"], str))
@@ -156,6 +208,34 @@ def _load_report(root, identifier):
             report.get("checkpoint") is not None
             and (type(report["checkpoint"]) is not int or report["checkpoint"] < 1)
         )
+    ):
+        raise ValueError("Saved verification receipt is invalid.")
+    for result in (report, *report.get("standing", [])):
+        _validate_result(result)
+    for worker in report.get("workers", []):
+        if (
+            not isinstance(worker, dict)
+            or any(not isinstance(worker.get(key), str) for key in ("id", "workspace", "diff"))
+            or type(worker.get("complete")) is not bool
+            or not _names(worker.get("changed_files"))
+        ):
+            raise ValueError("Saved worker verification is invalid.")
+    # No current receipt format contains check-to-final-bytes proof.
+    return {**empty_report(), **report, "final_bytes_verified": False}
+
+
+def _names(value):
+    return isinstance(value, list) and all(isinstance(name, str) for name in value)
+
+
+def _validate_result(report):
+    """The part that a whole receipt and an earlier result in it have in common."""
+    if (
+        not isinstance(report, dict)
+        or not _names(report.get("changed_files"))
+        or not isinstance(report.get("checks"), list)
+        or not isinstance(report.get("checkpoints", []), list)
+        or not all(type(item) is int for item in report.get("checkpoints", []))
     ):
         raise ValueError("Saved verification receipt is invalid.")
     for check in report["checks"]:
@@ -188,17 +268,6 @@ def _load_report(root, identifier):
         ):
             raise ValueError("Saved required checks are invalid.")
         validate_checks([row.get("command") for row in rows])
-    for worker in report.get("workers", []):
-        if (
-            not isinstance(worker, dict)
-            or any(not isinstance(worker.get(key), str) for key in ("id", "workspace", "diff"))
-            or type(worker.get("complete")) is not bool
-            or not isinstance(worker.get("changed_files"), list)
-            or not all(isinstance(path, str) for path in worker["changed_files"])
-        ):
-            raise ValueError("Saved worker verification is invalid.")
-    # No current receipt format contains check-to-final-bytes proof.
-    return {**empty_report(), **report, "final_bytes_verified": False}
 
 
 def save_report(root, identifier, report):
@@ -239,7 +308,11 @@ def refresh_attribution(root, report, *, background_running=False, settings=None
             "compared, or a background command may still be changing them."
         )
     result = {
-        **{key: value for key, value in report.items() if key != "current_file_checks"},
+        **{
+            key: value
+            for key, value in report.items()
+            if key not in {"current_file_checks", "stands"}
+        },
         "checks": checks,
         "final_bytes_verified": False,
     }
@@ -272,6 +345,10 @@ def refresh_attribution(root, report, *, background_running=False, settings=None
                     status = "stale"
             required.append({"command": command, "status": status})
         result["required_checks"] = required
+    if earlier := standing_result(report):
+        result["stands"] = refresh_attribution(
+            root, earlier, background_running=blocked, settings=settings
+        )
     return result
 
 
@@ -309,8 +386,12 @@ def _diff(checkpoints, before, after, paths, limit):
 
 
 class VerificationRecorder:
-    def __init__(self, root, action):
-        self.root, self.action = Path(root), action
+    def __init__(self, root, action, after=None, *, writes=True):
+        # Where nothing may be written, as in plan mode, a refused change is no surprise.
+        self.root, self.action, self.writes = Path(root), action, writes
+        self.standing = standing_results(after) if after else []
+        # File changes under way by call ID, then the latest try for each file that failed.
+        self.tries, self.turned_down, self.failed_tries = {}, set(), {}
         checkpoints = Checkpoints(self.root)
         self.before = {row["id"]: row for row in checkpoints.list()}
         self.calls, self.checks, self.workers = {}, [], {}
@@ -321,6 +402,8 @@ class VerificationRecorder:
         """Record bounded event data only; snapshot/diff I/O happens after the action."""
         data = event.data
         workspace = data.get("workspace", str(self.root))
+        if self.writes and workspace == str(self.root) and not data.get("worker"):
+            self._observe_change(event.type, data)
         if event.type == "turn_started" and data.get("required_checks"):
             self.required_checks = [
                 {"command": command, "status": "unavailable"} for command in data["required_checks"]
@@ -387,6 +470,54 @@ class VerificationRecorder:
                         "worker",
                     )
                 )
+
+    def _observe_change(self, kind, data):
+        """Remember a file change that was refused, unless a later one to that file worked.
+
+        A model can say that it made a change which was never written. The person who turned
+        one down knows that it was not made, so that is left out.
+        """
+        identifier = data.get("id")
+        if kind == "tool_call" and data.get("name") in {"write_file", "edit_file"}:
+            try:
+                args = json.loads(data.get("arguments", "{}"))
+            except (ValueError, TypeError, RecursionError):
+                return
+            if isinstance(args, dict) and isinstance(args.get("path"), str):
+                path = Path(os.path.normpath(self.root / args["path"][:500]))
+                name = (
+                    path.relative_to(self.root).as_posix()
+                    if path.is_relative_to(self.root)
+                    else args["path"][:500]
+                )
+                self.tries[identifier] = (name, args)
+        elif kind == "permission_resolved" and data.get("approved") is False:
+            self.turned_down.add(identifier)
+        elif kind == "tool_result" and identifier in self.tries:
+            name, args = self.tries.pop(identifier)
+            self.failed_tries.pop(name, None)
+            if data.get("is_error") and identifier not in self.turned_down:
+                self.failed_tries[name] = args
+
+    def _unmade(self):
+        """Files whose last change failed and that don't have the wanted text either way."""
+
+        def there(name, args):
+            path = self.root / name
+            if not path.is_relative_to(self.root):
+                return False
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                return False
+            if "content" in args:
+                return text == args["content"]
+            old, new = args.get("old_text"), args.get("new_text")
+            if not isinstance(old, str) or not isinstance(new, str):
+                return False
+            return new in text if new else old not in text
+
+        return [name for name, args in self.failed_tries.items() if not there(name, args)]
 
     @staticmethod
     def _check(row, workspace, source=None):
@@ -468,10 +599,14 @@ class VerificationRecorder:
                     break
                 retained.add(i)
             checks = [checks[i] for i in sorted(retained)]
+        standing = _still_standing(self.standing, checkpoints.history)
+        unmade = self._unmade()[:MAX_UNMADE]
         return refresh_attribution(
             self.root,
             {
                 **empty_report(completion=completion),
+                **({"standing": standing} if standing else {}),
+                **({"unmade": unmade} if unmade else {}),
                 "action": self.action,
                 "workspace": str(self.root),
                 "checkpoint": ids[-1] if ids else None,

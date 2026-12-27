@@ -28,6 +28,7 @@ from smok.models.base import ModelError
 from smok.models.context_limits import token_limit
 from smok.models.profiles import REASONING_EFFORTS, resolve_model
 from smok.permissions import PermissionPolicy, command_matches, deny
+from smok.removals import removal_words
 from smok.required_checks import validate_checks
 from smok.settings import PERMISSION_MODES, ProjectSettings
 from smok.team.config import TeamConfig
@@ -174,6 +175,13 @@ class Terminal:
                 )
             case "permission_requested":
                 self.end_text()
+                if data.get("removes"):
+                    words = removal_words(
+                        data["removes"], data["arguments"].get("path", "the file")
+                    )
+                    if data.get("asks_again"):
+                        words += " That is why it is asked, although the file is always allowed."
+                    self.console.print(Text(terminal_text(words), style=EMBER))
                 if data["name"] == "run_shell":
                     self.console.print(
                         Panel(

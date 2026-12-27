@@ -47,6 +47,10 @@ export type VerificationReport = {
   checkpoint: number | null;
   checkpoints?: number[];
   changed_files: string[];
+  /** Files whose last change by the model was refused, so that it was never written. */
+  unmade?: string[];
+  /** Where an earlier message brought the task, when the last one changed nothing itself. */
+  stands?: Pick<VerificationReport, 'action' | 'changed_files' | 'required_checks'>;
   diff: string;
   completion: string | null;
   checks: {

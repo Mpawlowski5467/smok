@@ -16,6 +16,15 @@
 .result-card p {
   overflow-wrap: anywhere;
 }
+.result-unmade {
+  display: flex;
+  gap: 8px;
+}
+.result-unmade svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--warn);
+}
 .result-card .button-row {
   margin-top: 4px;
 }

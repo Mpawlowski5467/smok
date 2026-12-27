@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, MessageSquareText, X } from 'lucide-react';
+import { Check, MessageSquareText, TriangleAlert, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { DiffLines, EditBlock } from './DiffView';
+import { Names } from './Names';
 import type { Data } from '@/lib/api';
 import { letter } from '@/lib/comparison';
 import { approvalDiffLimit, parseDiff, reviewableHunks } from '@/lib/diff';
@@ -194,24 +195,27 @@ export function ApprovalActions({
                 ? 'Run it'
                 : 'Allow once'}
       </Button>
-      <Button
-        variant="outline"
-        disabled={locked || partial}
-        title={
-          partial
-            ? 'This accepts the whole change. Tick every edit to use it.'
-            : item.diff
-              ? 'Accept this change and later ones to the same file'
-              : 'Allow this exact request now and next time'
-        }
-        onClick={() => void answer('always')}
-      >
-        {item.diff
-          ? 'Always allow this file'
-          : command
-            ? 'Always allow this command'
-            : 'Always allow'}
-      </Button>
+      {/* The file is always allowed already, and is asked about for what this change removes. */}
+      {!item.asks_again && (
+        <Button
+          variant="outline"
+          disabled={locked || partial}
+          title={
+            partial
+              ? 'This accepts the whole change. Tick every edit to use it.'
+              : item.diff
+                ? 'Accept this change and later ones to the same file'
+                : 'Allow this exact request now and next time'
+          }
+          onClick={() => void answer('always')}
+        >
+          {item.diff
+            ? 'Always allow this file'
+            : command
+              ? 'Always allow this command'
+              : 'Always allow'}
+        </Button>
+      )}
       <Button variant="ghost" disabled={locked} onClick={() => void answer('deny')}>
         <X size={16} aria-hidden="true" />
         {refuse}
@@ -226,6 +230,26 @@ export function ApprovalActions({
         Say what to do instead…
       </Button>
     </div>
+  );
+}
+
+/** What the change takes away, which is easy to miss among added lines. */
+function Removes({ item }: { item: Data }) {
+  const { names, more, lines } = item.removes as { names: string[]; more: number; lines: number };
+  return (
+    <p className="approval-removes">
+      <TriangleAlert size={18} aria-hidden="true" />
+      <span>
+        {names.length ? (
+          <>
+            This removes <Names names={names} more={more} />.
+          </>
+        ) : (
+          `This makes the file ${lines} lines shorter.`
+        )}
+        {item.asks_again && ' That is why Smok asks, although you always allow this file.'}
+      </span>
+    </p>
   );
 }
 
@@ -276,6 +300,14 @@ export function ApprovalCard({
               </p>
             ) : (
               <Request item={item} />
+            )}
+            {item.removes && <Removes item={item} />}
+            {item.diff && !item.asks_again && !item.approval_scope && (
+              <p>
+                “Always allow this file” holds for every task in this project, until you remove it
+                in Settings. Smok still asks before a change that removes a function, a class or
+                many lines.
+              </p>
             )}
             {item.hooks?.length > 0 && (
               <p>

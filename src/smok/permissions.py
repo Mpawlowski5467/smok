@@ -66,7 +66,9 @@ class PermissionPolicy:
                     if rule.get("match", "glob") == "exact"
                     else fnmatch.fnmatchcase(path, rule["path"])
                 )
-                if matches:
+                # "Always allow this file" was not said about losing a function. A pattern
+                # was written by hand, for runs with nobody to ask, and stands as it is.
+                if matches and not (rule.get("match") == "exact" and request.removes):
                     return True
             elif name == "run_shell" and rule["tool"] == "run_shell":
                 execution = request.sandbox or asdict(Sandbox())
@@ -85,6 +87,14 @@ class PermissionPolicy:
                 if list(request.server.command) == rule["command"]:
                     return True
         return False
+
+    def asks_again(self, request: PreparedTool) -> bool:
+        """The file is always allowed, and this change is asked about for what it removes."""
+        if not request.write or request.approval_key or not request.removes:
+            return False
+        # A helper's request names a file in its own copy of the project.
+        path = str(request.write.resolved_path.relative_to(request.workspace))
+        return {"tool": "file_edit", "path": path, "match": "exact"} in self.settings.rules
 
     def remember(self, request: PreparedTool):
         if request.approval_key:

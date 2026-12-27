@@ -206,6 +206,7 @@ class Session:
         future = asyncio.get_running_loop().create_future()
         data = {
             **prepared.permission_data(),
+            "asks_again": self.agent.policy.asks_again(prepared),
             "request_id": key,
             "backend": self.agent.tools.sandbox.backend,
             "image": self.agent.tools.sandbox.image,
@@ -514,19 +515,26 @@ class Session:
             # the client clear its draft, and before changing any session state.
             self.validate_prompt(action_data)
         check_start = len(self.agent.tools.shell_evidence)
-        recorder = VerificationRecorder(self.root, action)
+        before = self.verification
+        recorder = VerificationRecorder(
+            self.root, action, after=before, writes=self.agent.tools.mode == "build"
+        )
         task_id = self.service.workbench.start(self.id, action, data)
         try:
             # Replace the previous receipt before accepting another action. A
             # crash or final write failure must not present old checks as latest.
-            save_report(self.root, self.id, empty_report(completion="interrupted_or_running"))
+            save_report(
+                self.root,
+                self.id,
+                empty_report(completion="interrupted_or_running", after=before),
+            )
         except (OSError, ValueError) as exc:
             self.service.workbench.finish(task_id, {"completion": "error"})
             raise ValueError(
                 "Could not record the new action. Check disk access before retrying."
             ) from exc
         self.verification_recorder = recorder
-        self.verification = empty_report(completion="running")
+        self.verification = empty_report(completion="running", after=before)
         self.workbench_task_id = task_id
         self.workbench_active = True
         self.workbench_tracking_error = False
@@ -600,7 +608,7 @@ class Session:
                     self.verification["task_id"] = task_id
                     save_report(self.root, self.id, self.verification)
                 except Exception:
-                    self.verification = empty_report(completion=completion)
+                    self.verification = empty_report(completion=completion, after=before)
                     self.verification["detail"] = (
                         "The result could not be completed or saved. Look at the files, and make "
                         "sure the disk can be written to, before you rely on it."
@@ -656,7 +664,7 @@ class Session:
             if self.task is task:
                 # A task cancelled before its first coroutine step never enters run()'s
                 # finally block. It has executed nothing, but still needs a durable close.
-                self.verification = empty_report(completion="cancelled")
+                self.verification = empty_report(completion="cancelled", after=self.verification)
                 try:
                     save_report(self.root, self.id, self.verification)
                     if self.workbench_active:

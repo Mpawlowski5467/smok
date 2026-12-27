@@ -2,6 +2,7 @@ import asyncio
 import json
 from copy import copy
 from dataclasses import asdict, dataclass, replace
+from functools import cached_property
 from typing import Any
 
 from jsonschema import Draft202012Validator, ValidationError
@@ -13,6 +14,7 @@ from smok.instructions import Instructions
 from smok.lsp import LanguageServers
 from smok.outputs import CAPTURE_BYTES, OutputStore
 from smok.python_runtime import command_environment, runtime_context
+from smok.removals import removals
 from smok.repo_map import RepoMap
 from smok.settings import LanguageServer, ProjectSettings
 from smok.team.jobs import Jobs
@@ -212,6 +214,14 @@ class PreparedTool:
     sandbox: dict | None = None
     python_runtime: dict | None = None
 
+    @cached_property
+    def removes(self) -> dict[str, Any] | None:
+        """What a file change takes away, if that is worth saying; see smok.removals."""
+        write = self.write
+        if not write or not write.before:
+            return None
+        return removals(write.resolved_path.suffix, write.before, write.content)
+
     def permission_data(self) -> dict[str, Any]:
         return {
             "id": self.call.id,
@@ -220,6 +230,7 @@ class PreparedTool:
             "workspace": self.workspace,
             "sandbox": self.sandbox,
             "diff": self.write.diff if self.write else None,
+            "removes": self.removes,
             "server_command": list(self.server.command) if self.server else None,
             "hooks": [asdict(hook) for hook in self.hooks],
             "extension": self.extension_context,

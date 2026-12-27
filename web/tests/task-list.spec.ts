@@ -122,6 +122,94 @@ test('a finished task shows its result, in view, with what to do next', async ({
   ).toContainText('+after');
 });
 
+/** Lets the test say what came of the last message. */
+async function results(page: Page, id: string) {
+  let report: Record<string, any> = {};
+  await page.route(`**/api/sessions/${id}/verification`, (route) =>
+    route.fulfill({
+      json: {
+        action: 'prompt',
+        checkpoint: null,
+        changed_files: [],
+        diff: '',
+        completion: 'complete',
+        final_bytes_verified: false,
+        checks: [],
+        detail: '',
+        busy: false,
+        required_checks: [],
+        ...report,
+      },
+    }),
+  );
+  return (value: Record<string, any>) => (report = value);
+}
+
+test('a question or an undo leaves the task where an earlier message brought it', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  const say = await results(page, session.id);
+  const ask = async (report: Record<string, any>) => {
+    say(report);
+    session.start('Go on.');
+    await expect(state(page)).toHaveText('Working');
+    session.emit('text_delta', { text: 'All right.' });
+    session.finish();
+  };
+  const result = page.locator('.result-card');
+  const required_checks = [{ command: 'pytest -q', status: 'stale' }];
+
+  await ask({ stands: { action: 'prompt', changed_files: ['app.py'], required_checks: [] } });
+  await expect(state(page)).toHaveText('Done, not checked');
+  // The card is about the last message, which changed nothing.
+  await expect(result).toHaveCount(0);
+
+  await ask({ stands: { action: 'prompt', changed_files: ['app.py'], required_checks } });
+  await expect(state(page)).toHaveText('Check out of date');
+
+  await ask({
+    action: 'undo',
+    changed_files: ['b.py'],
+    stands: { action: 'prompt', changed_files: ['app.py'], required_checks: [] },
+  });
+  await expect(result).toContainText('Undone');
+  await expect(result).toContainText('Earlier changes of this task still stand.');
+  await expect(state(page)).toHaveText('Done, not checked');
+
+  await ask({ action: 'undo', changed_files: ['app.py'] });
+  await expect(state(page)).toHaveText('Undone');
+  await expect(result).not.toContainText('still stand');
+  await ask({});
+  await expect(state(page)).toHaveText('Answered');
+});
+
+test('a change that was never written is named in the result', async ({ page }) => {
+  const session = await liveSession(page);
+  const say = await results(page, session.id);
+  const result = page.locator('.result-card');
+  const passed = [{ command: 'pytest -q', status: 'passed' }];
+  say({ changed_files: ['stock.py'], unmade: ['tests/test_stock.py'], required_checks: passed });
+  session.start('Add an expiry date, with a test.');
+  await expect(state(page)).toHaveText('Working');
+  session.emit('text_delta', { text: 'I added the date and a test for it.' });
+  session.finish();
+  await expect(result).toContainText('Done and checked');
+  await expect(result).toContainText(
+    'Smok’s last change to tests/test_stock.py was never written, whatever its answer says.',
+  );
+
+  say({ unmade: ['a.py', 'b.py'] });
+  session.start('Now the other two.');
+  await expect(state(page)).toHaveText('Working');
+  session.emit('text_delta', { text: 'Both are changed.' });
+  session.finish();
+  await expect(state(page)).toHaveText('Not finished');
+  await expect(result).toContainText('No files changed.');
+  await expect(result).toContainText('Smok’s last changes to a.py and b.py were never written');
+  await expect(result.getByRole('button')).toHaveCount(0);
+});
+
 test('on a phone the tasks, the conversation and Review take turns', async ({ page }) => {
   const session = await liveSession(page);
   await page.setViewportSize({ width: 390, height: 844 });

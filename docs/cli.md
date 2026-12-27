@@ -399,8 +399,10 @@ CLI overrides apply only to that run. An example configuration:
 Argument rules match the complete token count; a wildcard matches within one
 argument. Shell operators, substitution, pipelines, redirection, and newlines require
 separate approval. Remembered commands match the exact command string; remembered
-file grants match the exact resolved file. Manually configured `file_edit` rules can
-use `"match": "glob"`. Review local settings before using an unfamiliar workspace.
+file grants match the exact resolved file, and still ask before a change that removes a
+function, method or class, or makes the file at least 20 lines shorter. Where nobody can
+answer, as with `-p`, such a change is denied. Manually configured `file_edit` rules can
+use `"match": "glob"`, which never asks. Review local settings before using an unfamiliar workspace.
 Shell grants also bind the backend, image, and network settings. Changing that scope
 requires renewed approval; a prepared command is rejected if its scope changes while
 approval is pending. Older shell rules without a `sandbox` scope remain visible but

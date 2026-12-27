@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ListChecks, RotateCcw, Undo2 } from 'lucide-react';
+import { ListChecks, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { TaskStateIcon } from './TaskStateIcon';
 import type { RequiredCheck, VerificationReport } from '@/lib/api';
 import type { TaskState } from '@/lib/task-state';
 import { plural } from '@/lib/work';
+import { Names } from './Names';
 import './result-card.css';
 
 const titles: Partial<Record<TaskState, string>> = {
@@ -74,9 +75,10 @@ export function ResultCard({
   const files = report.changed_files.length;
   const checks = (report.required_checks || []).map((check) => check.command);
   const own = checks.length ? undefined : ownTest(report.checks);
+  const unmade = report.unmade || [];
   const title = titles[state];
   // An unfinished task without changes has said so in the conversation already.
-  if (!title || (!files && !checks.length)) return null;
+  if (!title || (!files && !checks.length && !unmade.length)) return null;
   const changed = files ? `${plural(files, 'file')} changed` : 'No files changed';
   const passed =
     checks.length === 1 ? (
@@ -102,7 +104,9 @@ export function ResultCard({
             {changed}, and {passed}. Then something changed, so that result no longer counts.
           </>
         ) : state === 'undone' ? (
-          `${plural(files, 'file')} ${files === 1 ? 'is' : 'are'} back to how ${files === 1 ? 'it was' : 'they were'} before.`
+          `${plural(files, 'file')} ${files === 1 ? 'is' : 'are'} back to how ${files === 1 ? 'it was' : 'they were'} before.` +
+          // Otherwise nothing explains why the task itself doesn't say Undone.
+          (report.stands?.changed_files.length ? ' Earlier changes of this task still stand.' : '')
         ) : state === 'failed' ? (
           `${changed}. ${notPassed(report.required_checks || [])}`
         ) : state === 'unchecked' ? (
@@ -116,10 +120,22 @@ export function ResultCard({
           ) : (
             `${changed}. Nothing has shown yet that it works.`
           )
-        ) : (
+        ) : files ? (
           `${changed} so far. Look at ${files === 1 ? 'it' : 'them'} before you go on.`
+        ) : (
+          `${changed}.`
         )}
       </p>
+      {!!unmade.length && (
+        <p className="result-unmade">
+          <TriangleAlert size={18} aria-hidden="true" />
+          <span>
+            {unmade.length === 1 ? 'Smok’s last change to ' : 'Smok’s last changes to '}
+            <Names names={unmade} />
+            {unmade.length === 1 ? ' was' : ' were'} never written, whatever its answer says.
+          </span>
+        </p>
+      )}
       {asking ? (
         <div className="button-row" role="group" aria-label="Undo this change?">
           <Button

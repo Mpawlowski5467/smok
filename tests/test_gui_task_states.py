@@ -14,8 +14,8 @@ from smok.types import Event
 NOW, THEN = "a" * 64, "b" * 64
 
 
-def facts(*checks, changed=False, undone=False):
-    return {"changed": changed, "undone": undone, "checks": list(checks)}
+def facts(*checks, changed=False, undone=False, unmade=False):
+    return {"changed": changed, "undone": undone, "unmade": unmade, "checks": list(checks)}
 
 
 @pytest.mark.parametrize(
@@ -25,6 +25,11 @@ def facts(*checks, changed=False, undone=False):
         (facts(changed=True), None, "unchecked"),
         (facts(changed=True, undone=True), None, "undone"),
         (facts(("passed", NOW), changed=True), NOW, "checked"),
+        (facts(("passed", NOW), changed=True, unmade=True), NOW, "checked"),
+        # It tried to change something and changed nothing.
+        (facts(unmade=True), None, "interrupted"),
+        (facts(("passed", NOW), unmade=True), NOW, "interrupted"),
+        (facts(("failed", None), unmade=True), NOW, "failed"),
         (facts(("passed", THEN), changed=True), NOW, "stale"),
         (facts(("passed", NOW), ("passed", THEN)), NOW, "stale"),
         (facts(("passed", THEN), ("failed", None)), NOW, "failed"),

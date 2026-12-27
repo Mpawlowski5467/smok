@@ -337,7 +337,10 @@ strong {
   grid-template-columns: 268px minmax(400px, 1fr) clamp(360px, 34vw, 480px);
   grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
+  /* Clipped, not only hidden: a hidden overflow can still be scrolled by the page itself,
+     which would push the top row out of the window with no way to bring it back. */
   overflow: hidden;
+  overflow: clip;
   background: var(--bg);
 }
 .app-shell.review-hidden {
@@ -449,6 +452,8 @@ strong {
   color: var(--soft);
 }
 .chat-scroll {
+  /* Keeps the labels for screen readers inside the part that scrolls. */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

@@ -76,6 +76,11 @@ describe('resultState', () => {
     ['unchecked', report([], ['a.py'])],
     ['answered', report([])],
     ['undone', report(['passed'], [], 'undo')],
+    // It tried to change something: with nothing changed at all, that is not an answer.
+    ['interrupted', { ...report([]), unmade: ['a.py'] }],
+    ['interrupted', { ...report(['passed']), unmade: ['a.py'] }],
+    ['failed', { ...report(['failed']), unmade: ['a.py'] }],
+    ['checked', { ...report(['passed'], ['b.py']), unmade: ['a.py'] }],
   ])('is %s', (state, value) => {
     expect(resultState(value)).toBe(state);
   });
@@ -111,6 +116,19 @@ describe('openTaskState', () => {
     const events = [ask, event('turn_finished', { reason: 'complete' })];
     expect(read(events).state).toBeUndefined();
     expect(read(events, { report: report(['passed'], ['a.py']) }).state).toBe('checked');
+  });
+
+  it('stays where an earlier message brought it after a question or an undo', () => {
+    const events = [ask, event('turn_finished', { reason: 'complete' })];
+    const stands = report(['stale'], ['a.py']);
+    expect(read(events, { report: { ...report([]), stands } })).toEqual({
+      state: 'stale',
+      last: 'answered',
+    });
+    expect(read(events, { report: { ...report([], ['b.py'], 'undo'), stands } })).toEqual({
+      state: 'stale',
+      last: 'undone',
+    });
   });
 
   it('offers the versions of a comparison until one is used', () => {

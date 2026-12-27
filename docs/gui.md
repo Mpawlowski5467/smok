@@ -92,6 +92,13 @@ the top of the conversation, and the list is grouped by what matters first:
   date**. A task that changed files without a required check is **Done, not checked**, also
   when the model says it is finished. When the model ran a test itself and it succeeded on
   the files as they are now, the result names that command and offers **Make it a check**.
+- The state is about the whole task, not only its last message. After a question that
+  changed nothing, and after an undo, the task goes back to what its earlier messages
+  showed, compared again with the files as they are now. It says **Undone** when none of
+  its changes are left. Tasks from before this was added show it from their next message.
+- The result also names files whose last change by the model was refused, so that it was
+  never written, whatever the answer says. A message that tried to change files and changed
+  none is **Not finished**. Changes you turned down yourself are not listed.
 - When a task reaches the limit of steps for one message, the conversation says so. If the
   model was repeating itself, it also says which step it tried and how often.
 - The list includes sessions started in the terminal. Opening one shows it without taking
@@ -203,6 +210,12 @@ the top of the conversation, and the list is grouped by what matters first:
   or more separate edits, each has a checkbox and only the ticked ones are written. The
   model is told which were applied and must re-read the file before editing it again. A
   diff longer than 100,000 characters is reviewed as one piece.
+- **Always allow this file** holds for every task in the project, until you remove it
+  under **Settings → Permissions**. Smok still asks before a change to that file that
+  removes a function, method or class, or makes the file at least 20 lines shorter, and
+  the card says what would go. A renamed function counts as removed. Names are known for
+  Python, JavaScript and TypeScript files of up to 256 KiB; other files go by the number
+  of lines. Auto-edit, full-auto and patterns you wrote yourself don't ask.
 - Always allow saves the core's exact action/file scope, including hook/server context
   where applicable. Shell grants also bind backend, image, and network settings;
   legacy unscoped shell rules need renewed approval. Approvals use unique live request

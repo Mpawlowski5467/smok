@@ -1520,7 +1520,7 @@ function WorkspaceApp() {
               />
               {!fresh && !view?.busy && openState && verification.report && (
                 <ResultCard
-                  state={openState}
+                  state={seen.last || openState}
                   report={verification.report}
                   canUndo={undoable(checkpointRows)}
                   editable={editable && !sending}

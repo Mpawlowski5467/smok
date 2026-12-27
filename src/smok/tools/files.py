@@ -58,6 +58,8 @@ class PendingWrite:
     resolved_path: Path
     # (old_text, new_text) when this write is one whole edit_file call.
     edit: tuple[str, str] | None = None
+    # The text the file has now; empty for a new file.
+    before: str = ""
 
 
 class Workspace:
@@ -209,7 +211,7 @@ class Workspace:
             fromfile=f"a/{path}" if expected else "/dev/null",
             tofile=f"b/{path}",
         )
-        return PendingWrite(path, content, expected, diff, resolved)
+        return PendingWrite(path, content, expected, diff, resolved, before=old)
 
     def _proposal(self, pending: PendingWrite):
         """Current and proposed lines plus the change groups a unified diff shows."""

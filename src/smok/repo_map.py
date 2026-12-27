@@ -35,6 +35,31 @@ DEFINITIONS = {
     "enum_declaration",
     "variable_declarator",
 }
+FUNCTION_VALUES = {"arrow_function", "function_expression", "generator_function"}
+MAX_SOURCE = 262144
+PARSERS = {}
+
+
+def definitions(suffix, text):
+    """Every named function, class, and type in a source text, in order; [] if unknown."""
+    raw = text.encode("utf-8")
+    if suffix not in LANGUAGES or len(raw) > MAX_SOURCE:
+        return []
+    if suffix not in PARSERS:
+        PARSERS[suffix] = Parser(Language(LANGUAGES[suffix]()))
+    names, stack = [], [PARSERS[suffix].parse(raw).root_node]
+    while stack:
+        node = stack.pop()
+        if node.type in DEFINITIONS:
+            name, value = node.child_by_field_name("name"), node.child_by_field_name("value")
+            # A plain variable is not a definition anyone else relies on by name.
+            if name is not None and (
+                node.type != "variable_declarator"
+                or (value is not None and value.type in FUNCTION_VALUES)
+            ):
+                names.append(raw[name.start_byte : name.end_byte].decode("utf-8", "replace"))
+        stack.extend(reversed(node.named_children))
+    return names
 
 
 class RepoMap:

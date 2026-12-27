@@ -1272,6 +1272,7 @@ class Agent:
                             approved, source = True, self.policy.mode + " / saved rules"
                         else:
                             data = prepared.permission_data()
+                            data["asks_again"] = self.policy.asks_again(prepared)
                             if call.name == "run_shell":
                                 data.update(
                                     backend=self.tools.sandbox.backend,

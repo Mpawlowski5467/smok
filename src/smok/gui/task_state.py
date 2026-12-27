@@ -6,7 +6,7 @@ of the project's files instead of being compared one by one.
 """
 
 from smok.evidence import valid_signature
-from smok.gui.verification import load_report
+from smok.gui.verification import load_report, standing_result
 
 ENDINGS = {
     "running": "interrupted",  # no ending was recorded
@@ -23,7 +23,9 @@ ENDINGS = {
 
 def receipt_facts(root, identifier):
     """What the list needs from a saved receipt, without its diffs and command output."""
-    report = load_report(root, identifier)
+    last = load_report(root, identifier)
+    # A question or an undo leaves the task where an earlier message brought it.
+    report = standing_result(last) or last
     latest = {
         row["command"]: row
         for row in report["checks"]
@@ -43,6 +45,7 @@ def receipt_facts(root, identifier):
     return {
         "changed": bool(report["changed_files"]),
         "undone": report.get("action") == "undo",
+        "unmade": bool(report.get("unmade")),
         "checks": checks,
     }
 
@@ -59,10 +62,13 @@ def finished_state(facts, signature):
         "stale" if status == "passed" and saved != signature else status
         for status, saved in facts["checks"]
     }
-    if states == {"passed"}:
-        return "checked"
     if states & {"failed", "denied"}:
         return "failed"
+    if facts["unmade"] and not facts["changed"]:
+        # It tried to change something and changed nothing: no check can make that done.
+        return "interrupted"
+    if states == {"passed"}:
+        return "checked"
     if "stale" in states:
         # Without a comparison, nothing says that the files changed either.
         return "stale" if signature else "unchecked"

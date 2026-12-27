@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fromTaskMenu } from './support/frame';
 import { liveSession, releaseIdleSessions } from './support/live-session';
 import { closeReview, openReview } from './support/review';
 
@@ -332,6 +333,75 @@ test('checkpoint and context notices appear as compact rows', async ({ page }, t
     fullPage: true,
     animations: 'disabled',
   });
+});
+
+test('a change that removes something says what, also for a file that is always allowed', async ({
+  page,
+}) => {
+  const session = await liveSession(page);
+  const decisions = await captureDecisions(page, session.id);
+  session.start('Add an expiry date.');
+  session.emit('approval_pending', proposal('approval-1', { hunks: 1 }));
+  await expect(card(page)).toContainText('holds for every task in this project');
+  await expect(card(page)).not.toContainText('This removes');
+  session.emit('approval_closed', { request_id: 'approval-1' });
+
+  const removes = { names: ['use', 'low', 'count', 'names'], more: 0, lines: -10 };
+  session.emit('approval_pending', proposal('approval-2', { hunks: 1, removes }));
+  await expect(card(page)).toContainText('This removes use, low, count and 1 more.');
+  await expect(button(page, 'Always allow this file')).toBeEnabled();
+  session.emit('approval_closed', { request_id: 'approval-2' });
+
+  // The file is always allowed, so offering that again would only add to the confusion.
+  session.emit(
+    'approval_pending',
+    proposal('approval-3', {
+      hunks: 1,
+      removes: { names: ['use'], more: 0, lines: -10 },
+      asks_again: true,
+    }),
+  );
+  await expect(card(page)).toContainText(
+    'This removes use. That is why Smok asks, although you always allow this file.',
+  );
+  await expect(button(page, 'Always allow this file')).toHaveCount(0);
+  await expect(card(page)).not.toContainText('holds for every task');
+  await button(page, 'Accept change').click();
+  await expect.poll(() => decisions).toEqual([{ request_id: 'approval-3', decision: 'allow' }]);
+  session.emit('approval_closed', { request_id: 'approval-3' });
+
+  session.emit(
+    'approval_pending',
+    proposal('approval-4', { hunks: 1, removes: { names: [], more: 0, lines: 40 } }),
+  );
+  await expect(card(page)).toContainText('This makes the file 40 lines shorter.');
+});
+
+test('going to a checkpoint in a long task leaves the top row where it is', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 768 });
+  const session = await liveSession(page);
+  session.start('Look around.');
+  for (let step = 0; step < 40; step++) {
+    const id = `read-${step}`;
+    session.emit('tool_call', { id, name: 'read_file', arguments: `{"path":"file-${step}.py"}` });
+    session.emit('tool_result', { id, name: 'read_file', content: 'text', is_error: false });
+    session.emit('text_delta', { text: `Read file ${step}.` });
+  }
+  session.finish();
+  session.keep({
+    checkpoints: Array.from({ length: 30 }, (_, id) => ({ id: id + 1, changes: ['app.py'] })),
+  });
+  for (const fold of await page.locator('.chat-scroll details:not([open]) > summary').all())
+    if (await fold.isVisible()) await fold.click();
+  await fromTaskMenu(page, 'Go back to a checkpoint');
+  await expect(panel(page).getByText('Go back to a checkpoint (30)')).toBeInViewport();
+  // Nothing may be able to move the whole app: there is no way for a person to move it back.
+  const moved = await page.locator('.app-shell').evaluate((shell) => {
+    shell.scrollTop = 500;
+    return [shell.scrollTop, shell.scrollHeight - shell.clientHeight, window.scrollY];
+  });
+  expect(moved).toEqual([0, 0, 0]);
+  await expect(page.locator('.topbar')).toBeInViewport({ ratio: 1 });
 });
 
 test('a change can be turned down with what to do instead', async ({ page }, testInfo) => {

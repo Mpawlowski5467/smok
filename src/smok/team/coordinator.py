@@ -190,7 +190,9 @@ class Team:
         async with self.awaiting_user(), self.approval_lock:
             data = prepared.permission_data()
             data.update(
-                backend=self.agent.tools.sandbox.backend, image=self.agent.tools.sandbox.image
+                asks_again=self.agent.policy.asks_again(prepared),
+                backend=self.agent.tools.sandbox.backend,
+                image=self.agent.tools.sandbox.image,
             )
             self.emit(Event("permission_requested", data))
             decision = await self.agent.approver(prepared)

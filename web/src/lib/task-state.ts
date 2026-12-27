@@ -91,10 +91,15 @@ const endings: Record<string, TaskState> = {
   time_limit: 'interrupted',
 };
 
-/** What the saved result of the last action says about the files as they are now. */
-export function resultState(report: VerificationReport): TaskState {
+/** What the saved result of one message says about the files as they are now. */
+export function resultState(
+  report: Pick<VerificationReport, 'action' | 'changed_files' | 'required_checks' | 'unmade'>,
+): TaskState {
   if (report.action === 'undo') return 'undone';
   const check = overallCheck(report.required_checks);
+  // It tried to change something and changed nothing: no check can make that done.
+  if (check !== 'failed' && report.unmade?.length && !report.changed_files.length)
+    return 'interrupted';
   if (check === 'passed') return 'checked';
   if (check === 'failed' || check === 'stale') return check;
   return check !== 'none' || report.changed_files.length ? 'unchecked' : 'answered';
@@ -114,7 +119,12 @@ export function openTaskState({
   waiting: boolean;
   question: boolean;
   report?: VerificationReport;
-}): { state?: TaskState; versions?: number } {
+}): {
+  state?: TaskState;
+  versions?: number;
+  /** What came of the last message alone, where the task as a whole stands elsewhere. */
+  last?: TaskState;
+} {
   if (waiting) return { state: 'waiting' };
   if (busy) return { state: 'working' };
   if (question) return { state: 'question' };
@@ -139,7 +149,11 @@ export function openTaskState({
   if (!ending) return { state: 'new' };
   if (endings[ending]) return { state: endings[ending] };
   if (ending !== 'complete') return { state: 'error' };
-  return { state: report && resultState(report) };
+  if (!report) return {};
+  // A question or an undo leaves the task where an earlier message brought it.
+  return report.stands
+    ? { state: resultState(report.stands), last: resultState(report) }
+    : { state: resultState(report) };
 }
 
 /** Why a turn stopped before it was done, where the conversation shows it. */

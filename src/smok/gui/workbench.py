@@ -255,7 +255,7 @@ class Runtime:
         }
         try:
             self.save(run)
-            session.verification = empty_report(completion="running")
+            session.verification = empty_report(completion="running", after=session.verification)
             save_report(session.root, session.id, session.verification)
         except BaseException:
             self.service.workbench.finish(identifier, {"completion": "error"})
@@ -298,7 +298,7 @@ class Runtime:
                     run["status"] = "needs_review"
                 completion = "action_finished" if run["status"] == "completed" else run["status"]
                 receipt = {
-                    **empty_report(completion=completion),
+                    **empty_report(completion=completion, after=session.verification),
                     "task_id": run["task_id"],
                     "outcome": run["status"],
                     "detail": "Outcome: "
@@ -586,7 +586,9 @@ def attach_workbench(app: FastAPI, service, origin):
                     )
                     runtime.save(run)
                     service.workbench.finish(run["task_id"], {"completion": "error"})
-                    session.verification = empty_report(completion="error")
+                    session.verification = empty_report(
+                        completion="error", after=session.verification
+                    )
                     save_report(session.root, session.id, session.verification)
                     raise
 
