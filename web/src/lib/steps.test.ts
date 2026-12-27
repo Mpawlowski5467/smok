@@ -150,7 +150,7 @@ describe('stepOutcome', () => {
     expect(say('edit_file', 'completed')).toBe('Changed a file');
     expect(say('run_shell', 'error')).toBe('Running a command failed');
     expect(say('write_file', 'denied')).toBe('Changing a file was not allowed');
-    expect(say('run_shell', 'unanswered')).toBe('Running a command got no answer in time');
+    expect(say('run_shell', 'unanswered')).toBe('Running a command got no answer');
     expect(say('list_dir', 'completed')).toBe('Looked through the project');
     expect(say('grep', 'completed')).toBe('Searched for something');
     expect(say('add_note', 'completed')).toBe('Used add note');

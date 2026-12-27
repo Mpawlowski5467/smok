@@ -76,6 +76,7 @@ svg.tool-state-working {
 .tool-state-stopped,
 .tool-state-denied,
 .tool-state-unanswered,
+.tool-state-unasked,
 .tool-state-unknown {
   color: var(--soft);
 }

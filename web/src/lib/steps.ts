@@ -81,7 +81,7 @@ export function stepOutcome({ tool, status }: Data): string {
   const { verb, detail } = stepWords({ name: tool }, status === 'completed' ? 'done' : 'now');
   const words = detail ? `${verb} ${detail}` : verb;
   if (status === 'completed') return words;
-  if (status === 'unanswered') return `${words} got no answer in time`;
+  if (status === 'unanswered') return `${words} got no answer`;
   return `${words} ${status === 'denied' ? 'was not allowed' : 'failed'}`;
 }
 

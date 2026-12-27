@@ -1,10 +1,11 @@
 """A request that nobody answers in time is not done, and is not called a refusal."""
 
+import asyncio
 import json
 
 import pytest
 from fastapi.testclient import TestClient
-from test_gui import ORIGIN, login, wait_for
+from test_gui import ORIGIN, Model, login, wait_for
 from test_gui import setup as gui
 from test_loop import DONE, STOP, agent, call
 from test_phase5_team import prepared, setup
@@ -24,7 +25,11 @@ REFUSED = "Permission denied. Do not retry this action without user direction."
 
 
 def nobody(asked):
+    """Like a session: nobody answers the first request, so there is no second one."""
+
     async def approver(request):
+        if asked:
+            return Unanswered(asked=False)
         asked.append(request)
         return Unanswered()
 
@@ -35,24 +40,28 @@ def of(events, kind):
     return [event.data for event in events if event.type == kind]
 
 
-async def test_a_missed_request_is_marked_for_the_person_and_not_waited_for_twice(tmp_path):
-    asked = []
+async def test_a_missed_request_is_marked_for_the_person_and_may_be_asked_again(tmp_path):
+    asked, answers = [], [Unanswered(), Unanswered(asked=False), True]
+
+    async def approver(request):
+        asked.append(request)
+        return answers.pop(0)
+
     shell = [call("run_shell", {"command": "touch made", "timeout_seconds": 5}), STOP]
     again = [call("run_shell", {"command": "touch made"}), STOP]
-    coder = agent(tmp_path, [shell, again, DONE, again, DONE], approver=nobody(asked))
+    coder = agent(tmp_path, [shell, again, again, DONE], approver=approver)
     events = [e async for e in coder.run("Make it")]
-    first, second = of(events, "permission_resolved")
+    first, second, third = of(events, "permission_resolved")
     assert first["approved"] is False and first["unanswered"] is True
-    assert first["source"] == "no answer in time"
-    assert second["unanswered"] is True and second["source"] == "no answer earlier in this turn"
-    assert len(asked) == 1 and not (tmp_path / "made").exists()
-    for result in of(events, "tool_result"):
+    assert first["source"] == "no answer in time" and "asked" not in first
+    assert second["unanswered"] is True and second["asked"] is False
+    assert second["source"] == "not asked, as nobody was there"
+    # Nobody said no to it, so whoever is back in the meantime is asked, in the same message.
+    assert third["approved"] is True and len(asked) == 3 and (tmp_path / "made").exists()
+    for result in of(events, "tool_result")[:2]:
         # The model reads a plain refusal. With other words it said that the work was done.
         assert result["is_error"] and result["content"] == REFUSED
         assert result["unanswered"] is True
-    # A new message may ask again.
-    _ = [e async for e in coder.run("Now make it")]
-    assert len(asked) == 2
 
 
 async def test_a_real_refusal_is_told_as_before(tmp_path):
@@ -73,6 +82,107 @@ async def test_a_required_check_that_nobody_allowed_in_time_did_not_fail(tmp_pat
     # It is not asked for once more either, since nobody is there.
     assert statuses(events) == [["unanswered"]]
     assert events[-1].data["reason"] == "checks_unmet"
+
+
+class Many(Model):
+    """Asks for one file after another, each in a request of its own."""
+
+    async def stream(self, system, messages, tools):
+        self.calls += 1
+        if self.calls % 4:
+            path = f"file{self.calls}.txt"
+            yield call("write_file", {"path": path, "content": "new\n"}, str(self.calls))
+            yield STOP
+        else:
+            for event in DONE:
+                yield event
+
+
+@pytest.fixture
+def many(tmp_path, monkeypatch):
+    monkeypatch.setattr("smok.gui.service.APPROVAL_SECONDS", 0.3)
+    _, app = gui(tmp_path, factory=Many)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        yield client, client.post("/api/sessions", json={}).json()["id"]
+
+
+def ask_for_files(many, **extra):
+    """Send a message, wait for its end, and return how each of its three requests went."""
+    client, identifier = many
+    path = f"/api/sessions/{identifier}"
+    before = len(resolved_in(client.get(path).json()))
+    body = {"action": "prompt", "data": {"prompt": "Make three files"}, **extra}
+    assert client.post(path + "/actions", json=body).status_code == 202
+    view = wait_for(
+        client,
+        identifier,
+        lambda view: not view["busy"] and len(resolved_in(view)) == before + 3,
+    )
+    return resolved_in(view)[before:]
+
+
+def resolved_in(view):
+    return [e["data"] for e in view["events"] if e["type"] == "permission_resolved"]
+
+
+def shown(answers):
+    """True for each request that was put to the person."""
+    return [answer.get("asked", True) for answer in answers]
+
+
+def test_a_message_waits_once_for_someone_who_is_away(many, tmp_path):
+    client, identifier = many
+    session = client.app.state.service.sessions[identifier]
+    answers = ask_for_files(many)
+    assert shown(answers) == [True, False, False]
+    assert all(answer["unanswered"] and not answer["approved"] for answer in answers)
+    assert not list(tmp_path.glob("file*.txt"))
+    assert session.unattended and not session.pending
+    # A message that the page sends by itself is no sign of a person. One they send is.
+    assert shown(ask_for_files(many, automatic=True)) == [False, False, False]
+    assert shown(ask_for_files(many)) == [True, False, False]
+
+
+def test_someone_who_is_back_is_asked_again(many):
+    client, identifier = many
+    service = client.app.state.service
+    ask_for_files(many)
+    address = ORIGIN.replace("http:", "ws:") + f"/api/sessions/{identifier}/events"
+    with client.websocket_connect(address) as stream:
+        assert stream.receive_json()["data"]["unattended"] is True
+        assert client.post("/api/here").json() == {"here": True}
+        while (packet := stream.receive_json())["type"] != "waiting":
+            pass
+        assert packet["data"] == {"requests": [], "unattended": False}
+    assert not service.sessions[identifier].unattended
+    assert shown(ask_for_files(many, automatic=True)) == [True, False, False]
+
+
+def test_only_a_page_of_this_app_can_say_that_someone_is_back(many):
+    client, identifier = many
+    session = client.app.state.service.sessions[identifier]
+    session.unattended = True
+    assert client.post("/api/here", headers={"origin": "http://evil.test"}).status_code == 403
+    client.cookies.clear()
+    assert client.post("/api/here").status_code == 401
+    assert session.unattended
+
+
+async def test_helpers_of_one_task_share_the_wait(tmp_path, monkeypatch):
+    monkeypatch.setattr("smok.gui.service.APPROVAL_SECONDS", 0.05)
+    service, _ = gui(tmp_path)
+    try:
+        session = service.open()
+        asked = []
+        emit = session.emit
+        session.emit = lambda event: (asked.append(event.type), emit(event))
+        request = prepared(session.agent.tools, "run_shell", command="true")
+        answers = await asyncio.gather(*(session.team.approve_child(request) for _ in range(4)))
+        assert [answer.asked for answer in answers] == [True, False, False, False]
+        assert asked.count("approval_pending") == 1
+    finally:
+        await service.close()
 
 
 def test_the_saved_result_and_the_list_say_it(tmp_path, monkeypatch):

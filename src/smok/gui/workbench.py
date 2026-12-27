@@ -434,6 +434,7 @@ def attach_workbench(app: FastAPI, service, origin):
 
     @app.post("/api/workbench/run", status_code=202)
     async def experiment(body: Experiment):
+        service.person_is_here()
         async with service.operation_lock:
             service.require_idle()
             service.require_no_background_jobs()
@@ -520,6 +521,7 @@ def attach_workbench(app: FastAPI, service, origin):
             and hashlib.sha256(body.prompt.encode()).hexdigest() != body.packet_digest
         ):
             raise ValueError("The reviewed packet changed. Review the edited text before sending.")
+        service.person_is_here()
         async with service.operation_lock:
             service.require_idle()
             service.require_no_background_jobs()

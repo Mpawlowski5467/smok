@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import {
   away,
   createNotices,
+  onReturn,
   notificationAccess,
   pageTitle,
   type WaitingRequest,
@@ -20,12 +21,15 @@ function notify(title: string, options: NotificationOptions & { renotify?: boole
 /** Tells the person about requests in any task here while they look elsewhere. */
 export function useAttention({
   requests,
+  unattended,
   connected,
   desktop,
   saved,
   open,
 }: {
   requests: WaitingRequest[];
+  /** Smok has stopped asking, because nobody answered. */
+  unattended: boolean;
   connected: boolean;
   /** The app around this page shows the notifications. */
   desktop: boolean;
@@ -68,6 +72,11 @@ export function useAttention({
     window.addEventListener('pagehide', clear);
     return () => window.removeEventListener('pagehide', clear);
   }, [notices]);
+
+  // An open window says nothing about who is there, so only what a person does counts.
+  useEffect(() => {
+    if (unattended) return onReturn(() => api('/here', 'POST'));
+  }, [unattended]);
 
   const waiting = connected ? requests.length : 0;
   useEffect(() => {

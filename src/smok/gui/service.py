@@ -75,6 +75,8 @@ class Session:
         self.pending = {}
         # Until when each of them waits for an answer.
         self.deadlines = {}
+        # A request ran out of time, and nobody has done anything in a page since.
+        self.unattended = False
         self.task = None
         self.title = "New session"
         self.verification = empty_report()
@@ -211,6 +213,9 @@ class Session:
             self._publish(event)
 
     async def approve(self, prepared):
+        if self.unattended:
+            # Every request of a message would wait as long once more for someone who is away.
+            return Unanswered(asked=False)
         key = uuid4().hex
         future = asyncio.get_running_loop().create_future()
         data = {
@@ -235,6 +240,7 @@ class Session:
             async with asyncio.timeout(APPROVAL_SECONDS):
                 return await future
         except TimeoutError:
+            self.unattended = True
             return Unanswered()
         finally:
             self.pending.pop(key, None)
@@ -754,6 +760,11 @@ class Service:
                 raise ValueError("Invalid branch mapping.")
             return state_path(self.root, "branches", branch)
         return self.root
+
+    def person_is_here(self):
+        """Someone did something in a page, so their answers are worth waiting for again."""
+        for session in self.sessions.values():
+            session.unattended = False
 
     def require_idle(self, root=None):
         self.require_available()

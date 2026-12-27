@@ -203,7 +203,10 @@ work. Expiry closes the source iterator and completes cancellation/checkpoint cl
 before recording a `time_limit` outcome. Exact denied-action identities are retained
 within a turn before consulting approval policy. An approver that waited in vain returns
 `permissions.Unanswered`, which is false like a refusal, and `permission_resolved` then
-carries `unanswered: true`. See [reliability](reliability.md).
+carries `unanswered: true`. Nobody decided such an action, so it is not retained. The
+interface's session waits in vain once: until a person does something in a page
+(`POST /api/here`, an answer, or an action they start), it returns `Unanswered` without
+asking, and the event also carries `asked: false`. See [reliability](reliability.md).
 
 In 0.10, the iterator also scopes the active deadline through a context variable while
 requesting each event. Nested routed work inherits the earliest deadline. Model system

@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from smok.connections.errors import NativeConnectionError
-from smok.gui.attention import attach_attention, choice, choice_path, tell_desktop, waiting
+from smok.gui.attention import attach_attention, choice, choice_path, for_page, tell_desktop
 from smok.gui.history import share_projection
 from smok.gui.service import Service
 from smok.gui.verification import load_notes, save_notes
@@ -62,6 +62,8 @@ class Action(Body):
         "restore",
     ]
     data: dict = Field(default_factory=dict)
+    # The page sent it by itself, such as a message that waited for the last one to end.
+    automatic: bool = False
 
 
 class Decision(Body):
@@ -381,6 +383,8 @@ def create_app(
                 raise ValueError("Unknown prompt field.")
         elif len(json.dumps(body.data)) > 64_000:
             raise ValueError("Action input exceeds 64 KB.")
+        if not body.automatic:
+            service.person_is_here()
         async with service.operation_lock:
             session = service.owned(identifier)
             previous = (
@@ -435,6 +439,7 @@ def create_app(
 
     @app.post("/api/sessions/{identifier}/approvals")
     async def approve(identifier: str, body: Decision):
+        service.person_is_here()
         service.owned(identifier).decide(body.request_id, body.decision, body.hunks, body.reason)
         return {"decided": True}
 
@@ -615,12 +620,12 @@ def create_app(
         if owned:
             owned.listeners.add(queue)
         last_metadata = 0
-        told = []
+        told = {}
 
         async def send_snapshot(view):
             nonlocal told
-            told = waiting(service)
-            await socket.send_json({"type": "snapshot", "data": {**view, "requests": told}})
+            told = for_page(service)
+            await socket.send_json({"type": "snapshot", "data": {**view, **told}})
 
         try:
             view = service.view(identifier)
@@ -628,9 +633,9 @@ def create_app(
             previous = view.get("journal_revision", view.get("record_count"))
             while True:
                 # In any task, not only this one: a hidden page does not read the list.
-                if (requests := waiting(service)) != told:
-                    told = requests
-                    await socket.send_json({"type": "waiting", "data": {"requests": requests}})
+                if (news := for_page(service)) != told:
+                    told = news
+                    await socket.send_json({"type": "waiting", "data": news})
                 if owned is None and identifier in service.sessions:
                     owned = service.sessions[identifier]
                     owned.listeners.add(queue)

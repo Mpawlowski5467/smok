@@ -30,6 +30,16 @@ of a correction before it said that nothing could be written. Told to go ahead a
 the model asked again and did the work. This is one local model and two similar jobs, so it
 says little about others.
 
+A message now waits for its person once. After a request that ran out of time, nothing more
+is asked until the person does something in a page, and the steps in between show **Not
+asked**. An open window is not taken for a person, and neither is a message that the page
+sends by itself. Before, each new request waited its own ten minutes. In a trial with
+`gemma4:26b` and short waits, eight messages with two to eight requests each waited once,
+where the old code waited twice in each of four. None claimed a change that was not made.
+When someone came back after the first missed request, all eight messages asked for the
+rest and made the change. Three of them then repeated an edit that changes nothing until
+they reached the limit of steps. The old code did the same in one of six with nobody away.
+
 ## Commit, push and pull request — 27 December 2026
 
 Review has a fourth tab, **Git**, that takes changes from a commit to a pull request. Each

@@ -199,11 +199,11 @@ class Team:
     async def action(self, agent, name, args):
         prepared = agent.tools.prepare(ToolCall(uuid4().hex, name, json.dumps(args)))
         approved = not prepared.requires_approval or agent.policy.allowed(prepared)
-        source, unanswered = "policy", False
+        source, unanswered = "policy", None
         if not approved:
             decision = await self.approve_child(prepared)
-            unanswered = isinstance(decision, Unanswered)
-            source = "no answer in time" if unanswered else "user"
+            unanswered = decision if isinstance(decision, Unanswered) else None
+            source = "user" if unanswered is None else unanswered.source
             approved = decision is True or decision == "always"
             if decision == "always":
                 agent.policy.remember(prepared)
@@ -215,7 +215,8 @@ class Team:
                         "id": prepared.call.id,
                         "approved": approved,
                         "source": source,
-                        **({"unanswered": True} if unanswered else {}),
+                        **({} if unanswered is None else {"unanswered": True}),
+                        **({} if unanswered is None or unanswered.asked else {"asked": False}),
                     },
                 )
             )
@@ -224,7 +225,7 @@ class Team:
         try:
             output = await agent.tools.execute(prepared, approved=approved)
         except (ToolError, OSError, ValueError) as exc:
-            if unanswered:
+            if unanswered is not None:
                 data["unanswered"] = True
             self.emit(Event("tool_result", {**data, "content": str(exc), "is_error": True}))
             raise

@@ -61,6 +61,8 @@ const request = (session: string, extra: Record<string, any> = {}) => ({
   soon: false,
   ...extra,
 });
+const settle = (page: Page) =>
+  page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 250)));
 const offer = (page: Page) => page.getByText('Smok needed your answer while you were away.');
 
 test.afterEach(async ({ page }) => {
@@ -195,7 +197,8 @@ test('the request says when little time is left', async ({ page }) => {
   await look(page, false);
   session.emit('waiting', { requests: [request(session.id, { soon: true })] });
   await expect(card).toContainText(
-    'Smok waits at most two more minutes. Without an answer it goes on without this.',
+    'Smok waits at most two more minutes. Without an answer it goes on without this, and ' +
+      'asks nothing more until you are back.',
   );
   expect(await shown(page)).toHaveLength(1);
 });
@@ -205,12 +208,13 @@ test('a request that ran out of time is not called a refusal', async ({ page }, 
   session.start('Tidy app.py and run the tests.');
   const step = (id: string, name: string, args: object) =>
     session.emit('tool_call', { id, name, arguments: JSON.stringify(args) });
-  const missed = (id: string) => {
+  const missed = (id: string, extra: object = {}) => {
     session.emit('permission_resolved', {
       id,
       approved: false,
       source: 'no answer in time',
       unanswered: true,
+      ...extra,
     });
     session.emit('approval_closed', { request_id: 'ask-' + id });
     session.emit('tool_result', { id, content: 'Permission denied.', is_error: true });
@@ -237,8 +241,11 @@ test('a request that ran out of time is not called a refusal', async ({ page }, 
   await expect(card).toBeVisible();
   await expect(card).not.toContainText('You turned down');
   missed('edit-2');
+  // Nobody was there, so the next one is not put to them.
+  step('test', 'run_shell', { command: 'pytest' });
+  missed('test', { asked: false });
   session.finish();
-  const summary = page.getByRole('button', { name: /2 not answered in time/ });
+  const summary = page.getByRole('button', { name: /2 not answered in time · 1 not asked/ });
   await expect(summary).toBeVisible();
   await expect(summary).not.toContainText('not allowed');
   await summary.click();
@@ -248,7 +255,58 @@ test('a request that ran out of time is not called a refusal', async ({ page }, 
   await expect(row).toContainText(
     'Nobody answered in time, so this was not done. Tell Smok if you still want it.',
   );
+  const unasked = page.locator('.tool-call').nth(3);
+  await expect(unasked.locator('.tool-status')).toHaveText('Not asked');
+  await unasked.locator('summary').click();
+  await expect(unasked).toContainText(
+    'An earlier request got no answer, so Smok did not ask for this and did not do it. ' +
+      'Tell Smok if you still want it.',
+  );
   await page.screenshot({ path: testInfo.outputPath('missed.png'), animations: 'disabled' });
+});
+
+test('only what a person does tells Smok that they are back', async ({ page }) => {
+  let told = 0;
+  let fail = true;
+  await page.route('**/api/here', async (route) => {
+    told++;
+    if (fail) return route.fulfill({ status: 500, json: { detail: 'Not now.' } });
+    await route.fulfill({ json: { here: true } });
+  });
+  const session = await liveSession(page);
+  session.start('Tidy app.py.');
+  await page.mouse.move(200, 200);
+  await page.mouse.move(240, 240);
+  // The window stays open and in front the whole time, as when someone leaves the room.
+  session.emit('waiting', { requests: [], unattended: true });
+  session.emit('text_delta', { text: 'Working on it.' });
+  await expect(page.getByText('Working on it.')).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new PointerEvent('pointermove'));
+  });
+  await settle(page);
+  expect(told).toBe(0);
+
+  // One sign is enough, and it is sent again if it did not arrive.
+  await page.mouse.move(300, 300);
+  await expect.poll(() => told).toBe(1);
+  await settle(page);
+  fail = false;
+  await page.keyboard.press('Shift');
+  await expect.poll(() => told).toBe(2);
+  await page.mouse.move(340, 340);
+  await page.keyboard.press('Shift');
+  await settle(page);
+  expect(told).toBe(2);
+
+  // Nothing is sent while Smok is not away from anyone.
+  session.emit('waiting', { requests: [], unattended: false });
+  session.emit('text_delta', { text: ' Still working.' });
+  await expect(page.getByText('Working on it. Still working.')).toBeVisible();
+  await page.mouse.move(200, 200);
+  await settle(page);
+  expect(told).toBe(2);
 });
 
 test('the desktop app shows the notification, and its click opens the task', async ({ page }) => {

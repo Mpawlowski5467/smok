@@ -57,6 +57,8 @@ export function turnActivity(
   const denied = ids(refused.filter((event) => !event.data.unanswered));
   /** The same for a request that nobody answered in time. */
   const unanswered = ids(refused.filter((event) => event.data.unanswered));
+  /** Those of them that Smok did not ask for, because an earlier one got no answer. */
+  const unasked = ids(refused.filter((event) => event.data.asked === false));
   const calls = turn.filter((event) => event.type === 'tool_call');
   const activeCalls = busy && !finish ? calls.filter((event) => !results.has(event.data.id)) : [];
   const latest = reverse.find((event) =>
@@ -148,6 +150,7 @@ export function turnActivity(
     results,
     denied,
     unanswered,
+    unasked,
     notes,
     visible: busy || !!start || !!finish || !!notes.length,
     moving: ['waiting', 'thinking', 'working', 'writing'].includes(phase),

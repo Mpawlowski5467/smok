@@ -156,6 +156,10 @@ describe('Transcript', () => {
     expect(host.querySelector('.step-summary')?.textContent).toBe(
       '2 steps · 1 not allowed · 1 not answered in time',
     );
+    await show(
+      <Transcript events={step('c', { unanswered: true, asked: false })} pending={pending} />,
+    );
+    expect(host.querySelector('.tool-status')?.textContent).toBe('Not asked');
   });
 
   it('says that a message was stuck when it ended on the same step again and again', async () => {

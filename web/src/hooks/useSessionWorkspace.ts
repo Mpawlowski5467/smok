@@ -55,6 +55,8 @@ export function useSessionWorkspace(
   const [connection, setConnection] = useState('Connecting');
   /** What waits for an answer in any task of the project. */
   const [requests, setRequests] = useState<WaitingRequest[]>([]);
+  /** Smok has stopped asking, because nobody answered. */
+  const [unattended, setUnattended] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [revision, setRevision] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(
@@ -256,6 +258,7 @@ export function useSessionWorkspace(
           covered = event.data.last_event || 0;
           applyView(scope, event.data as SessionView);
           if (event.data.requests) setRequests(event.data.requests);
+          setUnattended(!!event.data.unattended);
           setEvents((items) =>
             current(scope)
               ? reconcileEventSnapshot(
@@ -270,6 +273,7 @@ export function useSessionWorkspace(
           if (extended) void loadHistory(extended);
         } else if (event.type === 'waiting') {
           setRequests(event.data.requests);
+          setUnattended(!!event.data.unattended);
         } else if (event.type === 'metadata') {
           if (event.data.id !== selected) return;
           applyView(scope, (v) =>
@@ -384,6 +388,7 @@ export function useSessionWorkspace(
     events,
     connection,
     requests,
+    unattended,
     selecting,
     select,
     open,

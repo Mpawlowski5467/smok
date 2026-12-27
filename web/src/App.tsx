@@ -233,6 +233,7 @@ function WorkspaceApp() {
     events,
     connection,
     requests,
+    unattended,
     selecting,
     capture,
     current,
@@ -371,6 +372,7 @@ function WorkspaceApp() {
   };
   const attention = useAttention({
     requests,
+    unattended,
     connected: connection === 'Connected',
     desktop: !!bootstrap?.desktop,
     saved: bootstrap?.notifications,
@@ -646,6 +648,7 @@ function WorkspaceApp() {
     images: { media_type: string; data: string }[],
     checkText: string | undefined,
     accepted?: () => void,
+    automatic = false,
   ) => {
     const { commands, error } = requiredChecks(checkText, build);
     if (error) return reportFor(scope, error);
@@ -653,6 +656,7 @@ function WorkspaceApp() {
     try {
       await api(`/sessions/${scope.id}/actions`, 'POST', {
         action: 'prompt',
+        ...(automatic ? { automatic } : {}),
         data: {
           prompt: text,
           images: images.map(({ media_type, data }) => ({ media_type, data })),
@@ -703,10 +707,15 @@ function WorkspaceApp() {
     if (view?.busy || sending) queueFollowUp();
     else void send();
   };
-  const postQueued = (scope: SessionScope) => {
+  const postQueued = (scope: SessionScope, automatic = false) => {
     if (queued)
-      void postPrompt(scope, queued.prompt, queued.attachments, queued.checks, () =>
-        setQueued(scope.id),
+      void postPrompt(
+        scope,
+        queued.prompt,
+        queued.attachments,
+        queued.checks,
+        () => setQueued(scope.id),
+        automatic,
       );
   };
   const sendQueued = () => {
@@ -734,7 +743,7 @@ function WorkspaceApp() {
         !selecting &&
         !changingModelRef.current
       )
-        postQueued(scope);
+        postQueued(scope, true);
     };
   });
   // Retry resends the latest prompt through the same request as the composer.

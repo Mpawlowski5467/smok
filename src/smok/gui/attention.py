@@ -15,6 +15,10 @@ from smok.state import write_json
 APPROVAL_SECONDS = 600
 # Said once more when this much is left, since Smok then goes on without what it asked for.
 LAST_CALL_SECONDS = 120
+LAST_CALL = (
+    " Without an answer in two minutes, Smok goes on without it, and asks nothing more until "
+    "you are back."
+)
 MAX_REQUESTS = 20
 # The desktop app reads lines of at most 16 KB.
 MAX_LINE = 15_000
@@ -80,9 +84,7 @@ def waiting(service):
                 "id": identifier,
                 "session_id": session.id,
                 "title": "Smok needs your answer soon" if soon else "Smok needs your answer",
-                "body": asked
-                + (" Without an answer in two minutes, Smok goes on without it." if soon else "")
-                + f"\n{task} · {service.root.name}",
+                "body": asked + (LAST_CALL if soon else "") + f"\n{task} · {service.root.name}",
                 "soon": soon,
             }
         )
@@ -97,6 +99,15 @@ def waiting(service):
             what = "run a command" if approval.get("command") else "do something"
             add(approval["id"], session, f"Let {name} {what}?", False)
     return rows[:MAX_REQUESTS]
+
+
+def for_page(service):
+    """What every open page of the project hears, whichever task it shows."""
+    return {
+        "requests": waiting(service),
+        # Smok has stopped waiting for answers. A page says when it sees a person again.
+        "unattended": any(session.unattended for session in tuple(service.sessions.values())),
+    }
 
 
 async def tell_desktop(service, host, path, interval=1):
@@ -115,6 +126,11 @@ async def tell_desktop(service, host, path, interval=1):
 
 
 def attach_attention(app):
+    @app.post("/api/here")
+    async def here():
+        app.state.service.person_is_here()
+        return {"here": True}
+
     @app.put("/api/notifications")
     async def choose(body: Choice):
         write_json(choice_path(app), {"on": body.on})

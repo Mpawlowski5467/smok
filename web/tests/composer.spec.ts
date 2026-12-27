@@ -8,7 +8,8 @@ async function capturePrompts(page: Page, id: string) {
   const prompts: string[] = [];
   await page.route(`**/api/sessions/${id}/actions`, async (route) => {
     const body = route.request().postDataJSON();
-    if (body.action === 'prompt') prompts.push(body.data.prompt);
+    if (body.action === 'prompt')
+      prompts.push(body.data.prompt + (body.automatic ? ' (sent by the page)' : ''));
     await route.fulfill({ json: { ok: true } });
   });
   return prompts;
@@ -49,7 +50,7 @@ test('a follow-up typed during a turn is queued and sent when the turn completes
 
   session.emit('text_delta', { text: 'The parser is refactored.' });
   session.finish();
-  await expect.poll(() => prompts).toEqual(['Then run the tests.']);
+  await expect.poll(() => prompts).toEqual(['Then run the tests. (sent by the page)']);
   await expect(chip).toHaveCount(0);
   await expect(composer).toHaveValue('And update the changelog.');
   await settle(page);

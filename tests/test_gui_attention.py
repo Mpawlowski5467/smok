@@ -71,7 +71,7 @@ def test_little_time_left_is_said_once_more(client):
     session.deadlines[request["request_id"]] = time.monotonic() + 60
     (row,) = attention.waiting(service)
     assert row["soon"] and row["title"] == "Smok needs your answer soon"
-    assert "Without an answer in two minutes, Smok goes on without it." in row["body"]
+    assert "Without an answer in two minutes, Smok goes on without it, and asks" in row["body"]
     session.decide(request["request_id"], "deny")
     wait_for(client, asking, lambda view: not view["pending"])
     assert not session.deadlines

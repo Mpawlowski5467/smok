@@ -101,6 +101,7 @@ const toolStatus = {
   error: 'Failed',
   denied: 'Not allowed',
   unanswered: 'No answer in time',
+  unasked: 'Not asked',
   done: 'Done',
   waiting: 'Waiting for you',
   working: 'Working',
@@ -114,6 +115,7 @@ const stateIcons: Record<ToolState, typeof Check> = {
   error: CircleX,
   denied: Minus,
   unanswered: Clock,
+  unasked: Clock,
   done: Check,
   waiting: Pause,
   working: LoaderCircle,
@@ -359,7 +361,10 @@ const Row = memo(function Row({
     const decision = permission && (
       <div className="small muted tool-permission">
         {permission.unanswered
-          ? 'Nobody answered in time, so this was not done. Tell Smok if you still want it.'
+          ? (permission.asked === false
+              ? 'An earlier request got no answer, so Smok did not ask for this and did not do it.'
+              : 'Nobody answered in time, so this was not done.') +
+            ' Tell Smok if you still want it.'
           : `${permission.approved ? 'Allowed' : 'Not allowed'} · ${permission.source}`}
         {permission.reason && <div className="tool-said">You said: {permission.reason}</div>}
       </div>
@@ -678,6 +683,7 @@ function Steps({
     [count('error', 'interrupted'), 'failed'],
     [count('denied'), 'not allowed'],
     [count('unanswered'), 'not answered in time'],
+    [count('unasked'), 'not asked'],
     [count('stopped', 'unknown'), 'not finished'],
   ] as const;
   const Mark =
@@ -803,7 +809,9 @@ export const Transcript = memo(function Transcript({
     const permission = perms.get(e.data.id);
     return permission?.approved === false
       ? permission.unanswered
-        ? 'unanswered'
+        ? permission.asked === false
+          ? 'unasked'
+          : 'unanswered'
         : 'denied'
       : result?.is_error
         ? 'error'

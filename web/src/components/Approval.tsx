@@ -302,7 +302,8 @@ export function ApprovalCard({
               <p className="approval-warning" role="status">
                 <TriangleAlert size={18} aria-hidden="true" />
                 <span>
-                  Smok waits at most two more minutes. Without an answer it goes on without this.
+                  Smok waits at most two more minutes. Without an answer it goes on without this,
+                  and asks nothing more until you are back.
                 </span>
               </p>
             )}

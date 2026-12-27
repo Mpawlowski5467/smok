@@ -164,7 +164,9 @@ export function ActivityPanel({
                     ? denied
                       ? 'Not allowed'
                       : unanswered
-                        ? 'No answer in time'
+                        ? activity.unasked.has(event.data.id)
+                          ? 'Not asked'
+                          : 'No answer in time'
                         : failed
                           ? 'Failed'
                           : 'Done'

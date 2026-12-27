@@ -232,9 +232,15 @@ the top of the conversation, and the list is grouped by what matters first:
   IDs; stale IDs cannot grant a later action.
 - A request waits for ten minutes, also while the page is closed or reconnecting. The card
   says so when two minutes are left. Without an answer nothing is done, and the step shows
-  **No answer in time**, not **Not allowed**. The model reads the same as after a refusal.
-  It goes on without that step and doesn't ask for the same thing again until your next
-  message, so tell Smok if you still want it.
+  **No answer in time**, not **Not allowed**. The model reads the same as after a refusal
+  and goes on without that step.
+- After a request that nobody answered, Smok does not wait for you again until you are
+  back, so a message waits ten minutes once, not once for each request. What else needs
+  your approval in the meantime is not done either and shows **Not asked**. Smok takes you
+  to be back when you move the pointer, click, scroll or press a key in its window, answer
+  a request, or send a message. An open window alone does not count, and neither does a
+  message you left with **Send next**. From then on Smok asks again. It does not come back
+  to the steps it skipped by itself, so tell it if you still want them.
 - A question from Smok appears above the message box once its turn is over. Answer it,
   or choose **Not now** and find it later under **Plans and notes**.
 
@@ -252,10 +258,10 @@ it tells you:
   first request. On other systems the taskbar entry asks for attention.
 
 Each request is shown once, and once more when two minutes are left before Smok goes on
-without it. An answered request takes its notification back. The text names the file or the
-kind of action and the task, never a command or the content of a change, since it can
-appear on a locked screen. A request that was on your screen when it came does not notify
-you until the reminder.
+without it. After that it asks nothing more until you are back. An answered request takes
+its notification back. The text names the file or the kind of action and the task, never a
+command or the content of a change, since it can appear on a locked screen. A request that
+was on your screen when it came does not notify you until the reminder.
 
 The setting holds for every project. It is kept beside the [recent
 projects](projects.md#recent-projects), not in the project. A browser remembers its own

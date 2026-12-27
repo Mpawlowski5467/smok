@@ -45,3 +45,22 @@ export function createNotices(show: (request: WaitingRequest) => Notice | undefi
 
 export const pageTitle = (waiting: number) =>
   waiting ? `(${waiting}) Smok needs your answer` : 'Smok';
+
+const signs = ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const;
+/** Calls `tell` once, at the first thing a person does in this window. Again if it failed. */
+export function onReturn(tell: () => Promise<unknown>) {
+  let told = false;
+  const notice = (event: Event) => {
+    // A page that changes under a resting pointer can report a move over no distance.
+    const { type, movementX, movementY } = event as PointerEvent;
+    if (told || (type === 'pointermove' && !movementX && !movementY)) return;
+    told = true;
+    tell().catch(() => {
+      told = false;
+    });
+  };
+  for (const sign of signs) window.addEventListener(sign, notice, { capture: true, passive: true });
+  return () => {
+    for (const sign of signs) window.removeEventListener(sign, notice, { capture: true });
+  };
+}

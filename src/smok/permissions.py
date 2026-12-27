@@ -28,7 +28,12 @@ class Unanswered:
 
     Events carry it for the person. The model reads the same as after a refusal: told that
     nobody answered, a local model repeated its requests and then said the work was done.
+    Without ``asked``, nobody was asked, because an earlier request had been missed.
     """
+
+    def __init__(self, asked: bool = True):
+        self.asked = asked
+        self.source = "no answer in time" if asked else "not asked, as nobody was there"
 
     def __bool__(self):
         return False

@@ -1069,7 +1069,7 @@ class Agent:
                             + diff
                             + "\nRecorded commands (newest first):\n"
                             + bounded(json.dumps(list(reversed(evidence))), 6000)
-                            + f"\nActions denied this turn: {len(denied)}.\n"
+                            + f"\nActions denied this turn: {len({*denied, *missed})}.\n"
                         )
                     ],
                 )
@@ -1243,6 +1243,7 @@ class Agent:
             for index, call in enumerate(calls):
                 evidence_start = len(self.tools.shell_evidence)
                 permission_denied, unanswered, direction = False, False, ""
+                asked = True
                 yield Event(
                     "tool_call", {"id": call.id, "name": call.name, "arguments": call.arguments}
                 )
@@ -1266,10 +1267,7 @@ class Agent:
                     approved, partial = False, None
                     if prepared.requires_approval:
                         key = denial_key(prepared)
-                        if key in missed:
-                            # Asking again would only wait as long once more.
-                            unanswered, source = True, "no answer earlier in this turn"
-                        elif key in denied:
+                        if key in denied:
                             source = "denied earlier in this turn"
                         elif self.policy.allowed(prepared):
                             approved, source = True, self.policy.mode + " / saved rules"
@@ -1288,7 +1286,7 @@ class Agent:
                             if isinstance(decision, TurnedDown):
                                 direction = decision.reason
                             elif isinstance(decision, Unanswered):
-                                unanswered, source = True, "no answer in time"
+                                unanswered, asked, source = True, decision.asked, decision.source
                                 missed.add(key)
                             if decision == "always":
                                 self.policy.remember(prepared)
@@ -1304,8 +1302,9 @@ class Agent:
                                     partial = (len(decision["hunks"]), total)
                                     source = f"user, {partial[0]} of {partial[1]} changes"
                         if not approved:
-                            denied.add(key)
                             permission_denied = True
+                            if not unanswered:  # Nobody decided it, so it may be asked again.
+                                denied.add(key)
                         yield Event(
                             "permission_resolved",
                             {
@@ -1314,6 +1313,7 @@ class Agent:
                                 "source": source,
                                 **({"reason": direction} if direction else {}),
                                 **({"unanswered": True} if unanswered else {}),
+                                **({} if asked else {"asked": False}),
                             },
                         )
                     output = await self.tools.execute(prepared, approved=approved)
