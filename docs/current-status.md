@@ -3,6 +3,19 @@
 Updated 27 December 2026. These changes are an unreleased working-tree update to
 0.12.2. Historical phase reports retain their original runtime and results.
 
+## Notifications for waiting approvals — 27 December 2026
+
+Smok tells a person who is not looking that a task needs their answer: with the name of
+the browser tab, a browser notification if they want one, and in the desktop app a number
+on the Dock icon and a macOS notification. It covers every task of an open project,
+including requests from Codex and Claude Code, and reminds once before the ten minutes
+are over. See the [guide](gui.md#notifications).
+
+A trial build of the desktop app showed and cleared the number, and macOS accepted the
+notification. macOS refuses notifications from an app in a temporary folder. Not tried:
+allowing them in the system's own question and clicking one, a real browser notification
+(the tests use a stand-in), and Windows or Linux.
+
 ## Commit, push and pull request — 27 December 2026
 
 Review has a fourth tab, **Git**, that takes changes from a commit to a pull request. Each

@@ -237,6 +237,15 @@ class ProjectRegistry:
             }
 
 
+def steady_port(root):
+    """The same port for a project each time, if it is free.
+
+    A browser remembers what it was allowed, such as notifications, for an address with
+    its port. Below the range that systems hand out by themselves.
+    """
+    return 20_000 + int(hashlib.sha256(str(root).encode()).hexdigest()[:8], 16) % 10_000
+
+
 class NativeHost:
     """Per-sidecar request/reply bridge; only authenticated routes send host actions."""
 
@@ -262,6 +271,10 @@ class NativeHost:
                     self.loop.call_soon_threadsafe(self._deliver, value)
             except (ValueError, RuntimeError):
                 continue
+
+    def tell(self, action, **data):
+        """News that needs no reply."""
+        print(json.dumps({"event": action, "id": uuid4().hex, **data}), flush=True)
 
     async def request(self, action, **data):
         if self.loop is None:
@@ -415,7 +428,8 @@ class ProjectManager:
                         "--workspace",
                         str(root),
                         "--port",
-                        "0",
+                        str(steady_port(root)),
+                        "--any-port",
                         "--no-browser",
                         "--handshake-only",
                         "--parent-pid",

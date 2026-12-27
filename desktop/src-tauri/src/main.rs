@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod attention;
+
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Write},
@@ -30,6 +32,7 @@ struct Workspace {
 struct Host {
     workspaces: Mutex<HashMap<String, Workspace>>,
     active: Mutex<Option<String>>,
+    waiting: Mutex<attention::Waiting>,
     launching: Mutex<()>,
     quitting: Mutex<()>,
     stopping: AtomicBool,
@@ -226,7 +229,7 @@ fn show_failure(app: &tauri::AppHandle, host: &SharedHost, title: &str, message:
 fn host_event(
     app: tauri::AppHandle,
     host: SharedHost,
-    _label: String,
+    label: String,
     stream: Reply,
     value: serde_json::Value,
 ) {
@@ -273,6 +276,10 @@ fn host_event(
                     reply(&stream, &id, Ok(serde_json::json!({"path": selected})));
                 });
             });
+        }
+        // News, so there is nothing to reply.
+        Some("attention") => {
+            attention::update(&app, &host, &label, attention::requests(&value));
         }
         _ => reply(&stream, &id, Err("Unsupported desktop action.".into())),
     }
@@ -536,6 +543,8 @@ fn launch_workspace(
                 );
             }
         }
+        // The server ended, and with it whatever waited for an answer.
+        attention::update(&handle, &bridge_host, &label, Vec::new());
     });
     watch_server(app.clone(), host.clone(), key, entry);
     Ok(())
@@ -571,6 +580,7 @@ fn main() {
     let host = Arc::new(Host {
         workspaces: Mutex::new(HashMap::new()),
         active: Mutex::new(None),
+        waiting: Mutex::new(HashMap::new()),
         launching: Mutex::new(()),
         quitting: Mutex::new(()),
         stopping: AtomicBool::new(false),
@@ -609,6 +619,7 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
+            attention::prepare(app.handle(), &setup_host);
             let handle = app.handle().clone();
             let launch_host = setup_host.clone();
             std::thread::spawn(move || {

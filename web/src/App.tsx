@@ -82,7 +82,13 @@ import {
   type TaskRow,
 } from './components/SessionList';
 import { ToolLimits } from './components/ToolLimits';
-import { openQuestion, OtherAppAsks, QuestionCard, RunNotice } from './components/work/Asks';
+import {
+  AwayOffer,
+  openQuestion,
+  OtherAppAsks,
+  QuestionCard,
+  RunNotice,
+} from './components/work/Asks';
 import type { WorkPageName, WorkTarget } from './components/work/WorkPage';
 import { useVerification } from './hooks/useVerification';
 import { useProjectWork, useRunNotice, WorkContext } from './hooks/useProjectWork';
@@ -100,6 +106,7 @@ import { laterSteps } from './lib/git';
 import { pollWhileVisible } from './lib/polling';
 import { changeModel } from './lib/model-settings';
 import { useSettingsQueue } from './hooks/useSettings';
+import { useAttention } from './hooks/useAttention';
 import {
   useSessionWorkspace,
   type Attachment,
@@ -225,6 +232,7 @@ function WorkspaceApp() {
     view,
     events,
     connection,
+    requests,
     selecting,
     capture,
     current,
@@ -355,6 +363,19 @@ function WorkspaceApp() {
     setSettingsSection(undefined);
     setWorkTarget(undefined);
   }, [setModal]);
+  /** From a notification: straight to the task that asks. */
+  const openAsking = (id: string) => {
+    setShowProjects(false);
+    if (id === capture().id) closePage();
+    else void select(id);
+  };
+  const attention = useAttention({
+    requests,
+    connected: connection === 'Connected',
+    desktop: !!bootstrap?.desktop,
+    saved: bootstrap?.notifications,
+    open: openAsking,
+  });
   useEffect(() => {
     if (pageOpen || !pageLeft.current) return;
     pageLeft.current = false;
@@ -1327,6 +1348,7 @@ function WorkspaceApp() {
         review={approval}
         decide={decide}
         disabled={connection !== 'Connected' || selecting}
+        soon={requests.some((request) => request.soon && request.id === approval.id)}
         changesVisible={reviewOpen && reviewTab === 'changes'}
         onShowChanges={showChanges}
       />
@@ -1578,6 +1600,7 @@ function WorkspaceApp() {
               </Button>
             )}
             {!workTarget && asks}
+            {attention.offer && !asking && <AwayOffer attention={attention} />}
             {question && (
               <QuestionCard
                 key={question.id}
@@ -1742,6 +1765,7 @@ function WorkspaceApp() {
               notice={errorNotice}
               waiting={!!view?.owned && asking}
               servers={view?.extensions?.mcp_servers || []}
+              attention={attention}
               models={{
                 catalog: catalogModels,
                 active: view?.state?.model,

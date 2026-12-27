@@ -15,6 +15,7 @@ from smok.checkpoints import Checkpoints
 from smok.evidence import file_signature
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, run_extension, run_review
+from smok.gui.attention import APPROVAL_SECONDS, other_app_requests
 from smok.gui.config import Configuration
 from smok.gui.history import (
     SessionTrash,
@@ -71,6 +72,8 @@ class Session:
         self.events = deque(maxlen=400)
         self.listeners = set()
         self.pending = {}
+        # When each of them counts as refused.
+        self.deadlines = {}
         self.task = None
         self.title = "New session"
         self.verification = empty_report()
@@ -220,16 +223,18 @@ class Session:
                 data["hunks"] = self.agent.tools.workspace.hunk_count(prepared.write)
             except (ToolError, OSError, UnicodeError):
                 data["hunks"] = 0
+        self.deadlines[key] = time.monotonic() + APPROVAL_SECONDS
         self.pending[key] = (future, data)
         self.emit(Event("approval_pending", data))
         try:
             # Survives browser disconnects/reconnects; never grants on timeout or disconnect.
-            async with asyncio.timeout(600):
+            async with asyncio.timeout(APPROVAL_SECONDS):
                 return await future
         except TimeoutError:
             return False
         finally:
             self.pending.pop(key, None)
+            self.deadlines.pop(key, None)
             self.emit(Event("approval_closed", {"request_id": key}))
 
     def decide(self, key, decision, hunks=None, reason=None):
@@ -1041,13 +1046,7 @@ class Service:
 
     def _listing_state(self):
         waiting = {key for key, session in self.sessions.items() if session.pending}
-        # Codex or Claude Code asks through its own run, not through the session.
-        runtime = getattr(self, "workbench_runtime", None)
-        for identifier in tuple(runtime.tasks) if runtime else ():
-            run = runtime.runs.get(identifier) or {}
-            native = self.connections.runs.get(run.get("native_id"))
-            if native and native.approvals:
-                waiting.add(run.get("session_id"))
+        waiting.update(session for session, _, _ in other_app_requests(self))
         return (
             dict(self.branches),
             {key: s.busy for key, s in self.sessions.items()},

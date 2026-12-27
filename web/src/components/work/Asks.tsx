@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type Data, type WorkbenchRun, type WorkbenchSnapshot } from '@/lib/api';
 import { agentName, runName, runPage, runState, running, successful } from '@/lib/work';
+import type { Attention } from '@/hooks/useAttention';
 import { useStep, useWork } from '@/hooks/useProjectWork';
 import { Button } from '../ui/button';
 import type { WorkTarget } from './WorkPage';
@@ -158,6 +159,29 @@ export function RunNotice({
           Dismiss
         </Button>
       )}
+    </div>
+  );
+}
+
+/** Asked once the person has missed something, so that they know what it is for. */
+export function AwayOffer({ attention }: { attention: Attention }) {
+  const [issue, setIssue] = useState('');
+  const choose = (on: boolean) => {
+    setIssue('');
+    attention.choose(on).catch((error) => setIssue(String(error).replace(/^Error: /, '')));
+  };
+  return (
+    <div className="run-notice" role="status">
+      <span>
+        Smok needed your answer while you were away. Do you want a notification next time?
+        {issue && ' ' + issue}
+      </span>
+      <Button size="sm" variant="outline" onClick={() => choose(true)}>
+        Notify me
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => choose(false)}>
+        No, thanks
+      </Button>
     </div>
   );
 }

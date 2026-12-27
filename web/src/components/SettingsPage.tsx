@@ -2,10 +2,12 @@ import { Activity, ArrowLeft, Cpu, KeyRound, Plug, Shield } from 'lucide-react';
 import { version } from '../../package.json';
 import { useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import { SettingsContext } from '@/hooks/useSettings';
+import type { Attention } from '@/hooks/useAttention';
 import type { Data } from '@/lib/api';
 import type { SettingsQueue, SettingsStatus } from '@/lib/settings-queue';
 import { SettingsAccounts } from './SettingsAccounts';
 import { SettingsModels } from './SettingsModels';
+import { SettingsNotifications } from './SettingsNotifications';
 import { SettingsPermissions } from './SettingsPermissions';
 import { SettingsSetup } from './SettingsSetup';
 import { SettingsTools } from './SettingsTools';
@@ -67,6 +69,7 @@ export function SettingsPage({
   accounts,
   setup,
   servers,
+  attention,
 }: {
   section: SettingsSection;
   onSection: (section: SettingsSection) => void;
@@ -82,6 +85,7 @@ export function SettingsPage({
   accounts: ComponentProps<typeof SettingsAccounts>;
   setup: ComponentProps<typeof SettingsSetup>;
   servers: Data[];
+  attention: Attention;
 }) {
   const { title, about } = sections.find((item) => item.id === section)!;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -141,7 +145,12 @@ export function SettingsPage({
             </header>
             {section === 'models' && <SettingsModels {...models} />}
             {section === 'accounts' && <SettingsAccounts {...accounts} />}
-            {section === 'permissions' && <SettingsPermissions />}
+            {section === 'permissions' && (
+              <>
+                <SettingsPermissions />
+                <SettingsNotifications attention={attention} />
+              </>
+            )}
             {section === 'tools' && <SettingsTools servers={servers} />}
             {section === 'setup' && <SettingsSetup {...setup} />}
           </div>

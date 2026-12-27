@@ -25,6 +25,7 @@ def run(
     config=None,
     base_url=None,
     port=8765,
+    any_port=False,
     browser=True,
     native=False,
     parent_pid=None,
@@ -51,7 +52,12 @@ def run(
     )
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        listener.bind(("127.0.0.1", port))
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError:
+            if not any_port:
+                raise
+            listener.bind(("127.0.0.1", 0))
         listener.listen(128)
         origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
         url = origin + "/#token=" + token
@@ -141,6 +147,8 @@ def main():
     parser.add_argument("--config", type=Path)
     parser.add_argument("--base-url")
     parser.add_argument("--port", type=int, default=8765)
+    # Take another free port if that one is in use.
+    parser.add_argument("--any-port", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--native", action="store_true")
     parser.add_argument("--parent-pid", type=int, help=argparse.SUPPRESS)
@@ -153,6 +161,7 @@ def main():
             config=args.config,
             base_url=args.base_url,
             port=args.port,
+            any_port=args.any_port,
             browser=not (args.no_browser or args.native),
             native=args.native,
             parent_pid=args.parent_pid,

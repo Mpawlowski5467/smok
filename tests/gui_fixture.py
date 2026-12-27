@@ -1,6 +1,7 @@
 """Deterministic, disposable server for browser integration tests. Never uses a provider."""
 
 import json
+import os
 import tempfile
 from pathlib import Path
 
@@ -68,7 +69,11 @@ class BrowserModel(Model):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="smok-browser-") as directory:
+    with (
+        tempfile.TemporaryDirectory(prefix="smok-browser-") as directory,
+        tempfile.TemporaryDirectory(prefix="smok-browser-data-") as data,
+    ):
+        os.environ["SMOK_PROJECTS_DATA"] = data
         root = Path(directory).resolve()
         (root / "hello.py").write_text("before\n")
         (root / "notes.txt").write_text(NOTES)

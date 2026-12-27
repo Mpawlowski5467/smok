@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from smok.connections.errors import NativeConnectionError
+from smok.gui.attention import attach_attention, choice, choice_path, tell_desktop, waiting
 from smok.gui.history import share_projection
 from smok.gui.service import Service
 from smok.gui.verification import load_notes, save_notes
@@ -128,7 +129,13 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app):
+        host = app.state.projects.native_host
+        desktop = (
+            asyncio.create_task(tell_desktop(service, host, choice_path(app))) if host else None
+        )
         yield
+        if desktop:
+            desktop.cancel()
         # One failing resource must not leave the others (and their child processes) open.
         failure = None
         for close in (
@@ -168,6 +175,7 @@ def create_app(
     from smok.gui.git_steps import attach_git_steps
 
     attach_git_steps(app, service)
+    attach_attention(app)
 
     def authenticated(connection):
         value = connection.cookies.get(cookie_name, "")
@@ -258,6 +266,9 @@ def create_app(
             settings["default_model"] = selection["selector"]
         return {
             "mode": "workspace",
+            # Its pages cannot send notifications; the app around them does.
+            "desktop": app.state.projects.native_host is not None,
+            "notifications": choice(choice_path(app)),
             "workspace": str(service.root),
             "settings": settings,
             "default_selection": selection,
@@ -604,15 +615,26 @@ def create_app(
         if owned:
             owned.listeners.add(queue)
         last_metadata = 0
+        told = []
+
+        async def send_snapshot(view):
+            nonlocal told
+            told = waiting(service)
+            await socket.send_json({"type": "snapshot", "data": {**view, "requests": told}})
+
         try:
             view = service.view(identifier)
-            await socket.send_json({"type": "snapshot", "data": view})
+            await send_snapshot(view)
             previous = view.get("journal_revision", view.get("record_count"))
             while True:
+                # In any task, not only this one: a hidden page does not read the list.
+                if (requests := waiting(service)) != told:
+                    told = requests
+                    await socket.send_json({"type": "waiting", "data": {"requests": requests}})
                 if owned is None and identifier in service.sessions:
                     owned = service.sessions[identifier]
                     owned.listeners.add(queue)
-                    await socket.send_json({"type": "snapshot", "data": owned.view()})
+                    await send_snapshot(owned.view())
                     last_metadata = time.monotonic()
                     continue
                 if owned and owned is not service.sessions.get(identifier):
@@ -623,8 +645,9 @@ def create_app(
                     try:
                         packet = await asyncio.wait_for(queue.get(), 2)
                         if packet["type"] == "resync":
-                            packet = {"type": "snapshot", "data": owned.view()}
-                        await socket.send_json(packet)
+                            await send_snapshot(owned.view())
+                        else:
+                            await socket.send_json(packet)
                     except TimeoutError:
                         pass
                     # After the last event of an action nothing more may come for a while,
@@ -645,7 +668,7 @@ def create_app(
                     revision = view.get("journal_revision", view.get("record_count"))
                     if revision != previous:
                         previous = revision
-                        await socket.send_json({"type": "snapshot", "data": view})
+                        await send_snapshot(view)
                     else:
                         await socket.send_json({"type": "heartbeat", "data": {}})
         except (WebSocketDisconnect, OSError, RuntimeError):

@@ -229,9 +229,33 @@ the top of the conversation, and the list is grouped by what matters first:
   where applicable. Shell grants also bind backend, image, and network settings;
   legacy unscoped shell rules need renewed approval. Approvals use unique live request
   IDs; stale IDs cannot grant a later action. Pending approvals survive reconnects and
-  deny after ten minutes.
+  deny after ten minutes. The card says so when two minutes are left.
 - A question from Smok appears above the message box once its turn is over. Answer it,
   or choose **Not now** and find it later under **Plans and notes**.
+
+### Notifications
+
+When Smok needs your answer in any task of an open project and you are not looking at it,
+it tells you:
+
+- **In a browser**, the name of the tab changes to “(1) Smok needs your answer”. For a
+  system notification as well, choose **Notify me** when Smok offers it after a request
+  you missed, or turn it on under **Settings → Permissions**. The browser then asks for its
+  own permission. Click the notification to open the task that asks.
+- **In the desktop app**, the Dock icon shows how many requests wait. On macOS a
+  notification appears too, once you allow it when the system asks, which happens at the
+  first request. On other systems the taskbar entry asks for attention.
+
+Each request is shown once, and once more when two minutes are left before it counts as
+refused. An answered request takes its notification back. The text names the file or the
+kind of action and the task, never a command or the content of a change, since it can
+appear on a locked screen. A request that was on your screen when it came does not notify
+you until the reminder.
+
+The setting holds for every project. It is kept beside the [recent
+projects](projects.md#recent-projects), not in the project. A browser remembers its own
+permission for one address, so each project you open from the start page keeps the same
+port from one start to the next, unless another program uses it.
 
 ### Limits
 
@@ -422,7 +446,7 @@ to the task** or Escape returns to it. The page has five sections:
 | --- | --- |
 | Models | Every model Smok found, the one new tasks use, and each model's own settings |
 | Accounts and keys | Codex, Claude Code and OpenRouter sign-in, API keys, your own servers, and [tasks inside the official apps](connections.md#advanced-native-run-permissions-and-retention) |
-| Permissions | When Smok asks, what is always allowed, and whether commands run in Docker |
+| Permissions | When Smok asks, what is always allowed, whether commands run in Docker, and notifications |
 | Tools | Web search and MCP servers |
 | Setup | The [setup checks](setup.md) and the project's Python |
 

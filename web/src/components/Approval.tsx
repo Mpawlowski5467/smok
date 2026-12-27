@@ -261,12 +261,15 @@ export function ApprovalCard({
   review,
   decide,
   disabled,
+  soon,
   changesVisible,
   onShowChanges,
 }: {
   review: ApprovalReview;
   decide: Decide;
   disabled: boolean;
+  /** Little time is left to answer. */
+  soon: boolean;
   /** The edits are on screen in the Review panel. */
   changesVisible: boolean;
   onShowChanges: () => void;
@@ -295,6 +298,15 @@ export function ApprovalCard({
               <h2>{approvalTitle(item)}</h2>
               {waiting > 1 && <span>1 of {waiting} waiting</span>}
             </div>
+            {soon && (
+              <p className="approval-warning" role="status">
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>
+                  Smok waits at most two more minutes. Without an answer it takes this as turned
+                  down.
+                </span>
+              </p>
+            )}
             {copy && (
               <p>
                 Version {letter(Number(copy))} asks this for its own copy. Your files stay as they

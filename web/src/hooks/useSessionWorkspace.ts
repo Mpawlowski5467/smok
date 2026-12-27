@@ -17,6 +17,7 @@ import {
   type QueuedMessage,
 } from '../lib/project-navigation';
 import { openTaskState } from '../lib/task-state';
+import type { WaitingRequest } from '../lib/attention';
 
 export type SessionScope = { id: string; revision: number };
 export type Attachment = { name: string; media_type: string; data: string };
@@ -52,6 +53,8 @@ export function useSessionWorkspace(
   const [historyRevision, setHistoryRevision] = useState(0);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [connection, setConnection] = useState('Connecting');
+  /** What waits for an answer in any task of the project. */
+  const [requests, setRequests] = useState<WaitingRequest[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [revision, setRevision] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(
@@ -249,6 +252,7 @@ export function useSessionWorkspace(
         if (event.type === 'snapshot') {
           if (event.data.id !== selected) return;
           applyView(scope, event.data as SessionView);
+          if (event.data.requests) setRequests(event.data.requests);
           setEvents((items) =>
             current(scope)
               ? reconcileEventSnapshot(
@@ -261,6 +265,8 @@ export function useSessionWorkspace(
           // A snapshot carries only the default window; restore the longer one.
           const extended = windows.current[selected];
           if (extended) void loadHistory(extended);
+        } else if (event.type === 'waiting') {
+          setRequests(event.data.requests);
         } else if (event.type === 'metadata') {
           if (event.data.id !== selected) return;
           applyView(scope, (v) =>
@@ -369,6 +375,7 @@ export function useSessionWorkspace(
     view,
     events,
     connection,
+    requests,
     selecting,
     select,
     open,

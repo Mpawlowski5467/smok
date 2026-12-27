@@ -38,12 +38,12 @@ jobs:
       # tauri-build only verifies that the bundled sidecar path exists. This job does not
       # build the sidecar; the desktop job builds and exercises the real one.
       - if: runner.os == 'macOS'
-        name: Placeholder sidecar for cargo check
+        name: Placeholder sidecar for cargo test
         run: |
           mkdir -p desktop/src-tauri/binaries
           touch "desktop/src-tauri/binaries/smok-server-$(rustc -vV | sed -n 's/^host: //p')"
       - if: runner.os == 'macOS'
-        run: cargo check --locked --manifest-path desktop/src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
       - if: runner.os == 'macOS'
         run: cargo fmt --check --manifest-path desktop/src-tauri/Cargo.toml
 

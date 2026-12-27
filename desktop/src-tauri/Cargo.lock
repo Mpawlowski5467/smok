@@ -2076,6 +2076,7 @@ checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
 dependencies = [
  "bitflags 2.13.2",
  "block2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
 ]
@@ -2941,7 +2942,10 @@ checksum = "5b3dc8af474f516a851ff4bd12db780f948b9250ad37211e4eec0bccea54e01b"
 name = "smok-desktop"
 version = "0.12.2"
 dependencies = [
+ "block2",
  "libc",
+ "objc2",
+ "objc2-foundation",
  "rfd",
  "serde_json",
  "tauri",
