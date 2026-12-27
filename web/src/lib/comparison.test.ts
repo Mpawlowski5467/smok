@@ -70,6 +70,7 @@ describe('readComparison', () => {
     ['a failed check', { check: { ok: false, output: 'no' } }, ''],
     ['no changes', { patch_chars: 0 }, ''],
     ['a time limit', { reason: 'timeout' }, 'It ran out of time.'],
+    ['a repeated step', { reason: 'stalled' }, 'It kept repeating the same step.'],
     ['a refusal', { denied: true }, 'Something it asked for was not allowed.'],
     [
       'a request nobody answered',

@@ -8,6 +8,7 @@ from pathlib import Path
 
 MAX_FILE_BYTES = 16 * 1_048_576
 MAX_OUTPUT_CHARS = 24_000
+UNCHANGED = "unchanged since your earlier read_file"
 # write_file on a file at least this long, keeping under half its lines, is refused once.
 SHRINK_GUARD_LINES = 40
 # Exact edits remembered per file, to say what replaced text that is asked for again.
@@ -130,7 +131,7 @@ class Workspace:
             # step limit, so the next request for this range shows the text.
             ranges.discard((offset, limit))
             return (
-                f"{path}: unchanged since your earlier read_file of this range (offset "
+                f"{path}: {UNCHANGED} of this range (offset "
                 f"{offset}, limit {limit}). That result above is still current; use it."
                 + (" " + rest if rest else "")
             )

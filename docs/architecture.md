@@ -262,7 +262,7 @@ Current events include:
 | `recipe_step_started`, `recipe_step_finished`, `recipe_stopped` | Workflow progress and stop boundary |
 | `session_state`, `session_resumed` | Journal-only durable state and recovery boundary |
 | `turn_time_limit` | Deadline explanation after partial-work and usage cleanup |
-| `error`, `turn_finished` | Failure detail; complete, time_limit, iteration_limit, budget_limit, or error |
+| `error`, `turn_finished` | Failure detail; complete, time_limit, iteration_limit, stalled, budget_limit, or error |
 
 The core interface is an in-process async iterator. The GUI service owns turn tasks
 independently of a browser connection, subscribes to both iterator and team events,
@@ -389,9 +389,22 @@ offset of 0 is read as 1 instead of being rejected. An offset past the last line
 a one-line explanation with no lines; it is not recorded as a read and never gets the
 note.
 
-These four behaviors are covered by scripted-model tests
+`Repeats` (`src/smok/repeats.py`) ends a turn in which the model does not get away from a
+call that can bring nothing: a lookup, a refused edit or write, or a call that was not
+allowed. It counts equal calls, once per reply, and starts over after an applied edit.
+Lookups also start over after a command or any other tool, after compaction, and when the
+result says something new. After five, or after three when one model call is left, that
+call is used for an answer. The request carries a message that names the call, the count,
+a change that was refused, and the files that were edited in the turn; it is not saved,
+and tool calls in the reply are not run. The turn ends as `stalled`, with the `id` of the
+last such call in `call` and the count in `times`. Change review is left out, and required
+checks are reported as interrupted. A team with another model to hand over to uses its own
+`stall_threshold` instead.
+
+The four behaviors before this one are covered by scripted-model tests
 (`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,
-`tests/test_parallel_reads.py`, `tests/test_token_savings.py`).
+`tests/test_parallel_reads.py`, `tests/test_token_savings.py`), repeats by
+`tests/test_repeats.py`.
 
 One of them has also been measured against a live local server. On 30 November 2026,
 `scripts/measure_prefix_cache.py` sent Smok's real system prompt, tool schemas, and

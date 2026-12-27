@@ -185,6 +185,30 @@ describe('Transcript', () => {
     );
   });
 
+  it('names the step that Smok ended a message over, below the answer', async () => {
+    const step = (id: string, path: string): SmokEvent[] => [
+      { type: 'tool_call', data: { id, name: 'edit_file', arguments: JSON.stringify({ path }) } },
+      { type: 'tool_result', data: { id, content: 'No match.', is_error: true } },
+    ];
+    const events: SmokEvent[] = [
+      { type: 'turn_started', data: { prompt: 'Go on.' } },
+      ...step('1', 'a.py'),
+      ...step('2', 'b.py'),
+      { type: 'text_delta', data: { text: 'The change is not made.' } },
+    ];
+    const end = (data: SmokEvent['data']) => ({ type: 'turn_finished', data });
+    const said = async (data: SmokEvent['data']) => {
+      await show(<Transcript events={[...events, end(data)]} pending={pending} />);
+      return host.querySelector('.turn-end')?.textContent;
+    };
+    expect(await said({ reason: 'stalled', call: '1', times: 5 })).toBe(
+      'Smok stopped because it was repeating itself. It tried the same step 5 times and nothing came of it (change a.py).',
+    );
+    expect(host.textContent).toContain('The change is not made.');
+    // Tasks from before this do not name it.
+    expect(await said({ reason: 'stalled' })).toBe('Smok stopped because it was repeating itself.');
+  });
+
   it('offers a higher limit where a message ran out of steps', async () => {
     const start: SmokEvent = { type: 'turn_started', data: { prompt: 'Go on.' } };
     const read = (id: number, path: string): SmokEvent[] => [

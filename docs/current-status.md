@@ -48,6 +48,22 @@ When someone came back after the first missed request, all eight messages asked 
 rest and made the change. Three of them then repeated an edit that changes nothing until
 they reached the limit of steps. The old code did the same in one of six with nobody away.
 
+A model that repeats a step nothing can come of is now stopped and asked for its answer. That
+is after five equal lookups, refused edits or calls that were not allowed, or after three when
+one step is left. In 226 recorded messages of long sessions with `gemma4:26b`, 48 ended at the
+limit of steps without an answer. The rule would have stepped in 45 times: 39 of these ran into
+the limit anyway, three finished later, and nine still changed a file afterwards. Stopping at
+the third time would have cut off more that got out by themselves.
+
+The question was tried on recorded moments of this kind. Asked only for what it had changed,
+the model told of a change to the code that it had not made in one of 28 answers, and in some
+of a test file it had not written. With the changed files named, and told that the refused
+change was not made, it did neither in eight answers. Seven recorded messages were then played
+back up to such a moment and continued by the model. Five were stopped and said that the change
+was not made, one finished by itself, and one reached the limit with steps that were not equal.
+The numbers are small and from one local model, and the page still names files whose last change
+was refused.
+
 ## Commit, push and pull request — 27 December 2026
 
 Review has a fourth tab, **Git**, that takes changes from a commit to a pull request. Each

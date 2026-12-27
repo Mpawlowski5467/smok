@@ -40,6 +40,7 @@ const reasons: Record<string, string> = {
   cancelled: 'It was stopped.',
   timeout: 'It ran out of time.',
   iteration_limit: 'It reached its limit of model calls.',
+  stalled: 'It kept repeating the same step.',
   budget_limit: 'It reached the budget.',
 };
 

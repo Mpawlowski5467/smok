@@ -81,7 +81,8 @@ def test_rotated_session_keeps_state_title_lock_and_archive(tmp_path, monkeypatc
 async def test_turn_and_handoff_continue_after_journal_rotation(tmp_path, monkeypatch):
     monkeypatch.setattr(journal_module, "MAX_SESSION", 12_000)
     journal = Journal(tmp_path)
-    agent = create_agent(tmp_path, [[call("list_dir", {}), STOP]] * 8 + [DONE, SUMMARIZED], journal)
+    looks = [[call("grep", {"pattern": f"word {i}"}), STOP] for i in range(8)]
+    agent = create_agent(tmp_path, [*looks, DONE, SUMMARIZED], journal)
     events = [event async for event in agent.run("Inspect the workspace")]
     assert events[-1].data["reason"] == "complete"
     assert list(journal.path.parent.glob(journal.id + ".part-*.jsonl"))

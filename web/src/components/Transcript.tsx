@@ -464,7 +464,9 @@ const Row = memo(function Row({
           {stuck && (
             <>
               {' '}
-              It was stuck: it tried the same step {stuckTimes} times in a row (
+              {e.data.reason === 'stalled'
+                ? `It tried the same step ${stuckTimes} times and nothing came of it (`
+                : `It was stuck: it tried the same step ${stuckTimes} times in a row (`}
               {stuck.verb.toLowerCase()} <code>{stuck.detail}</code>).
             </>
           )}
@@ -902,8 +904,12 @@ export const Transcript = memo(function Transcript({
     if (event.type === 'tool_call') steps.push({ event, index, state: toolState(event, index) });
     else if (draws(event)) {
       closeSteps();
-      const stuck =
-        event.type === 'turn_finished' && ranOut(event.data.reason)
+      const { reason, call, times } = event.type === 'turn_finished' ? event.data : {};
+      // Smok ended this one itself and names the step. It need not be the last one.
+      const named = reason === 'stalled' && calls.find((item) => item.id === call);
+      const stuck = named
+        ? { call: named, times }
+        : ranOut(reason)
           ? repeatedStep(calls)
           : undefined;
       rows.push(row(event, index, undefined, stuck));

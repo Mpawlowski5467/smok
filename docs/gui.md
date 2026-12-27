@@ -106,6 +106,10 @@ the top of the conversation, and the list is grouped by what matters first:
 - When a task reaches the limit of steps for one message, the conversation says so, names
   the limit and offers **Raise the limit…**, up to 40 steps. If the model was repeating
   itself, it says instead which step it tried and how often.
+- When the model makes the same call five times and nothing can come of it, such as an edit
+  that does not match the file, Smok stops it and has it write its answer. It does so after
+  three when only one step is left, so that the message does not end without a word. The
+  conversation names the step. Commands are not counted: they may be waiting for something.
 - The list includes sessions started in the terminal. Opening one shows it without taking
   it from the terminal. **Continue here** works once the other owner has released it. A
   task that was never started opens ready to write in, also after Smok was closed. For

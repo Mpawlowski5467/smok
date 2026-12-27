@@ -329,6 +329,12 @@ class Terminal:
                     self.console.print(
                         "Iteration limit reached. Continue with another prompt.", style=BONE
                     )
+                elif data["reason"] == "stalled":
+                    self.console.print(
+                        "Stopped: the same step was repeated without effect. "
+                        "Continue with another prompt.",
+                        style=BONE,
+                    )
                 elif data["reason"] == "checks_unmet":
                     self.console.print("Turn incomplete. Some checks are unmet.", style="red")
 
