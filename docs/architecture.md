@@ -262,9 +262,11 @@ Current events include:
 The core interface is an in-process async iterator. The GUI service owns turn tasks
 independently of a browser connection, subscribes to both iterator and team events,
 and assigns random approval IDs. Reconnecting clients get a snapshot and pending
-requests. Bounded queues resynchronize slow clients. CLI journals can be watched
-without acquiring their exclusive writer lock. Network events include `snapshot`,
-`metadata`, `approval_pending`, `approval_closed`, `idle`, and `history_restored`.
+requests. Bounded queues resynchronize slow clients. Events are numbered, and a snapshot
+gives the number of its last one, so that a client lists none of them twice. CLI journals
+can be watched without acquiring their exclusive writer lock. Network events include
+`snapshot`, `metadata`, `approval_pending`, `approval_closed`, `idle`, and
+`history_restored`.
 Owned views carry a monotonic revision to reject stale browser responses. Watchers
 subscribe to live events if another tab acquires the session; journal watchers compare
 file revision data so segment rotation cannot hide an update with the same record count.

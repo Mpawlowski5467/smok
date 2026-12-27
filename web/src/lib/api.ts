@@ -22,6 +22,8 @@ export type ContextLimitsData = {
 export type SmokEvent = {
   type: string;
   data: Data;
+  /** Counts the events of a session that Smok sends while it works. */
+  number?: number;
   /** Browser-only identity and arrival state; never sent back to the model. */
   uiKey?: number;
   live?: boolean;
@@ -33,6 +35,8 @@ export type SessionView = Data & {
   busy: boolean;
   state: Data | null;
   events: SmokEvent[];
+  /** The number of the last one of these events. */
+  last_event?: number;
   pending: Data[];
   revision?: number;
 };

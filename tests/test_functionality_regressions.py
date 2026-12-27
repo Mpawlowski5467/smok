@@ -11,7 +11,7 @@ from test_gui import ORIGIN, image, login, setup, wait_for
 from smok.cli import parser, run_cli
 from smok.journal import Journal
 from smok.state import state_path, write_json
-from smok.types import Message, Text
+from smok.types import Event, Message, Text
 
 
 @pytest.mark.parametrize("action_fails", [False, True])
@@ -52,6 +52,47 @@ async def test_journal_disk_failure_still_publishes_error_and_releases_action(
         assert "private storage" not in str(packets)
     finally:
         await service.close()
+
+
+@pytest.mark.parametrize("pieces", [200, 300, 900])
+def test_a_page_that_falls_behind_gets_every_step_once(tmp_path, pieces):
+    """The queue of a page holds 256 steps. After that it gets everything again at once,
+    and the steps that were still waiting may be in there already."""
+    service, app = setup(tmp_path)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        identifier = client.post("/api/sessions", json={}).json()["id"]
+        session = service.sessions[identifier]
+        url = ORIGIN.replace("http:", "ws:") + f"/api/sessions/{identifier}/events"
+        with client.websocket_connect(url) as ws:
+            steps, last, snapshots, idle = [], 0, 0, 0
+
+            async def burst():
+                for number in range(pieces):
+                    session.emit(Event("text_delta", {"text": f"[{number}]"}))
+                session.emit(Event("tool_call", {"id": "edit", "name": "edit_file"}))
+                session.emit(Event("idle"))
+
+            while not idle:
+                packet = ws.receive_json()
+                if packet["type"] == "snapshot":
+                    snapshots += 1
+                    steps, last = packet["data"]["events"], packet["data"]["last_event"]
+                    if snapshots == 1:
+                        client.portal.call(burst)
+                elif packet["type"] != "metadata":
+                    # The page still has to hear of the end, but not to list a step again.
+                    idle += packet["type"] == "idle"
+                    if packet["number"] > last:
+                        steps.append(packet)
+        text = "".join(step["data"]["text"] for step in steps if step["type"] == "text_delta")
+        assert snapshots == (1 if pieces < 256 else 2)
+        assert text == "".join(f"[{number}]" for number in range(pieces))
+        assert [step["type"] for step in steps if step["type"] != "text_delta"][-2:] == [
+            "tool_call",
+            "idle",
+        ]
+        assert sum(step["type"] == "tool_call" for step in steps) == 1
 
 
 def test_unrelated_settings_and_provider_save_preserve_session_permissions(tmp_path):

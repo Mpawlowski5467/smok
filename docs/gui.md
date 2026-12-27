@@ -217,8 +217,8 @@ the top of the conversation, and the list is grouped by what matters first:
   diff longer than 100,000 characters is reviewed as one piece.
 - Spaces at the end of a changed line are marked with dots. Where a line differs only in
   spaces or in its line ending, the change says so beside it, and the card counts such
-  lines. When the model asks again in the same message for a change you turned down, and
-  only spaces are different, the card tells you.
+  lines. When the model asks again in the same message for a change you turned down, the
+  card tells you, also when only spaces or line breaks are different now.
 - **Always allow this file** holds for every task in the project, until you remove it
   under **Settings → Permissions**. Smok still asks before a change to that file that
   removes a function, method or class, or makes the file at least 20 lines shorter, and

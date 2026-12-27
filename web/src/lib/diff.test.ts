@@ -241,4 +241,25 @@ describe('changes that are only spaces', () => {
     expect(sameChange(adds('-', '+ '), adds('-a', '+a '))).toBeUndefined();
     expect(sameChange('', '')).toBeUndefined();
   });
+
+  it('does not call a change the same when a line ending is different', () => {
+    const adds = (...rows: string[]) =>
+      ['--- a/README.md', '+++ b/README.md', '@@ -12 +12,3 @@', ' last', ...rows, ''].join('\n');
+    const unended = '\\ No newline at end of file';
+    const cut = adds('+', '+Not more than there is.', unended);
+    const whole = adds('+', '+Not more than there is.');
+    expect(sameChange(cut, whole)).toBe('line ending');
+    expect(sameChange(whole, cut)).toBe('line ending');
+    expect(sameChange(cut, cut)).toBe('same');
+    expect(sameChange(whole, adds('+\r', '+Not more than there is.\r'))).toBe('line ending');
+    // Lines that got nothing but another ending on the way do not make it another change.
+    expect(sameChange(whole, adds('+', '+Not more than there is.', '-end\r', '+end'))).toBe(
+      'line ending',
+    );
+    expect(sameChange(cut, adds('+  ', '+Not more than there is.'))).toBe('spaces');
+    // With the line break came one more empty line.
+    expect(sameChange(cut, adds('+', '+Not more than there is.', '+'))).toBe('spaces');
+    expect(sameChange(cut, adds('+', '+Not less than zero.'))).toBeUndefined();
+    expect(sameChange(adds('-a\r', '+a'), adds('-b\r', '+b'))).toBeUndefined();
+  });
 });

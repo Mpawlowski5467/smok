@@ -33,10 +33,10 @@ export async function liveSession(page: Page) {
   );
   const id = (await page.locator('.session-row.selected').getAttribute('data-session-id'))!;
   await expect.poll(() => channels.has(id)).toBe(true);
-  const emit = (type: string, data: Record<string, any> = {}) => {
+  const emit = (type: string, data: Record<string, any> = {}, number?: number) => {
     if (type === 'metadata') data = { revision: next(), ...data };
     if (type === 'snapshot') seen(data);
-    channels.get(id)!.socket.send(JSON.stringify({ type, data }));
+    channels.get(id)!.socket.send(JSON.stringify({ type, data, number }));
   };
   // The test, not the fixture server, owns this chat's turn state. The page also
   // re-reads the chat over HTTP after sending a prompt; a slow request must not report
@@ -85,10 +85,11 @@ export async function liveSession(page: Page) {
       emit('model_started', { model: 'local/gui-test' });
       return startedAt;
     },
-    snapshot(events: FixtureEvent[], running = false) {
+    /** Everything at once. Steps up to number `last_event` are in it. */
+    snapshot(events: FixtureEvent[], running = false, last_event = 0) {
       busy = running;
       const snapshot = { ...channels.get(id)!.snapshot, revision: next() };
-      emit('snapshot', { ...snapshot, events, busy: running });
+      emit('snapshot', { ...snapshot, events, busy: running, last_event });
     },
     finish(reason = 'complete') {
       busy = false;

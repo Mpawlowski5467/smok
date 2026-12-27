@@ -228,6 +228,8 @@ export function useSessionWorkspace(
       retry = 500;
     // How the main agent's latest turn ended, as observed live on this connection.
     let ending: string | undefined;
+    // The latest snapshot has the events up to this number.
+    let covered = 0;
     const valid = () => !closed && current(scope);
     const connect = () => {
       if (!valid()) return;
@@ -251,6 +253,7 @@ export function useSessionWorkspace(
         }
         if (event.type === 'snapshot') {
           if (event.data.id !== selected) return;
+          covered = event.data.last_event || 0;
           applyView(scope, event.data as SessionView);
           if (event.data.requests) setRequests(event.data.requests);
           setEvents((items) =>
@@ -273,10 +276,15 @@ export function useSessionWorkspace(
             v ? { ...v, ...event.data, state: { ...v.state, ...event.data.state } } : v,
           );
         } else if (event.type !== 'heartbeat') {
-          const incoming = { ...event, live: true, uiKey: ++eventSequence.current };
-          setEvents((items) =>
-            current(scope) ? mergeEvent(items, incoming, eventCap(selected)) : items,
-          );
+          // After a snapshot, events can follow that it already has. They still count for
+          // how the turn ends, but the log and the requests are up to date without them.
+          const known = !!event.number && event.number <= covered;
+          if (!known) {
+            const incoming = { ...event, live: true, uiKey: ++eventSequence.current };
+            setEvents((items) =>
+              current(scope) ? mergeEvent(items, incoming, eventCap(selected)) : items,
+            );
+          }
           if (!event.data.worker) {
             if (event.type === 'turn_started') ending = undefined;
             else if (event.type === 'turn_finished') ending = String(event.data.reason);
@@ -291,7 +299,7 @@ export function useSessionWorkspace(
             !event.data.worker
           )
             callbacks.current.onComplete?.(scope);
-          if (event.type === 'approval_pending')
+          if (!known && event.type === 'approval_pending')
             applyView(scope, (v) =>
               v
                 ? {
@@ -305,7 +313,7 @@ export function useSessionWorkspace(
                   }
                 : v,
             );
-          if (event.type === 'approval_closed')
+          if (!known && event.type === 'approval_closed')
             applyView(scope, (v) =>
               v
                 ? {

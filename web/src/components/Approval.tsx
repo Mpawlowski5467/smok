@@ -330,8 +330,11 @@ export function ApprovalCard({
               <p className="approval-warning">
                 <TriangleAlert size={18} aria-hidden="true" />
                 <span>
-                  You turned down this same change before.
-                  {again === 'spaces' && ' Only spaces are different now.'}
+                  {again === 'same'
+                    ? 'You turned down this same change before.'
+                    : `You turned down nearly the same change before. Only ${
+                        again === 'spaces' ? 'spaces or line breaks' : 'line endings'
+                      } are different now.`}
                 </span>
               </p>
             )}
