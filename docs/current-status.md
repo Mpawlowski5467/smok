@@ -19,6 +19,9 @@ merged by hand and the interface is built again.
 - **Read-only sharing**: its links opened only on the same computer, so there was nobody
   to share with. Existing links stop working. `smok --cleanup` still lists the copies in
   `.smok/shares` that have expired.
+- **Shadow comparison** (`--shadow-model`, `team.shadow_model`): a second model answered
+  along with the first, and only the wording of the two answers was compared. That says
+  nothing about which is right. **Compare two models** runs a check on both.
 
 ## Notifications for waiting approvals — 27 December 2026
 

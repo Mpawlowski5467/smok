@@ -8,7 +8,7 @@ from test_loop import DONE, STOP, ScriptedModel, call
 from smok.loop import Agent
 from smok.models.profiles import ModelConfig
 from smok.permissions import PermissionPolicy
-from smok.team.config import READ_TOOLS, TeamConfig
+from smok.team.config import READ_TOOLS, TeamConfig, removed_settings
 from smok.team.coordinator import Team
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
@@ -72,6 +72,14 @@ def prepared(registry, name, **args):
 def test_settings_are_explicit_and_bounded(settings):
     with pytest.raises(ValueError):
         TeamConfig.parse(settings)
+
+
+def test_settings_of_removed_features_do_not_stop_smok_from_starting():
+    old = {"shadow_model": "local/shadow", "max_workers": 2}
+    assert TeamConfig.parse(old) == TeamConfig(max_workers=2)
+    assert removed_settings(old) == ["shadow_model"]
+    # The example file used to spell out the empty ones; those need no mention.
+    assert removed_settings({"shadow_model": None}) == removed_settings([]) == []
 
 
 def test_parallel_reservations_include_pending_cost_and_tokens():

@@ -198,8 +198,8 @@ callback can authorize; profile presets cannot widen that restriction.
 
 `reliability.within_deadline` applies a monotonic turn deadline while requesting events
 from the core iterator. No timeout context remains active while a client renders a
-yielded event. The outer routed turn owns one deadline across escalation and shadow
-work. Expiry closes the source iterator and completes cancellation/checkpoint cleanup
+yielded event. The outer routed turn owns one deadline across escalation.
+Expiry closes the source iterator and completes cancellation/checkpoint cleanup
 before recording a `time_limit` outcome. Exact denied-action identities are retained
 within a turn before consulting approval policy. An approver that waited in vain returns
 `permissions.Unanswered`, which is false like a refusal, and `permission_resolved` then
@@ -299,7 +299,7 @@ checklists are user assertions and remain separate from recorded execution evide
 Images are decoded and format/dimension/size checked before entering history.
 Adapters emit native base64 image blocks; local estimates account for pixels rather
 than base64 prose. Text compaction, oracle handoffs, and replay omit image bytes with
-an explicit marker. Read-only shadow runs are skipped for new image input. PNG/JPEG/
+an explicit marker. PNG/JPEG/
 WebP data is retained as private blobs referenced by journal records.
 
 ## Extension boundary
@@ -757,7 +757,7 @@ SSH to a disposable Docker-shell worker; the response is data and a patch, never
 instruction to apply changes. Unknown remote usage retains the allocated charge.
 
 New events include `task_started`, `replay_snapshot`, `model_routed`, `escalation`,
-`worker_started`, `worker_finished`, `shadow_started`, `shadow_finished`, `council_started`,
+`worker_started`, `worker_finished`, `council_started`,
 `council_finished`, `replay_started`, `replay_finished`, `candidate_accepted`, and
 `team_report`. Internal attempts are labeled in `turn_started`; only user tasks feed
 replay. See [teamwork](teamwork.md) for exact limits and protocol behavior.

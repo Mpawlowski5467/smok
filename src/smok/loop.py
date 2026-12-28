@@ -734,8 +734,8 @@ class Agent:
     async def run(
         self, prompt: str, *, images=None, required_checks=None, internal=False, _team_entry=False
     ) -> AsyncIterator[Event]:
-        # The outer routed turn already owns the deadline, including all rungs and
-        # shadow workers. Avoid nested timers cancelling cleanup a second time.
+        # The outer routed turn already owns the deadline, including all rungs.
+        # Avoid nested timers cancelling cleanup a second time.
         timeout = None if _team_entry else validate_timeout(self.turn_timeout)
         started = asyncio.get_running_loop().time()
         deadline = started + timeout if timeout is not None else None
@@ -797,7 +797,7 @@ class Agent:
                 self._required_checks = None
 
     async def _checked_turn(self, stream, checks):
-        """Keep final text private until checkpoints and any shadow work have settled."""
+        """Keep final text private until checkpoints have settled."""
         async with aclosing(stream):
             async for event in stream:
                 if event.type != "turn_finished":
@@ -805,7 +805,7 @@ class Agent:
                     continue
                 reason = event.data["reason"]
                 if reason == "complete":
-                    # Review can finish well before a checkpoint or shadow worker.
+                    # Review can finish well before a checkpoint.
                     # Never carry a provisional pass across that delay.
                     result = await checks.assess(self.tools, can_retry=False)
                     if not result.data["passed"]:
@@ -814,18 +814,6 @@ class Agent:
                     result = checks.report()
                 else:
                     result = checks.interrupted()
-                shadow_event = None
-                if checks.shadow is not None:
-                    # The comparison report is also visible in CLI and event logs.
-                    # Only include a response that has passed the final comparison.
-                    try:
-                        shadow_event = self.tools.team.shadow_report(
-                            checks.shadow, checks.answer if reason == "complete" else None
-                        )
-                    except (ToolError, ValueError, OSError) as exc:
-                        yield Event("error", {"message": str(exc)})
-                        reason = "error"
-                        result = checks.interrupted()
                 if reason == "complete":
                     self.messages.append(checks.answer)
                 elif reason == "checks_unmet":
@@ -843,8 +831,6 @@ class Agent:
                 self.save()
                 checks.reported = True
                 yield result
-                if shadow_event is not None:
-                    yield shadow_event
                 if reason == "complete":
                     for block in checks.answer.content:
                         if isinstance(block, Text):
@@ -858,9 +844,7 @@ class Agent:
         images = images or []
         validate_images(self.messages, images)
         if self.tools.team and not internal and not _team_entry:
-            async with aclosing(
-                self.tools.team.run(prompt, images=images, checks=self._required_checks)
-            ) as events:
+            async with aclosing(self.tools.team.run(prompt, images=images)) as events:
                 async for event in events:
                     yield event
             return

@@ -268,51 +268,6 @@ async def test_change_during_checkpoint_completion_withholds_answer(tmp_path):
     assert coder._required_checks is None
 
 
-@pytest.mark.parametrize("changed", [False, True])
-async def test_shadow_reports_only_a_checked_final_response(tmp_path, monkeypatch, changed):
-    from test_phase5_lab import repository
-
-    repository(tmp_path)
-    answer = "Primary response"
-    primary = model(
-        "frontier/main",
-        [command("true"), [Event("text_delta", {"text": answer}), DONE[-1]]],
-        local=False,
-    )
-    coder, team = setup(
-        tmp_path, primary=primary, full_auto=True, settings={"shadow_model": "local/shadow"}
-    )
-    waiting = asyncio.Event()
-
-    async def shadow(*args, **kwargs):
-        await waiting.wait()
-        if changed:
-            (tmp_path / "calc.py").write_text("answer = 1\n")
-        return {"summary": "Shadow response", "reason": "complete"}
-
-    monkeypatch.setattr(team, "worker", shadow)
-    from smok.required_checks import RequiredChecks
-
-    assess = RequiredChecks.assess
-
-    async def reviewed(*args, **kwargs):
-        result = await assess(*args, **kwargs)
-        waiting.set()
-        return result
-
-    monkeypatch.setattr(RequiredChecks, "assess", reviewed)
-    try:
-        events = await asyncio.wait_for(run(coder, "true"), timeout=10)
-        report = next(e.data for e in events if e.type == "shadow_finished")
-        assert report["eligible"] is not changed
-        assert report["primary_summary"] == ("" if changed else answer)
-        assert events[-1].data["reason"] == ("checks_unmet" if changed else "complete")
-        if changed:
-            assert answer not in repr(events) and answer not in repr(coder.state())
-    finally:
-        await coder.tools.close()
-
-
 def test_streaming_hash_compares_large_files_without_relaxing_copy_limits(tmp_path, monkeypatch):
     from smok.workbench import lab
 

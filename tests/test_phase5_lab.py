@@ -180,21 +180,6 @@ async def test_edit_delegation_returns_patch_in_isolated_worktree(tmp_path):
     await agent.tools.close()
 
 
-async def test_shadow_reads_snapshot_and_reports_heuristic_without_main_edits(tmp_path):
-    repository(tmp_path)
-    primary = model("frontier/main", local=False)
-    agent, team = setup(tmp_path, primary=primary, settings={"shadow_model": "local/shadow"})
-    events = [e async for e in agent.run("Explain calc")]
-    report = next(e.data for e in events if e.type == "shadow_finished")
-    assert report["eligible"] and report["score"]["exact_match"]
-    assert "not a correctness" in report["score"]["basis"]
-    shadow_path = Path(report["local"]["workspace"])
-    assert not await asyncio.to_thread(shadow_path.exists)
-    assert (tmp_path / "calc.py").read_text() == "answer = 0\n"
-    assert agent.budget.usage.requests == 2
-    await agent.tools.close()
-
-
 async def test_replay_uses_only_tasks_not_saved_tool_calls_or_grants(tmp_path):
     baseline = repository(tmp_path)
     journal = Journal(tmp_path)

@@ -45,12 +45,9 @@ async def run(args):
         timeout_seconds=180,
         context_window=32768,
     )
-    # Aliases exercise independent route/council/shadow slots on the one installed model.
+    # Aliases exercise independent route/council slots on the one installed model.
     alternate = replace(config, name="local/eval-alternate")
-    primary_shadow = replace(
-        config, name="local/eval-primary", local=False, prices={"input": 0, "output": 0}
-    )
-    configs = {c.name: c for c in (config, alternate, primary_shadow)}
+    configs = {c.name: c for c in (config, alternate)}
     registry = ToolRegistry(Workspace(root))
     journal = Journal(root)
     agent = Agent(
@@ -179,21 +176,6 @@ async def run(args):
             }
         )
         print(json.dumps(rows[-1]), flush=True)
-        team.config = replace(team.config, shadow_model=config.name)
-        team.primary = primary_shadow
-        agent.set_mode("plan")
-        events = await consume(agent.run("Read notes.txt and answer with only the fixture marker."))
-        report = next(e.data for e in events if e.type == "shadow_finished")
-        rows.append(
-            {
-                "name": "shadow_comparison",
-                "passed": report["eligible"] and "COPPER-RAVEN-5197" in report["local"]["summary"],
-                "report": report["report"],
-                "score": report["score"],
-            }
-        )
-        print(json.dumps(rows[-1]), flush=True)
-        agent.set_mode("build")
         job = json.loads(
             await team.action(
                 agent, "start_process", {"command": "printf background-ok", "timeout_seconds": 10}
@@ -214,12 +196,12 @@ async def run(args):
         report = {
             "model": config.name,
             "note": (
-                "Council and shadow use aliases of the same installed local model. "
+                "The council uses aliases of the same installed local model. "
                 "No frontier API, homelab SSH, or live Docker claim."
             ),
             "seconds": round(time.monotonic() - started, 2),
             "checks": rows,
-            "passed": len(rows) == 7 and all(r["passed"] for r in rows),
+            "passed": len(rows) == 6 and all(r["passed"] for r in rows),
             "usage": agent.budget.usage.export(),
             "session": journal.id,
             "workspace": str(root),

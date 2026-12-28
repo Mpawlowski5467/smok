@@ -9,7 +9,6 @@
       "oracle": "ollama/qwen3.6:27b-mlx"
     },
     "ladder": [],
-    "shadow_model": null,
     "max_workers": 3,
     "worker_iterations": 8,
     "max_requests": 48,

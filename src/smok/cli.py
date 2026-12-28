@@ -31,7 +31,7 @@ from smok.permissions import PermissionPolicy, TurnedDown, command_matches, deny
 from smok.removals import removal_words
 from smok.required_checks import validate_checks
 from smok.settings import PERMISSION_MODES, ProjectSettings
-from smok.team.config import TeamConfig
+from smok.team.config import TeamConfig, removed_settings
 from smok.team.coordinator import Team
 from smok.team.lab import accept, council, replay
 from smok.tools.files import ToolError, Workspace, bounded
@@ -279,7 +279,6 @@ class Terminal:
                 | "team_report"
                 | "council_finished"
                 | "replay_finished"
-                | "shadow_finished"
                 | "candidate_accepted"
             ):
                 self.console.print(
@@ -297,7 +296,6 @@ class Terminal:
                 | "worker_finished"
                 | "model_routed"
                 | "escalation"
-                | "shadow_started"
                 | "council_started"
                 | "replay_started"
             ):
@@ -488,7 +486,6 @@ def parser():
     cli.add_argument("--council-model", action="append", default=[], metavar="MODEL")
     cli.add_argument("--check", help="Explicit validation command for council or replay")
     cli.add_argument("--judge", help="Model that selects among eligible council candidates")
-    cli.add_argument("--shadow-model", help="Local model to answer alongside a frontier model")
     cli.add_argument("--accept", metavar="RUN:INDEX", help="Accept a retained council candidate")
     cli.add_argument(
         "--replay", metavar="SESSION", help="Replay logged user tasks in an isolated worktree"
@@ -788,6 +785,11 @@ async def run_cli(args):
         )
         override_provider = config.name.partition("/")[0]
         limits = TOOL_SET_LIMITS.get(config.tool_set, "")
+        removed = ", ".join("team." + k for k in removed_settings(settings.data.get("team")))
+        if removed:
+            removed = f"Not used, as Smok no longer has it: {removed}."
+            if terminal.json_mode:
+                print("smok: " + removed, file=sys.stderr)
         if automatic and terminal.json_mode:
             notice = f"smok: using {config.name} ({automatic['reason']}). {limits}"
             print(notice.rstrip(), file=sys.stderr)
@@ -869,8 +871,6 @@ async def run_cli(args):
             )
 
         team_config = TeamConfig.parse(settings.data.get("team", {}))
-        if args.shadow_model:
-            team_config = replace(team_config, shadow_model=args.shadow_model)
         team = Team(agent, team_config, resolver=resolve_team, factory=create_adapter, emit=emit)
         team.primary = (
             resolve_team(saved["primary_model"])
@@ -973,6 +973,8 @@ async def run_cli(args):
             title.append(f"\nChosen for you: {automatic['reason']}. Change: /model", style="dim")
         if limits:
             title.append(f"\n{limits}", style="dim")
+        if removed:
+            title.append(f"\n{removed}", style="dim")
         title.append(f"\n{workspace.root}", style=BONE)
         title.append(f"\nSession {journal.id if journal else '(not saved)'}", style=BONE)
         title.append("\n\nTab plan/build · /context · /compact · /handoff · /help", style="dim")

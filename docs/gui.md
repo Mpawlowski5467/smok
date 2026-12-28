@@ -533,7 +533,7 @@ A text-only profile refuses image history before a model request.
 
 Image estimates use pixels rather than base64 length; they are not provider-specific
 billing formulas. Text handoffs and oracle evidence omit image bytes with a marker.
-New image input skips text-only shadow comparisons. Images are not silently forwarded
+Images are not silently forwarded
 to delegated text-only workers or reconstructed by session replay.
 
 Provider vision interpretation remains a manual runtime check. To speak a message, use

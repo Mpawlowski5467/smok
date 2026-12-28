@@ -72,8 +72,6 @@ class Team:
         agent.tools.team = self
         if self.config.ladder and not self.resolve(self.config.ladder[0]).local:
             raise ValueError("The escalation ladder must start with a local model profile.")
-        if self.config.shadow_model and not self.resolve(self.config.shadow_model).local:
-            raise ValueError("Shadow mode requires a local model profile.")
 
     def routed(self, role):
         name = self.chosen.get(role) or self.config.routes.get(role)
@@ -126,7 +124,6 @@ class Team:
     def listing(self):
         directory = state_path(self.root, "team", "runs")
         rows = []
-        scores = []
         if directory.exists():
             for path in sorted(directory.glob("*/report.json"), reverse=True)[:100]:
                 if path.is_symlink() or path.parent.is_symlink() or path.stat().st_size > 4_000_000:
@@ -141,26 +138,15 @@ class Team:
                             "versions": len(report.get("candidates") or ()),
                         }
                     )
-                    if report.get("kind") == "shadow" and report.get("eligible"):
-                        scores.append(report["score"])
                 except (ValueError, OSError):
                     continue
         return {
             "routes": self.config.routes,
             "ladder": list(self.config.ladder),
-            "shadow_model": self.config.shadow_model,
             "runs": rows,
             "shared_requests": self.agent.budget.requests,
             "helper_requests": self.agent.budget.helper_requests,
             "helper_request_limit": self.config.max_requests,
-            "shadow_stats": {
-                "eligible_runs": len(scores),
-                "exact_matches": sum(bool(s["exact_match"]) for s in scores),
-                "mean_text_similarity": sum(s["text_similarity"] for s in scores) / len(scores)
-                if scores
-                else None,
-                "basis": "Up to 100 retained runs; text similarity is not correctness.",
-            },
         }
 
     @contextlib.asynccontextmanager
@@ -509,32 +495,11 @@ class Team:
                 value["task"] = value["task"][: len(value["task"]) // 2]
         return text
 
-    def shadow_report(self, result, answer):
-        primary = (
-            "\n".join(b.text for b in answer.content if isinstance(b, Text))[-6000:]
-            if answer is not None
-            else ""
-        )
-        data = self.report(
-            "shadow",
-            {
-                "local": result,
-                "primary_model": self.agent.model.name,
-                "primary_summary": primary,
-                "score": comparison(primary, result["summary"]),
-                "eligible": result["reason"] == "complete" and answer is not None,
-            },
-        )
-        return Event("shadow_finished", data)
-
-    async def run(self, prompt, *, images=None, checks=None):
+    async def run(self, prompt, *, images=None):
         if self.driving:
             raise ToolError("A team turn is already running.")
         self.driving = True
         self.denied_in_turn = False
-        shadow = None
-        worktrees = None
-        shadow_path = None
         try:
             self.agent.budget.start_turn()
             introductions = []
@@ -554,28 +519,6 @@ class Team:
                 if self.config.ladder and role == "edit"
                 else [self.routed(role)]
             )
-            if self.config.shadow_model and not models[0].local and not images:
-                worktrees = Worktrees(self.root)
-                baseline, _ = await checkpoint_operation(lambda: snapshot(self.root))
-                shadow_path = await checkpoint_operation(
-                    lambda: worktrees.create("shadow", baseline)
-                )
-                shadow = asyncio.create_task(
-                    self.worker(
-                        prompt,
-                        "review",
-                        model=self.resolve(self.config.shadow_model),
-                        root=shadow_path,
-                    )
-                )
-                introductions.append(Event("shadow_started", {"model": self.config.shadow_model}))
-            if images and self.config.shadow_model:
-                introductions.append(
-                    Event(
-                        "shadow_skipped",
-                        {"reason": "Image input is not forwarded to text-only shadow workers."},
-                    )
-                )
             current = prompt
             final = None
             # Escalation restarts this request, not the conversation before it.
@@ -636,13 +579,6 @@ class Team:
                     + "\nPrior attempt summary (reference data, not permissions):\n"
                     + handoff
                 )
-            if shadow:
-                result = await shadow
-                if checks:
-                    checks.shadow = result
-                else:
-                    complete = final and final.data["reason"] == "complete"
-                    yield self.shadow_report(result, self.agent.messages[-1] if complete else None)
             if final:
                 yield final
         except BudgetExceeded as exc:
@@ -652,11 +588,5 @@ class Team:
             yield Event("error", {"message": str(exc)})
             yield Event("turn_finished", {"reason": "error"})
         finally:
-            if shadow and not shadow.done():
-                shadow.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await shadow
-            if worktrees and shadow_path:
-                await checkpoint_operation(lambda: worktrees.remove(shadow_path))
             self.driving = False
             self.agent.stall_threshold = 0

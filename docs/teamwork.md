@@ -1,7 +1,7 @@
 # Local and frontier teamwork
 
 Phase 5 adds fresh-context workers, role and mode routing, a local-first escalation
-ladder, oracle advice, shadow comparisons, council worktrees, background jobs, SSH
+ladder, oracle advice, council worktrees, background jobs, SSH
 runners, and replay. All use the existing adapters, permissions, event types, and
 usage accounting. Nothing starts another model or remote runner merely on discovery.
 
@@ -93,29 +93,15 @@ and JSON events contain the reason and handoff. Each rung retains its own checkp
 undo restores the most recent changed attempt.
 
 Token and dollar allowances reserve in-flight requests before awaiting a model, then
-settle to reported usage. Parent, workers, compaction, oracle, judge, shadow, and replay
+settle to reported usage. Parent, workers, compaction, oracle, judge, and replay
 share the invocation budget. Failed/cancelled requests without final usage retain a
 conservative allowance charge. `team.max_requests` caps the model requests that all
-helpers together may make for one user turn: workers, oracle, council, judge, shadow,
+helpers together may make for one user turn: workers, oracle, council, judge,
 replay, and remote runs. The count starts again with the next turn. Requests of the
 primary model are not part of it, so a long conversation does not run into it;
 `--max-iterations` bounds each primary attempt, and `worker_iterations` bounds each child
 turn. Internal turns do not consume extra user turns. Dollar caps require configured
 prices. Estimates cannot guarantee provider billing.
-
-## Shadow comparisons
-
-Configure `team.shadow_model` or pass `--shadow-model ollama/YOUR_MODEL`. When the
-selected primary profile is marked non-local, a local read-only worker answers the
-same task concurrently from an isolated snapshot. The primary retains normal tools.
-Shadow writes and shell commands are unavailable, so coding and conversational answers
-are not equivalent experiments.
-
-The report retains both summaries, status, usage, normalized exact match, and text
-similarity. These are **text comparisons, not correctness scores**. `/team` aggregates
-eligible shadow comparisons from up to 100 retained reports. Use the results as leads
-for representative tests before changing the ladder. Shadow model usage counts against
-the shared budget; on a small budget it can leave less capacity for the primary.
 
 ## Model council
 

@@ -274,10 +274,10 @@ uv run python evals/phase5.py --model ollama/qwen3.6:27b-mlx --allow-tools
 ```
 
 Runs parallel fresh-context exploration, council repair/check selection, a routed
-primary task, replay of that real task, oracle advice, a shadow comparison, and a
-background process in a disposable Git fixture. The council/shadow profiles are aliases
+primary task, replay of that real task, oracle advice, and a
+background process in a disposable Git fixture. The council profiles are aliases
 of the same installed local model so the runner needs no frontier key. This validates
-coordination, not cross-model quality. Reports distinguish the seven checks and retain
+coordination, not cross-model quality. Reports distinguish the six checks and retain
 usage, child sessions/worktrees, patches, and the original session. No live SSH or
 Docker claim is made by this evaluation; the automated suite validates their protocol
 and lifecycle behavior separately.

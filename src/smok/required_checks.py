@@ -37,7 +37,6 @@ class RequiredChecks:
         self.reported = False
         self.reminder = ""
         self.answer = None
-        self.shadow = None
 
     def hint(self):
         return (
