@@ -22,7 +22,7 @@ from smok.checkpoints import Checkpoints
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, invocation, parameters, run_extension, run_review
 from smok.journal import Journal
-from smok.loop import Agent
+from smok.loop import STEP_LIMIT, Agent
 from smok.models import create_adapter
 from smok.models.base import ModelError
 from smok.models.context_limits import token_limit
@@ -389,7 +389,7 @@ def parser():
         help="With --doctor, test generation and a file read in a disposable folder "
         "(up to 3 requests, 16000 tokens, 45 seconds; API charges may apply)",
     )
-    cli.add_argument("--max-iterations", type=int, default=12)
+    cli.add_argument("--max-iterations", type=int, default=STEP_LIMIT)
     cli.add_argument(
         "--turn-timeout",
         type=float,

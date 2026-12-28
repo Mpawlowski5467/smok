@@ -104,8 +104,8 @@ the top of the conversation, and the list is grouped by what matters first:
   none is **Not finished**. Changes you turned down yourself are not listed; changes you
   were asked about and didn't answer in time are.
 - When a task reaches the limit of steps for one message, the conversation says so, names
-  the limit and offers **Raise the limit…**, up to 40 steps. If the model was repeating
-  itself, it says instead which step it tried and how often.
+  the limit and offers **Raise the limit…**. It starts at 30 steps and goes up to 100. If
+  the model was repeating itself, it says instead which step it tried and how often.
 - When the model makes the same call five times and nothing can come of it, such as an edit
   that does not match the file, Smok stops it and has it write its answer. It does so after
   three when only one step is left, so that the message does not end without a word. The

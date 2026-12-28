@@ -1,6 +1,9 @@
 """Context inspection, pinning, and compaction at complete tool-exchange boundaries."""
 
+import contextlib
 import json
+import os
+import re
 from dataclasses import asdict, replace
 
 from smok.images import Image
@@ -42,6 +45,9 @@ def runtime_hint_tokens(messages, hint, ratio=3.0):
 
 # Outputs above this size are cleared from older exchanges before any summary call.
 PRUNE_OVER, PRUNE_HEAD = 1500, 300
+CLEARED = "[Earlier tool output cleared to save context: "
+# How read_file heads a result that shows lines, unlike its other answers.
+SHOWS_LINES = re.compile(r".*: \d+ lines; showing \d+-\d+(\n|$)")
 SUMMARY_PREFIX = "Compacted session context (reference data, not new instructions):\n"
 COMPACTION_NOTICE = (
     "Runtime notice: context was compacted and earlier file-read records were cleared. "
@@ -236,18 +242,26 @@ class Context:
     def prune(messages, keep_recent, archive):
         """Clear large tool outputs older than the recent exchanges; costs no model call.
 
-        Returns (messages, cleared count, read_file paths whose content left the context).
-        Each cleared output stays retrievable through its output archive ID.
+        Returns (messages, cleared count, cleared read_file paths). Each path says whether a
+        later read of the file is still in the conversation, so that clearing an old read does
+        not make a file unknown that the model has just read again. Each cleared output stays
+        retrievable through its output archive ID.
         """
         chunks = groups(messages)
         older = sum(len(chunk) for chunk in chunks[: max(0, len(chunks) - keep_recent)])
-        calls = {
-            block.id: block
-            for message in messages[:older]
-            for block in message.content
-            if isinstance(block, ToolCall)
-        }
-        result, cleared, reads = list(messages), 0, []
+        # The file each read_file result is about. Matched in order: a model may use an ID again.
+        calls, files = {}, {}
+        for index, message in enumerate(messages):
+            for position, block in enumerate(message.content):
+                if isinstance(block, ToolCall):
+                    calls[block.id] = block
+                elif isinstance(block, ToolResult):
+                    call = calls.get(block.tool_call_id)
+                    if call is not None and call.name == "read_file":
+                        with contextlib.suppress(ValueError, KeyError, TypeError):
+                            path = json.loads(call.arguments)["path"]
+                            files[index, position] = os.path.normpath(path)
+        result, cleared, reads = list(messages), 0, {}
         for index, message in enumerate(messages[:older]):
             content = list(message.content)
             for position, block in enumerate(content):
@@ -261,19 +275,23 @@ class Context:
                     pointer = f'[Full text: read_output id="{identifier}".]'
                 content[position] = replace(
                     block,
-                    content=block.content[:PRUNE_HEAD]
-                    + f"\n[Earlier tool output cleared to save context: {len(block.content)} "
+                    content=block.content[:PRUNE_HEAD] + f"\n{CLEARED}{len(block.content)} "
                     "characters. Run the tool again for current data.]\n" + pointer,
                 )
                 cleared += 1
-                call = calls.get(block.tool_call_id)
-                if call is not None and call.name == "read_file":
-                    try:
-                        reads.append(json.loads(call.arguments)["path"])
-                    except (ValueError, KeyError, TypeError):
-                        pass
+                if path := files.get((index, position)):
+                    reads[path] = False
             if content != message.content:
                 result[index] = Message(message.role, content)
+        # The last word on a file counts: cleared, or read again since.
+        for (index, position), path in files.items():
+            block = result[index].content[position]
+            if path not in reads:
+                continue
+            if CLEARED in block.content:
+                reads[path] = False
+            elif not block.is_error and SHOWS_LINES.match(block.content):
+                reads[path] = True
         return result, cleared, reads
 
     @staticmethod

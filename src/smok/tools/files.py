@@ -6,6 +6,8 @@ import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from smok.tools import edit_hints
+
 MAX_FILE_BYTES = 16 * 1_048_576
 MAX_OUTPUT_CHARS = 24_000
 UNCHANGED = "unchanged since your earlier read_file"
@@ -17,6 +19,8 @@ EDIT_MEMORY_CHARS = 20_000
 # About what a default read_file call returns. A model pointed to the lines reads them
 # anyway, at greater cost, and then often sends its old text again.
 QUOTED_TEXT_CHARS = 8_000
+# A longer place is described by its lines that differ from old_text, not sent back whole.
+QUOTED_TEXT_LINES = 12
 PROTECTED_NAMES = frozenset({".git", ".smok"})
 
 
@@ -336,6 +340,13 @@ class Workspace:
                     f"change, and {path} has new_text{lines}. Sending it again changes "
                     "nothing. If a check still fails, it fails with this change in place."
                 )
+            if len(current.split("\n")) > QUOTED_TEXT_LINES:
+                # All of it again, with one line changed, was answered with the same edit.
+                changed = (
+                    f"old_text is not in {path} any more: an earlier edit_file call changed it."
+                )
+                if told := edit_hints.explain(path, content, old_text, new_text, opening=changed):
+                    return told
             if len(current) > QUOTED_TEXT_CHARS:
                 place = f" ({lines.strip()[3:]})" if lines else ""
                 return (
@@ -433,17 +444,20 @@ class Workspace:
         first = content.find(old_text)
         repeated = first != -1 and content.find(old_text, first + 1) != -1
         if first == -1 or repeated:
-            count = "multiple" if repeated else "no"
             hint = (
                 ""
                 if repeated
                 else self._empty_lines(path, content, old_text, new_text)
                 or self._separator_space(content, old_text, new_text)
                 or self._replaced_earlier(path, resolved, content, old_text, new_text)
+                or edit_hints.explain(path, content, old_text, new_text)
+                or f"old_text was not found in {path}, and no lines there are close to it. Read "
+                "the file again and copy the lines to change from it. Check that it is the right "
+                "file."
             )
             raise ToolError(
                 hint
-                or f"old_text must match exactly once; found {count} matches. Include more context."
+                or "old_text must match exactly once; found multiple matches. Include more context."
             )
         if old_text == new_text:
             raise ToolError("old_text and new_text are identical; no edit is needed.")

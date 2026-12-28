@@ -79,7 +79,7 @@ class Controls(Body):
     permissions: Literal["ask", "auto-edit", "full-auto"] | None = None
     budget_tokens: int | None = Field(default=None, ge=1, le=100_000_000)
     budget_usd: float | None = Field(default=None, gt=0, le=10000, allow_inf_nan=False)
-    max_iterations: int | None = Field(default=None, ge=1, le=40)
+    max_iterations: int | None = Field(default=None, ge=1, le=100)
     turn_timeout: float | None = Field(default=None, ge=1, le=86400, allow_inf_nan=False)
 
 

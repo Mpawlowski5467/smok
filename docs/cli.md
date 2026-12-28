@@ -282,7 +282,8 @@ uv run smok --context-window 32768 --max-output-tokens 4096 --max-turns 8 \
   --budget-tokens 150000 --model ollama/YOUR_INSTALLED_MODEL
 ```
 
-`--max-iterations` caps model requests per user turn, including compaction and review.
+`--max-iterations` caps model requests per user turn, including compaction and review. The
+default is 30.
 `--turn-timeout 180` adds a saved 180-second turn deadline covering routing, approvals,
 and active work. `--turn-timeout 0` clears a saved deadline. Expiry preserves partial
 work and usage and reports an incomplete turn; see [reliability](reliability.md).
