@@ -991,57 +991,6 @@ strong {
   color: var(--soft);
   overflow-wrap: anywhere;
 }
-.share-preview {
-  max-height: 340px;
-  overflow: auto;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-}
-.share-message {
-  padding: 16px 0;
-}
-.share-message + .share-message {
-  border-top: 1px solid var(--line);
-}
-.created-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  word-break: break-all;
-}
-.shared-page {
-  max-width: 808px;
-  margin: 0 auto;
-  padding: 28px 24px;
-}
-.shared-page > header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 26px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
-}
-.shared-page header img {
-  width: 34px;
-  image-rendering: pixelated;
-}
-.shared-page header strong {
-  font-size: 19px;
-}
-.shared-page header .pill {
-  margin-left: auto;
-}
-.shared-page h1 {
-  margin-bottom: 8px;
-  font-size: 24px;
-  font-weight: 600;
-}
-.shared-page > p {
-  margin-bottom: 16px;
-}
 .connection-screen {
   display: flex;
   flex-direction: column;

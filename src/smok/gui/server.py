@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import json
-import os
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -17,10 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from smok.connections.errors import NativeConnectionError
 from smok.gui.attention import attach_attention, choice, choice_path, for_page, tell_desktop
-from smok.gui.history import share_projection
 from smok.gui.service import Service
 from smok.gui.verification import load_notes, save_notes
-from smok.state import state_path, write_json
 from smok.team.worktrees import initialize_repository, repository_status
 from smok.tools.files import ToolError
 
@@ -90,11 +87,6 @@ class ContextChange(Body):
 
 class Branch(Body):
     checkpoint: int = Field(ge=1)
-
-
-class Share(Body):
-    include_tools: bool = False
-    digest: str | None = Field(default=None, max_length=64)
 
 
 class SetupCheck(Body):
@@ -196,9 +188,7 @@ def create_app(
             and request_origin != origin
         ):
             return JSONResponse({"detail": "Use this app's own browser origin."}, status_code=403)
-        public = path in {"/api/login", "/api/health"} or (
-            path.startswith("/api/shares/") and request.method == "GET"
-        )
+        public = path in {"/api/login", "/api/health"}
         if path.startswith("/api/") and not public and not authenticated(request):
             return JSONResponse(
                 {"detail": "Open the launch link to connect to Smok."}, status_code=401
@@ -522,88 +512,6 @@ def create_app(
             raise HTTPException(
                 409, "Credential migration could not finish. Reopen Settings and retry."
             ) from exc
-
-    def projection(identifier, include_tools):
-        result = share_projection(service.view(identifier), include_tools=include_tools)
-        # Redact configured key values too; the human preview still covers arbitrary secrets.
-        secret_names = {item["name"] for item in service.config.view()["secrets"]}
-        values = {os.getenv(name) for name in secret_names} - {None, ""}
-
-        def redact(text):
-            for secret in sorted(values, key=len, reverse=True):
-                text = text.replace(secret, "[REDACTED]")
-            return text
-
-        result["title"] = redact(result["title"])
-        for message in result["messages"]:
-            for block in message["content"]:
-                for key in ("text", "content", "arguments", "name"):
-                    if key in block:
-                        block[key] = redact(block[key])
-        serialized = json.dumps(result, ensure_ascii=False)
-        return result, hashlib.sha256(serialized.encode()).hexdigest()
-
-    @app.post("/api/sessions/{identifier}/share-preview")
-    async def preview_share(identifier: str, body: Share):
-        snapshot, digest = projection(identifier, body.include_tools)
-        return {"snapshot": snapshot, "digest": digest}
-
-    @app.post("/api/sessions/{identifier}/shares")
-    async def create_share(identifier: str, body: Share):
-        snapshot, digest = projection(identifier, body.include_tools)
-        if body.digest != digest:
-            raise ValueError("The transcript changed. Preview it again before sharing.")
-        key = secrets.token_urlsafe(24)
-        snapshot.update(expires=time.time() + 7 * 86400)
-        write_json(state_path(service.root, "shares", key + ".json"), snapshot)
-        return {"id": key, "url": origin + "/share/" + key, "expires": snapshot["expires"]}
-
-    def share_path(key):
-        if len(key) != 32 or not all(c.isalnum() or c in "_-" for c in key):
-            raise HTTPException(404, "Share unavailable.")
-        return state_path(service.root, "shares", key + ".json")
-
-    @app.get("/api/shares/{key}")
-    async def read_share(key: str):
-        data = json.loads(share_path(key).read_text())
-        if data["expires"] < time.time():
-            raise HTTPException(410, "This share has expired.")
-        return data
-
-    @app.delete("/api/shares/{key}")
-    async def revoke_share(key: str):
-        share_path(key).unlink(missing_ok=True)
-        return {"revoked": True}
-
-    @app.get("/api/shares")
-    async def list_shares():
-        directory = state_path(service.root, "shares")
-        rows = []
-        if directory.exists():
-            for path in sorted(directory.glob("*.json")):
-                # A stray or damaged file must not hide every valid share.
-                try:
-                    value = json.loads(share_path(path.stem).read_text())
-                    title, expires = value["title"], value["expires"]
-                    if not isinstance(title, str) or type(expires) not in {int, float}:
-                        continue
-                except (HTTPException, OSError, ValueError, KeyError, TypeError):
-                    continue
-                if expires < time.time():
-                    # An expired snapshot can no longer be opened; do not keep its transcript.
-                    path.unlink(missing_ok=True)
-                    continue
-                rows.append(
-                    {
-                        "id": path.stem,
-                        "title": title,
-                        "expires": expires,
-                        "url": origin + "/share/" + path.stem,
-                    }
-                )
-                if len(rows) == 100:
-                    break
-        return rows
 
     @app.websocket("/api/sessions/{identifier}/events")
     async def events(socket: WebSocket, identifier: str):

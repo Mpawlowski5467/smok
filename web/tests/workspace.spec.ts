@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
-import { addModel, fromTaskMenu, newTask } from './support/frame';
+import { addModel, newTask } from './support/frame';
 import { closeReview, openReview } from './support/review';
 import {
   closeSettings,
@@ -30,10 +30,7 @@ test.afterEach(async ({ page }) => {
   }
 });
 
-test('chat streams, diff approval survives reconnect, context, settings, and read-only share', async ({
-  page,
-  context,
-}) => {
+test('chat streams, diff approval survives reconnect, context, and settings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/#token=browser-test');
@@ -137,22 +134,6 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await expect(model.getByLabel('Tool set', { exact: true })).toHaveValue('coding');
   await expect(model.getByLabel('Edits', { exact: true })).toHaveValue('exact');
   await closeSettings(page);
-  await fromTaskMenu(page, 'Share a read-only copy');
-  await page.getByRole('button', { name: 'Show me the text', exact: true }).click();
-  await page.getByRole('button', { name: 'Create the link', exact: true }).click();
-  const link = await page.locator('.created-link a').getAttribute('href');
-  expect(link).toBeTruthy();
-  const shared = await context.newPage();
-  await shared.goto(link!);
-  await expect(shared.getByText('Read only', { exact: true })).toBeVisible();
-  await expect(shared.getByRole('textbox')).toHaveCount(0);
-  await expect(shared.getByText('The workspace is ready.', { exact: true }).last()).toBeVisible();
-  await shared.close();
-  await page
-    .getByRole('button', { name: /^Remove the link to / })
-    .last()
-    .click();
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   const review = await openReview(page, 'Changes');
   await expect(review.locator('.file-change')).toContainText('hello.py');
   await expect(

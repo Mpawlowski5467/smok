@@ -7,7 +7,7 @@ from dataclasses import replace
 import httpx
 import pytest
 
-from smok.gui.history import append_event, journal_view, share_projection
+from smok.gui.history import append_event, journal_view
 from smok.journal import Journal
 from smok.loop import Agent
 from smok.models.base import ModelError
@@ -208,7 +208,7 @@ async def test_thinking_survives_local_history_but_not_answer_handoff_or_share(t
     journal.close()
     view = journal_view(tmp_path, journal.id)
     assert any(event["type"] == "reasoning_delta" for event in view["events"])
-    assert "Considering the input." not in json.dumps(share_projection(view))
+    assert "Considering the input." not in json.dumps(view["state"]["messages"])
 
 
 def test_reasoning_history_coalesces_by_kind_and_worker_without_evicting_actions():

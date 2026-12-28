@@ -16,6 +16,9 @@ merged by hand and the interface is built again.
   repositories. Nothing else in Smok used it.
 - **Dictation**: the operating system's own works in the message box. The macOS app no
   longer asks for the microphone or speech recognition.
+- **Read-only sharing**: its links opened only on the same computer, so there was nobody
+  to share with. Existing links stop working. `smok --cleanup` still lists the copies in
+  `.smok/shares` that have expired.
 
 ## Notifications for waiting approvals — 27 December 2026
 

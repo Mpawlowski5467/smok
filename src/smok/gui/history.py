@@ -317,24 +317,3 @@ def journal_view(root, identifier, *, checkpoint=None, private=False, window=400
         "truncated_events": count > window
         or bool(next(Journal.records(path))[0]["data"].get("segment")),
     }
-
-
-def share_projection(view, *, include_tools=False):
-    # Sharing is deliberately an explicit text export. No image bytes, keys, pins,
-    # workspace paths, approval grants, raw events, or artifact URLs are exported.
-    messages = []
-    for message in (view.get("state") or {}).get("messages", []):
-        blocks = []
-        for b in message["content"]:
-            if b["type"] == "text":
-                blocks.append({"type": "text", "text": b["text"]})
-            elif b["type"] == "image":
-                blocks.append({"type": "text", "text": "[Image omitted from share]"})
-            elif include_tools and b["type"] in {"tool_call", "tool_result"}:
-                blocks.append(b)
-        if blocks:
-            messages.append({"role": message["role"], "content": blocks})
-    result = {"title": view["title"], "messages": messages, "read_only": True}
-    if len(json.dumps(result).encode()) > 2_000_000:
-        raise ValueError("Share exceeds 2 MB; shorten the session first.")
-    return result

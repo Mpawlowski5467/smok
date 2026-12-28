@@ -368,7 +368,7 @@ uv run smok -C /path/to/repo --cleanup-apply --older-than 7
 | --- | --- |
 | Tool-output archives (`.smok/outputs/*.txt`) | Last modified more than `--older-than DAYS` ago |
 | Team-run folders (`.smok/team/runs/*`) | Folder last modified more than `--older-than DAYS` ago |
-| Share snapshots (`.smok/shares/*.json`) | Their expiry time has passed, regardless of `--older-than` |
+| Copies left by the [removed](current-status.md#features-removed--28-december-2026) sharing feature (`.smok/shares/*.json`) | Their expiry time has passed, regardless of `--older-than` |
 
 `--older-than` takes a whole number of days from 0 to 3650 and defaults to 30. The
 listing gives a count and size for each kind. Worktrees inside a removed team run are

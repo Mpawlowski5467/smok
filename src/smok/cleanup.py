@@ -71,6 +71,7 @@ def plan(root, *, days=30, now=None):
     consider("tool output", state_path(root, "outputs"), "*.txt")
     consider("team run", state_path(root, "team", "runs"), "*")
     rows.extend(_snapshot_refs(root, cutoff))
+    # Earlier versions could share a read-only copy; nothing opens these any more.
     shares = state_path(root, "shares")
     if shares.is_dir() and not shares.is_symlink():
         import json

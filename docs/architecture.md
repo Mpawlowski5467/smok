@@ -279,8 +279,7 @@ file revision data so segment rotation cannot hide an update with the same recor
 The server binds only 127.0.0.1. A per-launch fragment token bootstraps an HttpOnly,
 SameSite cookie with an origin-specific name. Host and Origin checks apply to
 HTTP/WebSocket requests; there is no wildcard CORS, external script loading, or native
-shell/file IPC grant. Read-only
-share capabilities expose frozen, reviewed text projections, never live session APIs.
+shell/file IPC grant. Only signing in and a health check answer without that cookie.
 Configuration edits validate replacement models/extensions before writing, reject
 stale browser revisions, and serialize with session lifecycle and actions. Failed writes
 attempt rollback and report incomplete recovery. Model source/override metadata and
@@ -301,8 +300,7 @@ Images are decoded and format/dimension/size checked before entering history.
 Adapters emit native base64 image blocks; local estimates account for pixels rather
 than base64 prose. Text compaction, oracle handoffs, and replay omit image bytes with
 an explicit marker. Read-only shadow runs are skipped for new image input. PNG/JPEG/
-WebP data is retained as private blobs referenced by journal records; it is excluded
-from share projections.
+WebP data is retained as private blobs referenced by journal records.
 
 ## Extension boundary
 

@@ -190,7 +190,7 @@ the top of the conversation, and the list is grouped by what matters first:
   reasoning notes. Compatible endpoints and Ollama can expose plaintext reasoning;
   Responses models can expose summaries when a supported reasoning effort is configured.
   Connected CLI models show their observed activity without a reasoning stream. Notes
-  remain separate from the answer and shared transcripts; encrypted continuation data and
+  remain separate from the answer; encrypted continuation data and
   signatures are never displayed.
 - When the work ends, a box says what came of it: how many files changed, whether the
   checks passed on the files as they are now, and what you can do next, such as **See the
@@ -399,7 +399,7 @@ edits are checked before saving. If notes from an older version are visible in t
 current browser, the panel imports them only into a never-saved checklist and removes
 the browser copy only after the workspace save succeeds.
 Browser notes from an inaccessible old origin cannot be recovered automatically.
-Acceptance notes are not automated validation or shared transcript data.
+Acceptance notes are not automated validation.
 
 ### Commit, push and open a pull request
 
@@ -570,21 +570,6 @@ Journeys are limited to 20 actions, 120 seconds overall, a 1280×720 viewport an
 bounded output. Comparing two URLs repeats the sequence from a new context for
 each; it does not compare two revisions unless you start those revisions separately.
 
-## Read-only sharing
-
-**… → Share a read-only copy → Show me the text** shows the exact text before **Create
-the link**. The steps and what they returned are optional. Images, settings, pins, permission grants,
-and artifact URLs are omitted; configured key values are redacted. Review other project
-secrets yourself—automatic redaction is not a general secret detector. The server checks
-that the preview digest still matches before creating the immutable snapshot.
-
-Links use random read-only capabilities, expire after seven days, and can be revoked
-in the share dialog. They grant no session actions, files, tools, or settings access.
-Links work on this computer while its local server runs; they are not public hosting.
-The port must match the active server. A new native launch may use another port;
-reopen Share to obtain current links. Starting another authenticated browser tab does
-not make a shared page editable.
-
 ## Development and checks
 
 ```sh
@@ -601,7 +586,7 @@ uv run ruff format --check .
 
 Browser tests start a disposable server with a deterministic model, never a paid API.
 They cover the visible diff lines, reconnect, always-allow rules, pinning, settings,
-sharing/revocation, branching, mobile layout, and image attachment.
+branching, mobile layout, and image attachment.
 On macOS they use installed Chrome; set `SMOK_BROWSER` to another executable, or use
 Playwright's bundled Chromium on Linux. No user browser profile is used.
 

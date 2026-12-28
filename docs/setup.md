@@ -84,8 +84,8 @@ Common fixes:
 | Frontend assets missing | Reinstall the wheel or run `npm --prefix web run build` in a checkout. |
 | Docker configured | Check its daemon and installed image separately; setup checks do not start Docker. |
 
-The [GUI guide](gui.md) explains approvals, sessions, key storage, sharing, and
-desktop prerequisites. OS credential storage is optional: install it with
+The [GUI guide](gui.md) explains approvals, sessions, key storage and desktop
+prerequisites. OS credential storage is optional: install it with
 `uv sync --extra credentials`, then choose **Move saved keys there** in **Settings →
 Accounts and keys**. Migration verifies stored values before clearing the local key
 file. After opting in, unavailable or locked OS storage causes an error; there is no

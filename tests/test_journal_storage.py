@@ -10,7 +10,7 @@ from test_phase3_context import SUMMARIZED
 from test_phase3_sessions import create_agent
 
 import smok.journal as journal_module
-from smok.gui.history import journal_view, share_projection
+from smok.gui.history import journal_view
 from smok.images import Image
 from smok.journal import Journal
 from smok.team.lab import replay_source
@@ -50,7 +50,6 @@ def test_journal_deduplicates_images_and_hydrates_resume_and_history(tmp_path):
     view = journal_view(tmp_path, journal.id)
     assert view["state"] == state
     assert view["events"][1]["data"]["images"][0]["data"] == picture.data
-    assert picture.data not in json.dumps(share_projection(view))
     journal.close()
     resumed = Journal(tmp_path, resume=journal.id)
     assert resumed.loaded == state

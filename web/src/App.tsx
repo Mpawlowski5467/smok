@@ -22,7 +22,6 @@ import {
   NotebookText,
   Plus,
   Search,
-  Share2,
   ShieldCheck,
   SlidersHorizontal,
   SquareTerminal,
@@ -33,12 +32,6 @@ import { Button } from './components/ui/button';
 import { Dialog } from './components/ui/dialog';
 const SettingsPage = lazy(() =>
   import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-);
-const ShareDialog = lazy(() =>
-  import('./components/Share').then((m) => ({ default: m.ShareDialog })),
-);
-const SharedSession = lazy(() =>
-  import('./components/Share').then((m) => ({ default: m.SharedSession })),
 );
 const Workflows = lazy(() =>
   import('./components/Workflows').then((m) => ({ default: m.Workflows })),
@@ -136,7 +129,6 @@ const onResize = (changed: () => void) => {
 };
 
 export default function App() {
-  const share = location.pathname.match(/^\/share\/([\w-]+)$/);
   return (
     <Suspense
       fallback={
@@ -145,7 +137,7 @@ export default function App() {
         </div>
       }
     >
-      {share ? <SharedSession id={share[1]} /> : <WorkspaceApp />}
+      <WorkspaceApp />
     </Suspense>
   );
 }
@@ -1267,14 +1259,6 @@ function WorkspaceApp() {
   };
   const taskActions: MenuItem[] = [
     {
-      id: 'share',
-      icon: <Share2 size={18} />,
-      title: 'Share a read-only copy',
-      note: 'You see the exact text first',
-      disabled: fresh || !!view?.busy,
-      run: () => setModal('share'),
-    },
-    {
       id: 'terminal',
       icon: <SquareTerminal size={18} />,
       title: 'Continue in the terminal',
@@ -1911,9 +1895,6 @@ function WorkspaceApp() {
                 </Button>
               </div>
             </Dialog>
-          )}
-          {modal === 'share' && (
-            <ShareDialog id={selected} onClose={() => setModal('')} onError={report} />
           )}
           {modal === 'tools' && view && (
             <Workflows view={view} start={tool} onClose={() => setModal('')} run={run} />

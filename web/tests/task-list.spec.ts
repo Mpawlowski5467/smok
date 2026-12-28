@@ -46,7 +46,7 @@ test('the task moves through the groups as it works, asks and ends', async ({ pa
   await expect(row).toHaveAttribute('aria-current', 'page');
 });
 
-test('the menu beside the title shares, releases and deletes the task', async ({ page }) => {
+test('the menu beside the title releases and deletes the task', async ({ page }) => {
   await liveSession(page);
   const id = await page.locator('.session-row.selected').getAttribute('data-session-id');
   const menu = page.getByRole('button', { name: 'More about this task', exact: true });
@@ -54,11 +54,11 @@ test('the menu beside the title shares, releases and deletes the task', async ({
   await menu.focus();
   await page.keyboard.press('Enter');
   const entries = page.getByRole('menu').getByRole('menuitem');
-  await expect(entries).toHaveCount(4);
+  await expect(entries).toHaveCount(3);
   await expect(page.locator('[role="menuitem"]:not(:disabled)').first()).toBeFocused();
-  // Nothing has been said yet, so there is nothing to share or to go back to.
+  // Nothing has been said yet, so there is nothing to continue or to go back to.
   await expect(
-    page.getByRole('menuitem', { name: 'Share a read-only copy', exact: true }),
+    page.getByRole('menuitem', { name: 'Continue in the terminal', exact: true }),
   ).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
