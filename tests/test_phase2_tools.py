@@ -231,11 +231,11 @@ def test_edit_names_the_space_copied_from_the_line_number_separator(tmp_path):
     # A replacement that is already indented as the file is stays out of the advice.
     with pytest.raises(ToolError, match=r"from every line of old_text\.$"):
         workspace.prepare_edit("a.py", copied, "    def pick(self):\n        return 3\n")
-    # Other misses keep the general answer: absent text, or text ambiguous once trimmed.
-    with pytest.raises(ToolError, match="found no matches"):
-        workspace.prepare_edit("a.py", "     def absent(self):", "x")
-    with pytest.raises(ToolError, match="found no matches"):
-        workspace.prepare_edit("a.py", "         return", "x")
+    # Other misses do not get it: absent text, or text ambiguous once trimmed.
+    for other in ("     def absent(self):", "         return"):
+        with pytest.raises(ToolError) as refused:
+            workspace.prepare_edit("a.py", other, "x")
+        assert "one leading space" not in str(refused.value)
     corrected = "    def pick(self):\n        return 1\n"
     edit = workspace.prepare_edit("a.py", corrected, corrected.replace("1", "3"))
     assert "        return 3\n" in edit.content
@@ -273,13 +273,12 @@ def test_edit_names_spaces_on_the_empty_lines_of_old_text(tmp_path):
         "In a.py, one of them holds other spaces or tabs than in old_text. Send the edit again "
         "with a shorter old_text that leaves the empty lines out."
     )
-    # Other misses keep the general answer: absent text, ambiguous text, nothing but spaces.
+    # Other misses do not get it: absent text, ambiguous text, nothing but spaces.
     (tmp_path / "twice").write_text("a\n\nb\n\na\n\nb\n")
     workspace.read_file("twice")
-    general = "old_text must match exactly once; found no matches. Include more context."
-    assert refusal("absent\n \nKeeps") == refusal(" \n ") == general
-    assert refusal("Keeps track.\n \nThe end.") == general
-    assert refusal("a\n \nb", path="twice") == general
+    others = [refusal("absent\n \nKeeps"), refusal(" \n "), refusal("a\n \nb", path="twice")]
+    others.append(refusal("Keeps track.\n \nThe end."))
+    assert not any("only in its empty lines" in other for other in others)
     fixed = workspace.prepare_edit("README.md", text, text + "\nMore.\n")
     assert fixed.content == text + "\nMore.\n"
 
@@ -315,8 +314,8 @@ def test_edit_says_what_an_earlier_edit_put_in_place_of_old_text(tmp_path):
     workspace.apply_write(edit("\n\ndef hold():\n    return 2\n", ""))
     with pytest.raises(ToolError, match="an earlier edit_file call removed it"):
         edit("\n\ndef hold():\n    return 2\n", "x")
-    # Text that was never there keeps the general answer.
-    with pytest.raises(ToolError, match="found no matches"):
+    # Text that was never there gets another answer.
+    with pytest.raises(ToolError, match="no lines there are close to it"):
         edit("    return 3\n", "x")
     # A block the size of a whole function is quoted.
     function = "".join(f"    step_{number} = {number}\n" for number in range(100))
@@ -332,12 +331,193 @@ def test_edit_says_what_an_earlier_edit_put_in_place_of_old_text(tmp_path):
     assert "line_7" not in str(refused.value)
     # A whole-file write starts over, and so does a change made outside the tools.
     workspace.apply_write(workspace.prepare_write("a.py", "def pick():\n    return 0\n"))
-    with pytest.raises(ToolError, match="found no matches"):
+    with pytest.raises(ToolError, match="was not found in a.py"):
         edit("    return 1\n", "x")
     workspace.apply_write(edit("    return 0\n", "    return 5\n"))
     (tmp_path / "a.py").write_text("def pick():\n    return 6\n")
-    with pytest.raises(ToolError, match="found no matches"):
+    with pytest.raises(ToolError, match="was not found in a.py"):
         edit("    return 0\n", "x")
+
+
+README = """# Rides
+
+A log of bike rides on the command line.
+
+    python3 -m rides list
+    python3 -m rides service road
+
+The rides are kept in a CSV file.
+"""
+
+
+def refusal(root, old, new="x", *, text=README):
+    """What edit_file answers when old_text is not in the file."""
+    (root / "a.txt").write_bytes(text.encode())
+    workspace = Workspace(root)
+    workspace.read_file("a.txt")
+    with pytest.raises(ToolError) as refused:
+        workspace.prepare_edit("a.txt", old, new)
+    message = str(refused.value)
+    # The edits it offers must fit, each on its own and all of them one after the other.
+    for line in message.splitlines():
+        if line.startswith("{"):
+            edit = json.loads(line)
+            assert edit["path"] == "a.txt"
+            workspace.apply_write(workspace.prepare_edit(**edit))
+    return message, (root / "a.txt").read_text()
+
+
+def test_edit_names_the_line_that_differs_and_offers_the_change_alone(tmp_path):
+    # What a real model sent 23 times: the whole file without the empty line under its title.
+    sent = README.replace("# Rides\n\n", "# Rides\n")
+    message, text = refusal(tmp_path, sent, sent.replace("    python3 -m rides service road\n", ""))
+    assert message == (
+        "old_text was not found in a.txt. The closest place is lines 1-8. It differs from "
+        "old_text:\n"
+        "- old_text leaves out line 2 of the file, which is empty.\n"
+        "The same change as a shorter edit that matches the file. Send this instead:\n"
+        '{"path": "a.txt", "old_text": "    python3 -m rides service road\\n", "new_text": ""}'
+    )
+    assert text == README.replace("    python3 -m rides service road\n", "")
+    # Its next idea put the empty line back as well. The file has that one already.
+    fixed = README.replace("    python3 -m rides service road\n", "")
+    assert refusal(tmp_path, sent, fixed)[1] == fixed
+
+
+def test_edit_offers_several_places_and_only_whole_lines(tmp_path):
+    code = """import sys
+from rides.log import Ride, read_rides
+from rides.stats import summary
+
+
+def main(args):
+    rides = read_rides(args.file)
+    if args.command == "month":
+        print(summary(rides))
+    return 0
+"""
+    sent = code.replace(
+        "import sys\nfrom rides.log import Ride, read_rides", "from rides.log import Ride"
+    )
+    asked = code.replace("import sys\n", "").replace("import summary", "import best, summary")
+    asked = asked.replace(
+        "    return 0", '    if args.command == "best":\n        print(best(rides))\n    return 0'
+    )
+    message, text = refusal(tmp_path, sent, asked, text=code)
+    assert "Send these instead:" in message
+    assert text == code.replace("import summary", "import best, summary").replace(
+        "    return 0", '    if args.command == "best":\n        print(best(rides))\n    return 0'
+    )
+    # Two spaces instead of four are part of the right line, but not the line.
+    message, _ = refusal(
+        tmp_path,
+        "def f():\n  return 1\n",
+        "def f():\n  return 9\n",
+        text="def f():\n    return 1\n",
+    )
+    assert (
+        "- Line 2 of the file, `return 1`, starts with 4 spaces, and in old_text with 2." in message
+    )
+    assert "Send a shorter edit: only the lines that change" in message and "{" not in message
+
+
+def test_edit_never_offers_a_change_in_another_place(tmp_path):
+    # The line it wants to change is no longer in pick, but there is one like it in hold.
+    code = "def pick(rows):\n    rows.sort()\n    return 5\n\n\ndef hold(rows):\n    return 1\n"
+    sent = "def pick(rows):\n    rows.sort()\n    return 1\n"
+    message, text = refusal(tmp_path, sent, sent.replace("return 1", "return 2"), text=code)
+    assert "Line 3 of the file is `    return 5`, and old_text has `    return 1`." in message
+    assert "{" not in message and text == code
+
+
+def test_edit_shows_where_a_long_line_differs(tmp_path):
+    line = "The rides are kept in one file with a line for each of them, " * 5
+    message, _ = refusal(tmp_path, line + "in kilometres.", text=line + "in miles.\n")
+    assert "for each of them, in miles.`, and old_text has `…" in message
+    assert "in kilometres.`." in message and len(message) < 400
+
+
+@pytest.mark.parametrize(
+    ("text", "sent", "told"),
+    [
+        (
+            "a = 1\nb = 2\nc = 3\n",
+            "a = 1\nb = 5\nc = 3\n",
+            "Line 2 of the file is `b = 2`, and old_text has `b = 5`.",
+        ),
+        (
+            "a = 1\nb = 2\n",
+            "a = 1\nb = 2\nc = 3\n",
+            "old_text has `c = 3` after `b = 2`, and the file does not.",
+        ),
+        (
+            "a = 1\nb = 2\n",
+            "import os\na = 1\nb = 2\n",
+            "old_text has `import os` at its start, and the file does not.",
+        ),
+        (
+            "a\nb\nc\nd\ne\nf\n",
+            "a\nb\ne\nf\n",
+            "old_text leaves out lines 3-4 of the file (from `c` to `d`).",
+        ),
+        (
+            "a\n\nb\n\na\n\nb\n",
+            "a\n \nb\n",
+            "Line 2 of the file is empty, and in old_text it has spaces.",
+        ),
+        (
+            "value = compute(77, 539)\n",
+            "value = compute(77, 5)\n",
+            "Line 1 of the file is `value = compute(77, 539)`",
+        ),
+        (
+            "a = 1\r\nb = 2\r\n",
+            "a = 1\nb = 2\n",
+            "the file ends them with \\r\\n, and old_text with \\n.",
+        ),
+        (
+            README,
+            "class Ledger:\n    pass\n",
+            "no lines there are close to it. Read the file again",
+        ),
+        ("", "abc", "no lines there are close to it."),
+    ],
+)
+def test_edit_says_how_old_text_differs(tmp_path, text, sent, told):
+    assert told in refusal(tmp_path, sent, text=text)[0]
+
+
+def test_edit_names_at_most_four_differences_of_a_long_text(tmp_path):
+    text = "".join(f"value_{number} = {number}\n" for number in range(40))
+    sent = text
+    for number in range(5, 40, 5):
+        sent = sent.replace(f"= {number}\n", f"= {number}0\n")
+    message, _ = refusal(tmp_path, sent, text=text)
+    assert message.count("\n- Line") == 4 and "\n- and 3 more places.\n" in message
+    # Nothing is compared line by line in a very large file.
+    huge = "x = 1\n" * 5001
+    assert "no lines there are close" in refusal(tmp_path, "x = 1\ny = 2\n", text=huge)[0]
+
+
+def test_edit_describes_a_long_place_that_an_earlier_edit_changed(tmp_path):
+    lines = [f"value_{number} = {number}\n" for number in range(30)]
+    (tmp_path / "a.py").write_text("".join(lines))
+    workspace = Workspace(tmp_path)
+    workspace.read_file("a.py")
+    workspace.apply_write(workspace.prepare_edit("a.py", lines[7], ""))
+    # The whole file from before that edit, to change a line further down.
+    with pytest.raises(ToolError) as refused:
+        workspace.prepare_edit(
+            "a.py", "".join(lines), "".join([*lines[:20], "new = 0\n", *lines[21:]])
+        )
+    message = str(refused.value)
+    assert message.startswith(
+        "old_text is not in a.py any more: an earlier edit_file call changed it. The closest "
+        "place is lines 1-29. It differs from old_text:\n"
+        "- old_text has `value_7 = 7` after `value_6 = 6`, and the file does not.\n"
+    )
+    assert '{"path": "a.py", "old_text": "value_20 = 20\\n", "new_text": "new = 0\\n"}' in message
+    assert "value_12" not in message
 
 
 def test_large_file_range_stays_bounded_and_detects_changes_outside_range(tmp_path):

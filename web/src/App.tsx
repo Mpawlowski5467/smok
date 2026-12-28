@@ -1568,7 +1568,7 @@ function WorkspaceApp() {
                     busy={!!view?.busy && connection === 'Connected'}
                     onRetry={view?.owned && !view.busy ? retry : undefined}
                     stepLimit={view?.limits?.max_iterations}
-                    onRaiseLimit={view?.limits?.max_iterations < 40 ? raiseStepLimit : undefined}
+                    onRaiseLimit={view?.limits?.max_iterations < 100 ? raiseStepLimit : undefined}
                     onChooseModel={chooseAnotherModel}
                     onEditBranch={view?.owned ? editAndBranch : undefined}
                     branchable={branchable}
@@ -2031,7 +2031,7 @@ function Budget({
 }) {
   const [tokens, setTokens] = useState(String(limits?.budget_tokens ?? '')),
     [dollars, setDollars] = useState(String(limits?.budget_usd ?? '')),
-    [iterations, setIterations] = useState(String(limits?.max_iterations ?? 12)),
+    [iterations, setIterations] = useState(String(limits?.max_iterations ?? 30)),
     [turnTimeout, setTurnTimeout] = useState(String(limits?.turn_timeout ?? '')),
     [saving, setSaving] = useState(false);
   const submit = async (event: FormEvent) => {
@@ -2085,7 +2085,7 @@ function Budget({
           <input
             type="number"
             min="1"
-            max="40"
+            max="100"
             autoFocus={forSteps}
             onFocus={(e) => e.target.select()}
             disabled={saving}

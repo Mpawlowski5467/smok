@@ -78,6 +78,31 @@ request was tested with a stand-in for `gh`; against GitHub itself, only finding
 existing one was tried. Not tried: a push over the network, a signing key that asks for a
 passphrase, Windows, and the desktop app. It works with github.com only.
 
+## Refused edits, cleared reads and the step limit — 27 December 2026
+
+Three faults from a trial of the app with `gemma4:26b`:
+
+- An edit whose `old_text` is not in the file was answered with "Include more context", and
+  the model sent the same text again: 65 refusals for 12 different edits. The answer now
+  names the lines that differ and offers the change as small edits that match. Continued
+  from five of those moments, twice each, an edit was applied in 7 of 10 against 1 of 10,
+  and was right in 5 against 1. Where several small edits are needed it is still right only
+  about half of the time. See the [architecture guide](architecture.md#context-persistence-and-budgets).
+- A file that was read, cleared from the conversation to save room, and read again counted
+  as not read, so 13 edits were refused for no reason. A later read that is still in the
+  conversation now counts.
+- A message had 12 steps, and could have 40. It now starts with 30, in the app and in the
+  terminal, and can have 100. Of 2,138 recorded messages that finished, 130 needed more
+  than 12.
+
+Two whole tasks of the trial were then given to both versions, twice each. The new one
+finished all four with an answer, after 10 to 17 steps; the old one reached its limit of 12
+in three. The work itself was not better: one of four was fully right with either. In one of
+the new ones the model forgot an import and said that the command was done, although it
+stopped with an error. In another it wrote no tests, and said so. In the third, the script
+that stood in for the person turned a command down. More steps let a model finish; they do
+not make it check its work.
+
 ## First run — 26 December 2026
 
 The CLI no longer starts on a model that may not be installed. With no model chosen, it

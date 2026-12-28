@@ -102,7 +102,6 @@ class Session:
                 checkpoints=Checkpoints(root),
                 journal=self.journal,
                 budget=RunBudget(),
-                max_iterations=12,
             )
             if saved:
                 self.agent.restore(saved)

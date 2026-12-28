@@ -86,6 +86,9 @@ REFUSED_BEFORE = (
     "Permission denied by the user, who turned this down already. Nothing was changed or run. "
     "Do not retry this action without user direction."
 )
+# Model requests for one message. With 12, one in four messages of a trial stopped before its
+# last step, one of them with only its check left.
+STEP_LIMIT = 30
 # Lookups with no side effects on the workspace, approvals, or one another.
 PARALLEL_READS = LOOKUPS
 
@@ -110,7 +113,7 @@ class Agent:
         tools: ToolRegistry,
         *,
         approver: Approver = deny,
-        max_iterations: int = 12,
+        max_iterations: int = STEP_LIMIT,
         policy: PermissionPolicy | None = None,
         checkpoints: Checkpoints | None = None,
         self_check: bool = True,
@@ -991,11 +994,15 @@ class Agent:
         if not cleared:
             return None
         self.messages = messages
-        for path in reads:
-            # The content is gone from context: the next read must return it in full,
-            # and an edit must be preceded by that fresh read.
+        workspace = self.tools.workspace
+        for path, read_again in reads.items():
             with contextlib.suppress(ToolError, OSError, ValueError):
-                self.tools.workspace.read_hashes.pop(self.tools.workspace.resolve(path), None)
+                resolved = workspace.resolve(path)
+                # Some of the text is gone from context, so the next read must return it in
+                # full. Unless a later read is still there, an edit must wait for that read.
+                workspace.read_views.pop(resolved, None)
+                if not read_again:
+                    workspace.read_hashes.pop(resolved, None)
         self.save()
         return Event(
             "context_pruned",

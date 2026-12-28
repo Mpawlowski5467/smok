@@ -302,18 +302,18 @@ test('a message that ran out of steps leads to where the limit is set', async ({
   session.emit('text_delta', { text: 'I looked at some of it.' });
   session.finish('iteration_limit');
   const end = page.locator('.turn-end');
-  await expect(end).toContainText('The limit is 12 now.');
+  await expect(end).toContainText('The limit is 30 now.');
   await end.getByRole('button', { name: 'Raise the limit…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Limits for this task' });
   const steps = dialog.getByLabel('Steps for one message');
-  await expect(steps).toHaveValue('12');
+  await expect(steps).toHaveValue('30');
   // It is what the window was opened for, so typing replaces it at once.
   await expect(steps).toBeFocused();
-  await page.keyboard.type('30');
-  await expect(steps).toHaveValue('30');
+  await page.keyboard.type('60');
+  await expect(steps).toHaveValue('60');
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
-  await expect(end).toContainText('The limit is 30 now.');
+  await expect(end).toContainText('The limit is 60 now.');
 });
 
 test('on a phone the tasks, the conversation and Review take turns', async ({ page }) => {

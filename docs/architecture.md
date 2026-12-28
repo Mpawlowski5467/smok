@@ -367,10 +367,11 @@ limit, the loop first calls `Context.prune`, which makes no model request. In ex
 older than the last `keep_recent` groups, each tool result over 1,500 characters is
 replaced by its first 300 characters, a note with the original length, and a
 `read_output` reference to the full text. The loop emits `context_pruned` with the
-number of cleared results and the before/after estimates. Read records for files whose
-`read_file` result was cleared are dropped, so the next read returns the content again
-and an edit requires that fresh read. A summary request is spent only when nothing is
-left to clear and the context is still over the threshold.
+number of cleared results and the before/after estimates. The next read of a file whose
+`read_file` result was cleared returns the content again. An edit of it requires that
+fresh read, unless a later read of the file is still in the conversation. A summary
+request is spent only when nothing is left to clear and the context is still over the
+threshold.
 
 A model response made only of read-only lookups (`read_file`, `list_dir`, `grep`,
 `glob`, `read_output`, `repo_map`) runs them concurrently and returns the results in
@@ -592,6 +593,25 @@ conversation already held refused edits, it still took two or three refusals. Sh
 empty line as `2 |`, without the space, was tried and dropped: the model then left the
 empty line out, and 2 of 3 continuations from the first message ended at the step limit.
 This is one task with one model.
+
+Any other `old_text` that is close to a place in the file gets an answer that names that
+place and up to four differences: lines it leaves out, lines the file does not have, a
+line that reads otherwise, or one that starts with another number of spaces
+(`src/smok/tools/edit_hints.py`). If the change from `old_text` to `new_text` can be made
+at that place with at most four edits of whole lines, each found exactly once in the file,
+the answer holds them as ready arguments. Smok does not apply them itself. The model sends
+them, and they are checked and approved like any other edit. Files over 5,000 lines and
+edits over 400 are not compared.
+
+In the fifth trial of the app, on 2026-12-27, 65 edits were refused, for 12 different
+mistakes: the model kept sending the same text. Five of those moments were continued with
+`gemma4:26b`, twice each for up to four replies. With the new answer an edit was applied in
+7 of 10 and right in 5; with "Include more context" it was 1 and 1. When one small edit was
+offered the model sent it in 4 of 4, when three or four were offered it was right in 1 of 4.
+Asking for those one after another was tried for up to seven replies and made no difference:
+4 of 6, against 3 of 6 for all at once. The code in the first comparison also told the model
+that it had sent the same edit before, which this version does not. This is one project and
+one model.
 
 `edit_file` also says what its own earlier edit put in place of the text it is asked
 for. Of the 126 edits that found no match in the 24 sessions recorded that day, 54 asked
