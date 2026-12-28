@@ -8,9 +8,6 @@
 .composer:focus-within {
   border-color: var(--soft);
 }
-.composer.listening {
-  border-color: var(--ink);
-}
 .composer textarea {
   display: block;
   width: 100%;

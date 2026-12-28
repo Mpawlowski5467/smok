@@ -521,7 +521,7 @@ The API returns only configured/saved status. Environment keys also work. Removi
 a saved key restores any environment value present before it was loaded. Settings changes
 apply between turns; model-profile and key changes also apply to subsequent CLI starts.
 
-## Images and voice
+## Images
 
 Attach or drop up to four still PNG/JPEG/WebP files, at most 2 MiB each, 4096 pixels
 per dimension and 16 megapixels. Retained image context is capped at 6 MiB. The server
@@ -536,13 +536,8 @@ billing formulas. Text handoffs and oracle evidence omit image bytes with a mark
 New image input skips text-only shadow comparisons. Images are not silently forwarded
 to delegated text-only workers or reconstructed by session replay.
 
-**Voice input** starts only after the user chooses **+ → Dictate**. Speech
-recognition fills the message box and never submits automatically. The browser may use
-an online speech service; the UI discloses this before starting. Support and microphone
-permission vary by browser/webview. If unavailable, use the operating system's dictation
-shortcut. Smok's server receives the submitted text, not raw microphone audio. Browser
-event handling is tested with a speech fixture; physical microphone transcription and
-provider vision interpretation remain manual runtime checks.
+Provider vision interpretation remains a manual runtime check. To speak a message, use
+your operating system's dictation; it types into the message box like any other text.
 
 ## Browser journeys
 
@@ -606,7 +601,7 @@ uv run ruff format --check .
 
 Browser tests start a disposable server with a deterministic model, never a paid API.
 They cover the visible diff lines, reconnect, always-allow rules, pinning, settings,
-sharing/revocation, branching, mobile layout, image attachment, and dictation text flow.
+sharing/revocation, branching, mobile layout, and image attachment.
 On macOS they use installed Chrome; set `SMOK_BROWSER` to another executable, or use
 Playwright's bundled Chromium on Linux. No user browser profile is used.
 

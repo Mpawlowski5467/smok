@@ -172,7 +172,7 @@ no external model inference is requested. It also supports `--app` and `--report
 
 Current native validation covers Apple Silicon macOS. Developer ID signing,
 hardened-runtime packaging, notarization, other platforms, provider billing/vision,
-physical microphone behavior, naming, artwork permissions, and package distribution
+naming, artwork permissions, and package distribution
 remain the release work listed in the [roadmap](roadmap.md).
 
 ## Project Python and slow command startup

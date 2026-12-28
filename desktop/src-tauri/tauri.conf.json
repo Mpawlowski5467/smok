@@ -29,8 +29,7 @@
     ],
     "macOS": {
       "signingIdentity": "-",
-      "hardenedRuntime": false,
-      "infoPlist": "Info.plist"
+      "hardenedRuntime": false
     },
     "resources": {
       "../../LICENSE": "LICENSE",

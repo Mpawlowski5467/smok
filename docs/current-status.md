@@ -14,6 +14,8 @@ merged by hand and the interface is built again.
 
 - **Project setup** (`python -m smok.project_setup`): a prototype that set up public
   repositories. Nothing else in Smok used it.
+- **Dictation**: the operating system's own works in the message box. The macOS app no
+  longer asks for the microphone or speech recognition.
 
 ## Notifications for waiting approvals — 27 December 2026
 
@@ -573,7 +575,7 @@ The experimental project-setup command that belonged to this work has since been
 - Developer ID signing, hardened runtime, notarization, installers, package naming,
   and wider distribution.
 - Live hosted-provider capability/quality measurements, billing and image behavior;
-  actual OS credential migration on supported platforms; physical microphone use.
+  actual OS credential migration on supported platforms.
 - Docker/SSH runtime integration and platform coverage beyond the local Apple
   Silicon machine. Linked Git worktrees require a standalone clone for Docker shell.
 - Broader fresh-task qualification, interruption/resume model trials, long-duration

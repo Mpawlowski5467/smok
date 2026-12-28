@@ -4,7 +4,6 @@ import {
   FlaskConical,
   ImagePlus,
   MessagesSquare,
-  Mic,
   Plus,
   Send,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ export function StartMenu({
   vision,
   onImage,
   onMention,
-  onVoice,
   onOpen,
 }: {
   disabled: boolean;
@@ -27,7 +25,6 @@ export function StartMenu({
   vision: boolean;
   onImage: () => void;
   onMention: () => void;
-  onVoice: () => void;
   onOpen: (page: WorkPageName) => void;
 }) {
   return (
@@ -52,14 +49,6 @@ export function StartMenu({
           note: 'Or type @ in your message',
           disabled: !writable,
           run: onMention,
-        },
-        {
-          id: 'voice',
-          icon: <Mic size={18} />,
-          title: 'Dictate',
-          note: 'Speak your message, then read it before you send it',
-          disabled: !writable,
-          run: onVoice,
         },
         {
           id: 'compare',

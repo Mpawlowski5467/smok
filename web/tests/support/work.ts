@@ -4,7 +4,6 @@ import { showPart } from './frame';
 type StartItem =
   | 'Add an image'
   | 'Mention a file'
-  | 'Dictate'
   | 'Compare two models'
   | 'Get a second opinion'
   | 'Run an experiment'
@@ -18,7 +17,7 @@ export async function startFrom(page: Page, item: StartItem) {
   await page.getByRole('button', { name: 'More ways to start', exact: true }).click();
   await page.getByRole('menuitem', { name: item, exact: true }).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  if (!['Add an image', 'Mention a file', 'Dictate'].includes(item))
+  if (!['Add an image', 'Mention a file'].includes(item))
     await expect(page.getByRole('heading', { level: 1, name: item, exact: true })).toBeVisible();
   return workPage(page);
 }

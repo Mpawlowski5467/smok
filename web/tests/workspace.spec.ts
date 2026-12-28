@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
 import { addModel, fromTaskMenu, newTask } from './support/frame';
-import { startFrom } from './support/work';
 import { closeReview, openReview } from './support/review';
 import {
   closeSettings,
@@ -435,23 +434,7 @@ test('blank prices remain unknown and hidden models stay hidden after saving', a
   await openModelSettings(page, 'openai/price-fixture');
   await expect(row).toBeVisible();
 });
-test('mobile layout, model forms, image input, and dictation compatibility', async ({ page }) => {
-  await page.addInitScript(() => {
-    (window as any).SpeechRecognition = class {
-      onresult: any;
-      onend: any;
-      start() {
-        setTimeout(() => {
-          this.onresult?.({ results: [[{ transcript: 'Draft a small parser.' }]] });
-          this.onend?.();
-        }, 0);
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {}
-    };
-  });
+test('mobile layout, model forms, and image input', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#token=browser-test');
   await newTask(page);
@@ -473,14 +456,7 @@ test('mobile layout, model forms, image input, and dictation compatibility', asy
   await page.locator('input[type=file]').setInputFiles('../assets/dragon_mascot_512.png');
   await expect(page.locator('.attachments img')).toBeVisible();
   await page.getByRole('button', { name: 'Remove dragon_mascot_512.png', exact: true }).click();
-  await startFrom(page, 'Dictate');
-  await expect(
-    page.getByText('Your browser may use an online service', { exact: false }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Start dictation', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveValue(
-    'Draft a small parser.',
-  );
+  await expect(page.locator('.attachments img')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });
 

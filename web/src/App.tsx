@@ -19,7 +19,6 @@ import {
   History,
   ListTodo,
   MessageSquare,
-  Mic,
   NotebookText,
   Plus,
   Search,
@@ -163,7 +162,6 @@ function WorkspaceApp() {
     [checkpointsAsked, setCheckpointsAsked] = useState(false),
     [tool, setTool] = useState<ToolChoice>(),
     [sendingSessions, setSendingSessions] = useState<Set<string>>(new Set()),
-    [voice, setVoice] = useState(false),
     [newMessages, setNewMessages] = useState(false),
     [catalog, setCatalog] = useState<Data>(),
     [catalogLoading, setCatalogLoading] = useState(false),
@@ -267,11 +265,8 @@ function WorkspaceApp() {
   const scroll = useRef<HTMLDivElement>(null),
     textarea = useRef<HTMLTextAreaElement>(null),
     nearBottom = useRef(true),
-    scrolledTo = useRef(0),
-    recognizer = useRef<any>(null);
+    scrolledTo = useRef(0);
   const openProjects = useCallback(() => {
-    recognizer.current?.abort();
-    setVoice(false);
     setModal('');
     setShowProjects(true);
   }, [setModal]);
@@ -286,8 +281,6 @@ function WorkspaceApp() {
     [current, report],
   );
   const prepareNavigation = useCallback(() => {
-    recognizer.current?.abort();
-    setVoice(false);
     setShowSessions(false);
     setModal('');
     setSettingsSection(undefined);
@@ -412,7 +405,6 @@ function WorkspaceApp() {
     });
     return () => {
       alive = false;
-      recognizer.current?.abort();
     };
   }, [select, newSession, report, queue]);
   // A new launch link opened in this tab changes only what follows the #, which loads nothing.
@@ -546,7 +538,6 @@ function WorkspaceApp() {
           setModal('');
         } else if (!modal && !document.querySelector('[role="dialog"]')) {
           e.preventDefault();
-          recognizer.current?.abort();
           setShowSessions(false);
           setModal('palette');
         }
@@ -913,46 +904,6 @@ function WorkspaceApp() {
       setAttachments((a) => (a.length + added.length > 4 ? a : [...a, ...added]));
     } catch (e) {
       reportFor(scope, e);
-    }
-  };
-  const startVoice = () => {
-    const scope = capture();
-    const Speech = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!Speech) {
-      setModal('');
-      report('Voice input is unavailable in this browser. Use your system’s dictation shortcut.');
-      return;
-    }
-    const r = new Speech();
-    recognizer.current = r;
-    r.lang = navigator.language;
-    r.interimResults = false;
-    r.continuous = false;
-    r.onresult = (e: any) =>
-      current(scope) &&
-      setPrompt((p) =>
-        (
-          p +
-          ' ' +
-          Array.from(e.results)
-            .map((x: any) => x[0].transcript)
-            .join(' ')
-        ).trim(),
-      );
-    r.onerror = (e: any) => {
-      if (!current(scope)) return;
-      report('Voice input: ' + e.error);
-      setVoice(false);
-    };
-    r.onend = () => {
-      if (current(scope)) setVoice(false);
-    };
-    try {
-      r.start();
-      setVoice(true);
-      setModal('');
-    } catch (e) {
-      report(e);
     }
   };
   const editable = !!view?.owned && !view?.busy && !selecting && !changingModel,
@@ -1715,7 +1666,6 @@ function WorkspaceApp() {
               stoppable={stoppable}
               awaitingApproval={!!view?.busy && !!view.pending?.length}
               vision={!!view?.vision}
-              voice={voice}
               onPrompt={setPrompt}
               onRemoveAttachment={(index) =>
                 setAttachments(attachments.filter((_, j) => j !== index))
@@ -1723,7 +1673,6 @@ function WorkspaceApp() {
               onFiles={addFiles}
               onSubmit={submit}
               onStop={stopTurn}
-              onVoice={() => (voice ? recognizer.current?.stop() : setModal('voice'))}
               onTool={openTool}
               onOpen={(page) => openWork({ page })}
               onSendQueued={sendQueued}
@@ -1968,28 +1917,6 @@ function WorkspaceApp() {
           )}
           {modal === 'tools' && view && (
             <Workflows view={view} start={tool} onClose={() => setModal('')} run={run} />
-          )}
-          {modal === 'voice' && (
-            <Dialog
-              open
-              onOpenChange={() => setModal('')}
-              title="Dictate a message"
-              description="Speak, then read your words before you send them."
-            >
-              <p className="dialog-copy">
-                Your browser may use an online service to turn speech into text. Smok sends your
-                model only the text you decide to send. Not every browser and microphone works.
-              </p>
-              <div className="dialog-footer">
-                <Button variant="ghost" onClick={() => setModal('')}>
-                  Cancel
-                </Button>
-                <Button onClick={startVoice}>
-                  <Mic size={18} aria-hidden="true" />
-                  Start dictation
-                </Button>
-              </div>
-            </Dialog>
           )}
           {(modal === 'budget' || modal === 'step-limit') && (
             <Budget
