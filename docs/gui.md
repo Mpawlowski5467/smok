@@ -165,9 +165,9 @@ the top of the conversation, and the list is grouped by what matters first:
   task, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
   or disconnects. **Stop** cancels the active work and settles reserved usage.
 - **+** beside the message box adds an image or mentions a file, and opens the bigger ways
-  to get something done: compare two models, get a second opinion, run an experiment, or
-  hand off to Codex or Claude Code. Each opens a page over the conversation; see
-  [tasks, comparisons, experiments and hand-offs](workbench.md).
+  to get something done: compare two models, get a second opinion, or run an
+  experiment. Each opens a page over the conversation; see
+  [tasks, comparisons and experiments](workbench.md).
 - Typing `/` at the start of a message lists the tools: reviewing a change, helpers,
   skills, recipes, your own commands, MCP servers and background commands.
 - Typing `@` suggests workspace files (ignore rules apply) and inserts
@@ -334,8 +334,7 @@ temporary directory; structured tool requests return to Smok's ordinary approval
 tool, checkpoint, and journal flow. The CLI may retry internally. Token budgets and
 output allowances remain estimates for these routes, and no Smok USD price is
 available. API-authenticated native CLIs do not silently replace subscription access;
-use a provider API connection for API billing. The advanced **Native agent runs**
-panel remains a separate workflow with its own permissions and transient output.
+use a provider API connection for API billing.
 
 **Set limits**, in **Review → Context**, also offers an optional **Seconds for one message**. It covers
 routing, approval waits, and active work. Expiry retains completed edits, checkpoints,
@@ -462,7 +461,7 @@ to the task** or Escape returns to it. The page has five sections:
 | Section | What it holds |
 | --- | --- |
 | Models | Every model Smok found, the one new tasks use, and each model's own settings |
-| Accounts and keys | Codex, Claude Code and OpenRouter sign-in, API keys, your own servers, and [tasks inside the official apps](connections.md#advanced-native-run-permissions-and-retention) |
+| Accounts and keys | Codex, Claude Code and OpenRouter sign-in, API keys and your own servers |
 | Permissions | When Smok asks, what is always allowed, whether commands run in Docker, and notifications |
 | Tools | Web search and MCP servers |
 | Setup | The [setup checks](setup.md) and the project's Python |

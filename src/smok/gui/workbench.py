@@ -22,7 +22,7 @@ from smok.types import Event, Message, Text
 from smok.workbench.lab import Lab, evidence_current, validate_request
 from smok.workbench.outcomes import outcome
 
-ACTIVE = {"running", "starting", "awaiting_approval"}
+ACTIVE = {"running"}
 MAX_RESULT = 8_000_000
 
 
@@ -66,11 +66,9 @@ class Continuation(Body):
     session_id: str = Field(min_length=1, max_length=80)
     task_id: str | None = Field(default=None, max_length=80)
     prompt: str = Field(min_length=1, max_length=100_000)
-    engine: Literal["smok", "codex", "claude-code", "consultation"]
+    engine: Literal["smok", "consultation"]
     model: str | None = Field(default=None, max_length=200)
-    permission: Literal["read-only", "workspace-write"] = "read-only"
     seconds: int = Field(default=300, ge=10, le=900)
-    allow_api_billing: bool = False
     packet_digest: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
@@ -170,13 +168,7 @@ class Runtime:
         value["pending"] = []
         session = self.service.sessions.get(value.get("session_id"))
         if value["status"] in ACTIVE and value["owned"]:
-            if value.get("native_id"):
-                native = self.service.connections.snapshot(value["native_id"])
-                value["pending"] = native.get("approvals", [])
-                value["native_status"] = native["status"]
-                value["activity_cursor"] = native.get("cursor", 0)
-                value["live_output"] = native.get("output", "")[-16_000:]
-            elif session:
+            if session:
                 value["pending"] = [entry[1] for entry in session.pending.values()]
         return value
 
@@ -272,19 +264,6 @@ class Runtime:
     def launch(self, session, run, action):
         finished = False
 
-        async def cancelled():
-            run.update(status="cancelled")
-            if run.get("native_id"):
-                try:
-                    await self.service.connections.cancel(run["native_id"])
-                except (Exception, asyncio.CancelledError):
-                    logging.getLogger(__name__).exception("Native handoff cancellation failed")
-                    run.update(
-                        status="needs_review",
-                        error="Native cancellation could not be confirmed. Inspect Settings "
-                        "before starting or resuming work; the process may still be running.",
-                    )
-
         def finish():
             nonlocal finished
             if finished:
@@ -368,7 +347,7 @@ class Runtime:
                 if isinstance(result, dict) and isinstance(result.get("error"), str):
                     run["error"] = result["error"][:2000]
             except asyncio.CancelledError:
-                await cancelled()
+                run.update(status="cancelled")
             except Exception as exc:
                 logging.getLogger(__name__).exception("Workbench run failed")
                 run.update(
@@ -386,7 +365,7 @@ class Runtime:
 
         if not hasattr(self, "_cleanups"):
             self._cleanups = {}
-        self._cleanups[run["id"]] = (cancelled, finish)
+        self._cleanups[run["id"]] = finish
         task = asyncio.create_task(drive())
         self.tasks[run["id"]] = session.task = task
         return self.view(run["id"])
@@ -405,12 +384,8 @@ class Runtime:
             finally:
                 if identifier in self.tasks:
                     # Cancellation before drive()'s first instruction skips its finally.
-                    # Native startup may already have happened, so cancellation still matters.
-                    cancelled, finish = self._cleanups[identifier]
-                    try:
-                        await cancelled()
-                    finally:
-                        finish()
+                    self.runs[identifier].update(status="cancelled")
+                    self._cleanups[identifier]()
         elif self.runs[identifier]["status"] in ACTIVE:
             raise ValueError("This run belongs to another Smok instance. Stop it there.")
         return self.view(identifier)
@@ -565,54 +540,6 @@ def attach_workbench(app: FastAPI, service, origin):
                     "status": "running",
                     "engine": "smok",
                 }
-            if body.engine in {"codex", "claude-code"}:
-                if session.agent.tools.mode == "plan" and body.permission == "workspace-write":
-                    raise ValueError("Plan mode permits only read-only native handoffs.")
-                if session.root != service.root:
-                    raise ValueError("Native handoffs currently run in the main project only.")
-                if len(body.prompt) > 16_000:
-                    raise ValueError("Reduce the reviewed native handoff to 16,000 characters.")
-                run = runtime.begin(
-                    session,
-                    "handoff",
-                    task_id=body.task_id,
-                    title="Continue with "
-                    + {"codex": "Codex", "claude-code": "Claude Code"}[body.engine],
-                    engine=body.engine,
-                )
-                try:
-                    native = await service.connections.start(
-                        body.engine,
-                        body.prompt,
-                        model=body.model,
-                        permission=body.permission,
-                        seconds=body.seconds,
-                        allow_api_billing=body.allow_api_billing,
-                    )
-                    run["native_id"] = native["id"]
-                    runtime.save(run)
-                except BaseException:
-                    if run.get("native_id"):
-                        await service.connections.cancel(run["native_id"])
-                    run.update(
-                        status="failed", error="Native handoff could not start.", finished_at=now()
-                    )
-                    runtime.save(run)
-                    service.workbench.finish(run["task_id"], {"completion": "error"})
-                    session.verification = empty_report(
-                        completion="error", after=session.verification
-                    )
-                    save_report(session.root, session.id, session.verification)
-                    raise
-
-                async def monitor():
-                    while True:
-                        value = service.connections.snapshot(native["id"])
-                        if value["status"] not in ACTIVE:
-                            return value
-                        await asyncio.sleep(0.25)
-
-                return runtime.launch(session, run, monitor)
             if not body.model:
                 raise ValueError("Choose the model that will receive this reviewed consultation.")
             config = replace(service.config.resolve(body.model), max_output_tokens=2048)

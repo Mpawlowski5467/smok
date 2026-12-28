@@ -215,7 +215,7 @@ function PartResult({ run, part }: { run: WorkbenchRun; part: Data }) {
   return checks.length ? <Commands checks={checks} /> : <pre>{text || evidenceText(part)}</pre>;
 }
 
-/** One experiment, hand-off or question, while it runs and afterwards. */
+/** One experiment or question, while it runs and afterwards. */
 export function RunCard({ run, chat }: { run: WorkbenchRun; chat: WorkChat }) {
   const step = useStep();
   const { result } = run;
@@ -254,8 +254,7 @@ export function RunCard({ run, chat }: { run: WorkbenchRun; chat: WorkChat }) {
               <strong>Still true for the files as they are now.</strong>
             </p>
           )}
-          {active && run.live_output && <pre aria-label="Live output">{run.live_output}</pre>}
-          {active && !run.live_output && <p>Nothing to show yet.</p>}
+          {active && <p>Nothing to show yet.</p>}
           {text && <div className="run-text">{text}</div>}
           <Commands checks={checks} />
           {parts.length > 0 && (

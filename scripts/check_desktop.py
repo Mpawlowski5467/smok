@@ -103,8 +103,7 @@ def check(app):
                     catalog = connections.json()
                     require(
                         {"openai", "anthropic", "gemini", "custom"}
-                        <= {row["id"] for row in catalog["providers"]}
-                        and catalog["runs"] == [],
+                        <= {row["id"] for row in catalog["providers"]},
                         "Bundled connection catalog is incomplete.",
                     )
                     checks.append("API connection catalog without native process or inference")

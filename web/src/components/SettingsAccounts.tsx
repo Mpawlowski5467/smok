@@ -2,7 +2,6 @@ import { ExternalLink, Plus, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSettings } from '@/hooks/useSettings';
 import { api, type Data } from '@/lib/api';
-import { activeRun, AgentRuns } from './AgentRuns';
 import { ConfirmButton, errorText, Issue, SettingRow, useSaving } from './SettingsField';
 import { Button } from './ui/button';
 
@@ -58,7 +57,6 @@ export function SettingsAccounts({
   const [login, setLogin] = useState<Data>();
   const [pending, setPending] = useState('');
   const [issue, setIssue] = useState<{ at: string; text: string }>();
-  const [agentRunning, setAgentRunning] = useState(false);
   const [adding, setAdding] = useState<string>();
   const perform = async (
     at: string,
@@ -93,7 +91,6 @@ export function SettingsAccounts({
       if (!current()) return;
       setData(result);
       setLogin((result.logins || []).find(waiting));
-      setAgentRunning((result.runs || []).some(activeRun));
       await checkAccounts(current);
     });
     return () => {
@@ -161,7 +158,7 @@ export function SettingsAccounts({
       });
       if (current()) setLogin((old) => mergeLogin(old, result.login));
     });
-  const busy = !!pending || agentRunning;
+  const busy = !!pending;
   const secrets: Data[] = settings.secrets || [];
   const providers: Data[] = data?.providers || [];
   const keyTitle = (name: string) =>
@@ -204,12 +201,6 @@ export function SettingsAccounts({
   return (
     <>
       {issue?.at === 'accounts' && <Issue>{issue.text}</Issue>}
-      {agentRunning && (
-        <p role="status">
-          An agent is running, at the bottom of this page. Sign-ins and keys can change when it
-          ends.
-        </p>
-      )}
       <ul className="settings-list" aria-label="Accounts">
         {accounts.map((account) => {
           const { connected, note, busy: checking, error } = describe(account);
@@ -357,14 +348,6 @@ export function SettingsAccounts({
         )}
         <KeyStorage />
       </section>
-      {data && (
-        <AgentRuns
-          initial={data.runs || []}
-          accounts={native || []}
-          signingIn={waiting(login)}
-          onRunning={setAgentRunning}
-        />
-      )}
     </>
   );
 }

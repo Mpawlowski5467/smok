@@ -6,7 +6,6 @@ import { Issue } from '../SettingsField';
 import { Button } from '../ui/button';
 import { CompareModels } from './CompareModels';
 import { Experiments } from './Experiments';
-import { HandOff } from './HandOff';
 import { SecondOpinion } from './SecondOpinion';
 import { Tasks } from './Tasks';
 import '../settings.css';
@@ -26,11 +25,6 @@ const pages = {
   experiment: {
     title: 'Run an experiment',
     about: 'Find something out before you change anything. Each experiment works in a copy.',
-  },
-  handoff: {
-    title: 'Hand off',
-    about:
-      'Continue this work in Codex, Claude Code or another model. You read the exact message before it goes anywhere.',
   },
   tasks: {
     title: 'Plans and notes',
@@ -211,8 +205,6 @@ export function WorkPage({
             <SecondOpinion {...props} events={events} snapshot={snapshot} />
           ) : target.page === 'experiment' ? (
             <Experiments {...props} snapshot={snapshot} shown={target.id} />
-          ) : target.page === 'handoff' ? (
-            <HandOff {...props} snapshot={snapshot} />
           ) : (
             <Tasks {...props} snapshot={snapshot} />
           )}

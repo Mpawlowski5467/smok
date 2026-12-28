@@ -270,83 +270,28 @@ test('a question goes to another model only as the text that was read', async ({
     engine: 'consultation',
     model: models[0],
     prompt: 'Only this edited, synthetic example.',
-    allow_api_billing: false,
   });
   // It is no longer the message the server prepared, so it must not claim to be.
   expect(requests[0]).not.toHaveProperty('packet_digest');
 });
 
-test('a hand-off names where it goes, and changing the form means reading it again', async ({
-  page,
-}) => {
-  const id = await freshSession(page);
-  const requests: any[] = [];
-  await page.route('**/api/workbench/continue', async (route) => {
-    requests.push(route.request().postDataJSON());
-    await route.fulfill({ status: 202, json: { session_id: id, status: 'running' } });
-  });
-  const work = await startFrom(page, 'Hand off');
-  await page.getByLabel('What should happen next?', { exact: true }).fill('Finish the repair.');
-  const show = page.getByRole('button', { name: 'Show me the message', exact: true });
-  await show.click();
-  const message = page.getByLabel('The exact message', { exact: true });
-  await expect(message).toHaveValue(/Finish the repair\./);
-  await page
-    .getByLabel('Files to send along, one per line (optional)', { exact: true })
-    .fill('hello.py');
-  await expect(message).toHaveCount(0);
-  await show.click();
-  await expect(work.getByText('It includes 1 file: hello.py.', { exact: true })).toBeVisible();
-  const read = work.getByRole('checkbox', {
-    name: 'I have read this message, and it may go to Codex.',
-    exact: true,
-  });
-  const send = work.getByRole('button', { name: 'Send to Codex', exact: true });
-  await read.check();
-  await expect(send).toBeDisabled();
-  await work.getByLabel('Model', { exact: true }).fill('codex-fixture');
-  await expect(read).not.toBeChecked();
-  await expect(work.getByLabel('What it may do', { exact: true })).toHaveValue('read-only');
-  await read.check();
-  await send.click();
-  await expect.poll(() => requests.length).toBe(1);
-  expect(requests[0]).toMatchObject({
-    engine: 'codex',
-    model: 'codex-fixture',
-    permission: 'read-only',
-    seconds: 300,
-    allow_api_billing: false,
-  });
-  expect(requests[0].packet_digest).toBeTruthy();
-});
-
-test('another app asks in the task, can be stopped, and its pictures stay readable', async ({
+test('a question that runs can be stopped from the task, and pictures stay readable', async ({
   page,
 }) => {
   const id = await freshSession(page);
   const base = await saved(page);
   let run: any = {
     id: 'run-fixture',
-    kind: 'handoff',
-    engine: 'codex',
+    kind: 'consultation',
     session_id: id,
     status: 'running',
     owned: true,
-    native_id: 'native-fixture',
-    pending: [
-      { id: 'approval-fixture', reason: 'Read the selected file', command: 'cat hello.py' },
-    ],
+    pending: [],
   };
   let annotation: any;
   await page.route('**/api/workbench', (route) => {
     if (route.request().method() === 'POST') annotation = route.request().postDataJSON();
     return route.fulfill({ json: { ...base, runs: [run] } });
-  });
-  let approval: any;
-  await page.route('**/api/connections/runs/native-fixture/approvals', async (route) => {
-    approval = route.request().postDataJSON();
-    run = { ...run, pending: [] };
-    await route.fulfill({ json: { status: 'running' } });
   });
   await page.route('**/api/workbench/runs/run-fixture/cancel', async (route) => {
     expect(route.request().method()).toBe('POST');
@@ -354,20 +299,12 @@ test('another app asks in the task, can be stopped, and its pictures stay readab
     await route.fulfill({ json: run });
   });
   await page.reload();
-  const ask = page.getByRole('region', { name: 'Codex asks for permission', exact: true });
-  await expect(ask).toContainText('cat hello.py');
-  await ask.getByRole('button', { name: 'Run it', exact: true }).click();
-  await expect(ask).toHaveCount(0);
-  expect(approval).toEqual({ approval_id: 'approval-fixture', decision: 'accept' });
-
   // The chat says that it is still going, and leads to it.
   await page.getByRole('button', { name: 'Watch it', exact: true }).click();
   const work = workPage(page);
-  await expect(page.getByRole('heading', { level: 1, name: 'Hand off' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Get a second opinion' })).toBeVisible();
   await work.getByRole('button', { name: 'Stop it', exact: true }).click();
-  await expect(work.getByRole('region', { name: 'Handed off from this task' })).toContainText(
-    'Stopped',
-  );
+  await expect(work.getByRole('region', { name: 'Answers in this task' })).toContainText('Stopped');
   await backToChat(page);
   const png =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=';
@@ -580,7 +517,7 @@ test('the + menu works by keyboard, mentions a file and leaves a running turn al
   await expect(item('Add an image')).toBeFocused();
   await expect(plus).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('ArrowUp');
-  await expect(item('Hand off')).toBeFocused();
+  await expect(item('Run an experiment')).toBeFocused();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowDown');
   await expect(item('Mention a file')).toBeFocused();

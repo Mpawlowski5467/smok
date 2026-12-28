@@ -1,4 +1,4 @@
-import { api, type Data, type HandoffPacket, type WorkbenchTask } from '@/lib/api';
+import { api, type HandoffPacket, type WorkbenchTask } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
 import { lines, plural, successful, taskState } from '@/lib/work';
 import { useStep } from '@/hooks/useProjectWork';
@@ -6,22 +6,17 @@ import { RequiredCommands } from '../RequiredChecks';
 import { Button } from '../ui/button';
 import { StepStatus, type WorkChat } from './WorkPage';
 
-export type Engine = 'smok' | 'codex' | 'claude-code' | 'consultation';
 /** What the server put together, the text as it was edited, and whether it was read. */
 export type Outgoing = {
   packet?: HandoffPacket;
   text: string;
   read: boolean;
   model: string;
-  permission: string;
-  seconds: string;
 };
 export const nothingOutgoing: Outgoing = {
   text: '',
   read: false,
   model: '',
-  permission: 'read-only',
-  seconds: '300',
 };
 
 export const eligible = (task: WorkbenchTask) =>
@@ -58,65 +53,36 @@ export function TaskChoice({
   );
 }
 
-/** Codex needs to be told which model; the first one this account has is a good start. */
-export const usualModel = (chat: WorkChat, engine: Engine): string =>
-  engine === 'codex' ? chat.models.find((item) => item.engine === engine)?.model || '' : '';
-
 /** Puts the message together on this computer. Nothing is sent yet. */
-export const prepare = (
-  chat: WorkChat,
-  request: { purpose: string; paths: string; text: string; task: string },
-) =>
+export const prepare = (chat: WorkChat, request: { paths: string; text: string; task: string }) =>
   api<HandoffPacket>('/workbench/handoff', 'POST', {
     session_id: chat.view.id,
     ...(request.task ? { task_id: request.task } : {}),
     paths: lines(request.paths),
-    purpose: request.purpose,
+    purpose: 'consultation',
     example: request.text,
   });
 
-const destinations: Record<Engine, string> = {
-  smok: 'this task',
-  codex: 'Codex',
-  'claude-code': 'Claude Code',
-  consultation: 'this model',
-};
-const consequences: Record<Engine, string> = {
-  smok: 'This continues the open task, with everything that is already in it.',
-  codex:
-    'Codex works in this project’s folder with its own tools and the permission you chose. Its provider receives the message.',
-  'claude-code':
-    'Claude Code works in this project’s folder with its own tools and the permission you chose. Its provider receives the message.',
-  consultation:
-    'The model receives exactly this text. It gets no tools, no files and nothing else from this task.',
-};
-
-/** The exact text, where it goes and what may be done with it. It is sent only once it was read. */
+/** The exact text and the model it goes to. It is sent only once it was read. */
 export function OutgoingMessage({
   chat,
-  engine,
   task,
   value,
   set,
   onSent,
 }: {
   chat: WorkChat;
-  engine: Engine;
   task?: WorkbenchTask;
   value: Outgoing;
   set: (patch: Partial<Outgoing>) => void;
   onSent: () => void;
 }) {
   const step = useStep();
-  const { packet, text, read, model, permission } = value;
+  const { packet, text, read, model } = value;
   if (!packet) return null;
-  const native = engine === 'codex' || engine === 'claude-code';
-  const limit = native ? 16_000 : 100_000;
-  const seconds = Number(value.seconds);
-  const known: Data[] = chat.models.filter((item) => item.engine === engine);
-  const missing =
-    (engine === 'consultation' || engine === 'codex') && !model.trim() ? 'Choose a model.' : '';
-  // Anything that changes where it goes, or what it may do, has to be looked at again.
+  const limit = 100_000;
+  const missing = model ? '' : 'Choose a model.';
+  // Anything that changes what is sent, or where it goes, has to be looked at again.
   const change = (patch: Partial<Outgoing>) => set({ ...patch, read: false });
   const send = () =>
     step.perform('Sending', async () => {
@@ -124,11 +90,8 @@ export function OutgoingMessage({
         session_id: chat.view.id,
         ...(task ? { task_id: task.id } : {}),
         prompt: text,
-        engine,
-        ...(model.trim() ? { model: model.trim() } : {}),
-        permission,
-        seconds: native ? seconds : 300,
-        allow_api_billing: false,
+        engine: 'consultation',
+        model,
         // An edited message is no longer the one the server prepared.
         ...(packet.text === text ? { packet_digest: packet.digest } : {}),
       });
@@ -192,78 +155,28 @@ export function OutgoingMessage({
         <div className="settings-grid">
           <label>
             Model
-            {native ? (
-              <>
-                <input
-                  aria-label="Model"
-                  value={model}
-                  list="outgoing-models"
-                  maxLength={200}
-                  spellCheck={false}
-                  onChange={(event) => change({ model: event.target.value })}
-                  placeholder={engine === 'codex' ? 'A model ID, such as gpt-6' : 'The one it uses'}
-                />
-                <datalist id="outgoing-models">
-                  {known.map((item) => (
-                    <option key={item.name} value={item.model}>
-                      {item.label}
-                    </option>
-                  ))}
-                </datalist>
-              </>
-            ) : (
-              <select
-                aria-label="Model"
-                value={model}
-                onChange={(event) => change({ model: event.target.value })}
-              >
-                <option value="">
-                  {engine === 'consultation' ? 'Choose a model' : 'The one this task uses'}
+            <select
+              aria-label="Model"
+              value={model}
+              onChange={(event) => change({ model: event.target.value })}
+            >
+              <option value="">Choose a model</option>
+              {chat.models.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.label || item.name}
                 </option>
-                {chat.models.map((item) => (
-                  <option key={item.name} value={item.name}>
-                    {item.label || item.name}
-                  </option>
-                ))}
-              </select>
-            )}
+              ))}
+            </select>
           </label>
-          {native && (
-            <>
-              <label>
-                What it may do
-                <select
-                  aria-label="What it may do"
-                  value={permission}
-                  onChange={(event) => change({ permission: event.target.value })}
-                >
-                  <option value="read-only">Only read files</option>
-                  <option value="workspace-write">Read and change files in this project</option>
-                </select>
-              </label>
-              <label>
-                Stop it after, in seconds
-                <input
-                  aria-label="Stop it after, in seconds"
-                  type="number"
-                  min={10}
-                  max={900}
-                  value={value.seconds}
-                  onChange={(event) => change({ seconds: event.target.value })}
-                />
-              </label>
-            </>
-          )}
         </div>
-        <p>{consequences[engine]}</p>
+        <p>
+          The model receives exactly this text. It gets no tools, no files and nothing else from
+          this task.
+        </p>
         {!!task?.required_checks?.length && (
           <div className="settings-card">
             <RequiredCommands commands={task.required_checks} />
-            <p>
-              {engine === 'smok'
-                ? 'Smok adds these to your message. Running them still asks for permission as usual.'
-                : 'Only Smok itself, in Build, can meet the checks this task needs.'}
-            </p>
+            <p>Only Smok itself, in Build, can meet the checks this task needs.</p>
           </div>
         )}
         <label className="setting-tick">
@@ -272,7 +185,7 @@ export function OutgoingMessage({
             checked={read}
             onChange={(event) => set({ read: event.target.checked })}
           />
-          I have read this message, and it may go to {destinations[engine]}.
+          I have read this message, and it may go to this model.
         </label>
         <div className="settings-buttons">
           <Button
@@ -282,16 +195,11 @@ export function OutgoingMessage({
               text.length > limit ||
               !!missing ||
               (!!task && !eligible(task)) ||
-              (native && !(Number.isInteger(seconds) && seconds >= 10 && seconds <= 900)) ||
               !chat.idle
             }
             onClick={() => void send()}
           >
-            {engine === 'smok'
-              ? 'Continue in this task'
-              : engine === 'consultation'
-                ? 'Ask'
-                : `Send to ${destinations[engine]}`}
+            Ask
           </Button>
           <span className="setting-hint">
             {missing || (!chat.idle && chat.view.busy ? 'Something is running in this task.' : '')}

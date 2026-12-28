@@ -1,4 +1,4 @@
-"""Authenticated connection setup and bounded native-agent runs for the local GUI."""
+"""Authenticated setup of model connections and accounts for the local GUI."""
 
 import hashlib
 import json
@@ -34,22 +34,7 @@ class ProviderAuthorize(ConnectionBody):
     method: Literal["account", "api_key"] = "account"
 
 
-class NativeRun(ConnectionBody):
-    provider: Literal["codex", "claude-code"]
-    prompt: str = Field(min_length=1, max_length=16_000)
-    model: str | None = Field(default=None, max_length=200)
-    permission: Literal["read-only", "workspace-write"] = "read-only"
-    seconds: int = Field(default=300, ge=10, le=900)
-    allow_api_billing: bool = False
-
-
-class NativeApproval(ConnectionBody):
-    approval_id: str = Field(min_length=1, max_length=200)
-    decision: Literal["accept", "decline"]
-
-
 def attach_connections(app: FastAPI, service):
-    run_ids = []
     opened_logins = {}
     oauth_revision = None
     oauth_credentials = None  # credential_state() belonging to oauth_revision.
@@ -205,7 +190,6 @@ def attach_connections(app: FastAPI, service):
         return {
             "providers": providers,
             "settings": settings,
-            "runs": [service.connections.snapshot(identifier) for identifier in run_ids],
             "logins": login_snapshots(),
         }
 
@@ -355,30 +339,6 @@ def attach_connections(app: FastAPI, service):
         async with service.operation_lock:
             service.require_idle()
             return await begin_native(provider)
-
-    @app.post("/api/connections/runs", status_code=202)
-    async def start_native(body: NativeRun):
-        async with service.operation_lock:
-            service.require_idle()
-            service.require_no_background_jobs()
-            result = await native_request(service.connections.start(**body.model_dump()))
-            run_ids.append(result["id"])
-            del run_ids[:-20]
-            return result
-
-    @app.get("/api/connections/runs/{identifier}")
-    async def native_run(identifier: str):
-        return service.connections.snapshot(identifier)
-
-    @app.post("/api/connections/runs/{identifier}/cancel")
-    async def cancel_native(identifier: str):
-        return await native_request(service.connections.cancel(identifier))
-
-    @app.post("/api/connections/runs/{identifier}/approvals")
-    async def approve_native(identifier: str, body: NativeApproval):
-        return await native_request(
-            service.connections.approve(identifier, body.approval_id, body.decision)
-        )
 
 
 def _unknown_provider():

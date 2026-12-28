@@ -20,8 +20,7 @@ export const clock = (seconds: number, now = new Date()) => {
 
 export const successful = (status?: string) => status === 'completed' || status === 'verified';
 
-export const running = (run: WorkbenchRun) =>
-  ['running', 'starting', 'awaiting_approval'].includes(run.status);
+export const running = (run: WorkbenchRun) => run.status === 'running';
 
 /** A task's state. The keys are the names the server keeps. */
 export const taskStates: Record<string, string> = {
@@ -41,12 +40,10 @@ export const taskStates: Record<string, string> = {
   cancelled: 'Stopped',
 };
 
-/** What a finished or running experiment, hand-off or consultation says about itself. */
+/** What a finished or running experiment or consultation says about itself. */
 const runStates: Record<string, string> = {
   ...taskStates,
   running: 'Running',
-  starting: 'Starting',
-  awaiting_approval: 'Waiting for your answer',
   verified: 'Passed',
   interrupted: 'Interrupted',
 };
@@ -59,7 +56,7 @@ export const runState = (status = '') => runStates[status] || words(status);
 
 export type Mark = 'ok' | 'none' | 'warn' | 'bad' | 'busy';
 export function mark(status = ''): Mark {
-  if (['running', 'starting', 'awaiting_approval'].includes(status)) return 'busy';
+  if (status === 'running') return 'busy';
   if (successful(status)) return 'ok';
   if (['failed', 'denied', 'timed_out', 'interrupted'].includes(status)) return 'bad';
   if (['blocked', 'needs_review', 'inconclusive', 'unanswered'].includes(status)) return 'warn';
@@ -108,18 +105,14 @@ export type ExperimentKind = (typeof experiments)[number]['kind'];
 export const isExperiment = (run: WorkbenchRun) =>
   experiments.some((item) => item.kind === run.kind);
 
-const agents: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code' };
-export const agentName = (engine = '') => agents[engine] || 'The other app';
 export function runName(run: WorkbenchRun) {
-  if (run.kind === 'handoff')
-    return run.engine ? `Hand-off to ${agentName(run.engine)}` : 'Hand-off';
   if (run.kind === 'consultation') return 'Second opinion';
   return experiments.find((item) => item.kind === run.kind)?.title || words(run.kind);
 }
 
 /** The page that shows a run. */
 export const runPage = (run: WorkbenchRun) =>
-  run.kind === 'handoff' ? 'handoff' : run.kind === 'consultation' ? 'opinion' : 'experiment';
+  run.kind === 'consultation' ? 'opinion' : 'experiment';
 
 export type CheckEvidence = {
   command: string;

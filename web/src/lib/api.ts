@@ -114,8 +114,6 @@ export type WorkbenchRun = {
   kind: string;
   status: string;
   session_id: string;
-  /** For a hand-off: the app that carries on. */
-  engine?: string;
   /** For a consultation: the model that was asked. */
   model?: string;
   command?: string;
@@ -126,13 +124,10 @@ export type WorkbenchRun = {
   result?: Data;
   error?: string;
   pending?: Data[];
-  native_id?: string;
   owned?: boolean;
   freshness?: { current: boolean; reason: string };
   persistence_error?: string;
   activity_cursor?: number | string;
-  live_output?: string;
-  native_status?: string;
 };
 export type WorkbenchSnapshot = {
   revision: number;

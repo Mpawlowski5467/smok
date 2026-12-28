@@ -129,7 +129,7 @@ official Codex or Claude Code installation, then choose that account's model in
 tasks, and workspace tools. Account responses appear when each structured
 model call completes; CLI retries and token/output allowances are not provider hard
 caps, and subscription usage has no Smok dollar price. These account routes never
-fall back to API billing. Separate native runs remain an explicit advanced option. See
+fall back to API billing. See
 [model connections](docs/connections.md) for the full provider list, setup, and billing boundaries.
 
 Use a model ID available at your endpoint. Keys come from environment variables or

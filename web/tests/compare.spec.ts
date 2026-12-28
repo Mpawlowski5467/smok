@@ -341,7 +341,6 @@ for (const width of [1360, 1000, 800, 390])
       'Compare two models',
       'Get a second opinion',
       'Run an experiment',
-      'Hand off',
     ] as const) {
       await startFrom(page, name);
       await check(name);

@@ -129,7 +129,6 @@ export function SecondOpinion({
           } else
             void step.perform('Putting it together', async () => {
               const packet = await prepare(chat, {
-                purpose: 'consultation',
                 paths: draft.paths,
                 text: draft.text,
                 task: draft.task,
@@ -244,7 +243,6 @@ export function SecondOpinion({
       {!reads && (
         <OutgoingMessage
           chat={chat}
-          engine="consultation"
           task={snapshot.tasks.find((item) => item.id === draft.task)}
           value={outgoing}
           set={(patch) => set({ outgoing: { ...draft.outgoing, ...patch } })}

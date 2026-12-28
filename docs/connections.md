@@ -61,13 +61,6 @@ No sign-in action performs model generation.
 | Smok chat with a local model | Smok | Local server; no hosted subscription required | Smok tools, approvals, budgets, journals, checkpoints, and verification view |
 | Smok chat with a hosted API | Smok | Your provider API key and account; API charges or account credits apply | The same Smok controls, within the documented execution limits |
 | Smok chat with a connected subscription | Smok, using the official unmodified Codex or Claude Code CLI as its model transport | The CLI's own subscription sign-in; no API billing fallback | The same chat history, Smok tools, approvals, checkpoints, tasks, and workflows; token/output accounting limits are described below |
-| Advanced native agent run | The installed, unmodified Codex CLI or Claude Code | The CLI's own sign-in and your account's entitlements or explicitly enabled API billing | A separate run with native permissions; it is not a Smok chat or Smok checkpoint |
-
-Choose **Run a task inside Codex or Claude Code** explicitly for the last path. It has its own permission
-choice and stop control. Its usage/cost can be unknown; Smok's chat token/dollar
-budgets do not constrain that separate native loop. Save a Git checkpoint before
-allowing native edits and review the resulting diff. A successful native run does
-not prove that the final files were tested.
 
 Smok does not provide its own Claude.ai or ChatGPT OAuth flow, collect native
 session tokens, or convert subscription credentials into API calls. Sign in through
@@ -94,7 +87,7 @@ allowance and limits.
 
 This transport requires subscription authentication. An API-authenticated native
 CLI is not a selectable chat account route and never becomes an automatic billing
-fallback. Add the provider's API key under **API keys** for API usage. Advanced native runs retain their separate explicit API-billing option.
+fallback. Add the provider's API key under **API keys** for API usage.
 
 ## Hosted API connections for Smok chats
 
@@ -245,8 +238,7 @@ configuration and reads the installed official CLI's bundled catalog with
 OpenAI model choices without claiming current account entitlement; update Codex
 to refresh it. Older CLIs without that command receive an actionable discovery
 error. Smok does not infer providers from custom model names or import native tokens.
-The Smok chat transport requires subscription sign-in. API billing in an advanced
-native run requires a deliberate opt-in; check its reported authentication kind.
+The Smok chat transport requires subscription sign-in.
 
 ### Claude Code
 
@@ -265,16 +257,12 @@ Complete Anthropic's own sign-in flow with your own account. The official
 [setup guide](https://code.claude.com/docs/en/setup) provides other operating-system
 installers, and the [authentication guide](https://code.claude.com/docs/en/authentication)
 describes subscription, Console, and cloud-provider access. Keep the binary
-unmodified and use a version supporting Smok's restricted native-run options.
+unmodified and use a version supporting the restricted options that Smok passes.
 
 Smok's displayed `sonnet`, `opus`, and `haiku` choices are CLI aliases, not an
 account-verified model catalog. Your account and installed version determine access.
-In the advanced native-run panel, leaving the model empty uses the CLI default.
-Both account transport and advanced native runs use Claude Code's
-noninteractive interface, so subscription use follows its current `claude -p`
-rules described above. The normal chat account transport refuses API authentication;
-the advanced native-run opt-in is a billing acknowledgement, not an alternative
-authentication mechanism.
+The account transport uses Claude Code's noninteractive interface, so subscription use
+follows its current `claude -p` rules described above. It refuses API authentication.
 
 Anthropic permits an end user to sign in to the unmodified Claude Code binary with
 their own subscription, including when another product runs that binary. This
@@ -286,53 +274,32 @@ See [Anthropic's legal and compliance requirements](https://code.claude.com/docs
 Smok is an independent project and does not claim provider endorsement.
 
 <a id="native-permissions-and-retention"></a>
+<a id="advanced-native-run-permissions-and-retention"></a>
 
-## Advanced native-run permissions and retention
+## How Smok runs the official CLIs
 
-These rules apply to tasks inside the official apps, not account models in the ordinary
-Smok chat. Advanced native runs start read-only unless you explicitly select workspace writes.
-Read-only Codex runs use the official `codex exec` command with `--ignore-rules`,
-`--ignore-user-config`, a read-only sandbox, and approval policy `never`.
-Unsupported CLI versions fail before starting a task. Smok explicitly disables
-discovered MCP servers using inert transport definitions; native sign-in remains
-inside Codex. Commands cannot request escalation.
-Workspace-write Codex runs use an ephemeral app-server thread with native
-`untrusted` approval policy and reviewer `user`, with each approval scoped to the
-request shown.
-Claude Code is restricted to
-read/search tools, with edit/write tools added only for workspace writes. This
-Claude Code connection does not expose a shell tool or interactive permission
-prompts. Neither run inherits Smok's remembered shell approvals.
-Unexpected Codex approval requests are still declined in read-only mode. A native
-completion status alone does not prove the requested task succeeded.
-Workspace-write runs retain native execution rules, which may authorize commands
-outside the sandbox. Their app-server interface does not offer the CLI's
-`--ignore-rules` switch; see [Codex rules](https://learn.chatgpt.com/docs/agent-configuration/rules).
-Read-only runs explicitly ignore those rules.
+Codex runs as `codex exec` with `--ignore-rules`, `--ignore-user-config`, a read-only
+sandbox, and approval policy `never`. Unsupported CLI versions fail before a request is
+sent. Smok explicitly disables discovered MCP servers using inert transport definitions;
+native sign-in remains inside Codex. Claude Code runs restricted, without its own tools,
+hooks, or MCP servers. Neither answers from inside your project: each request runs in an
+empty temporary folder, and only Smok's own tools touch your files.
 
-Smok checks the native account type before starting a task and excludes API-key
-environment variables unless API billing is explicitly enabled. When it is enabled,
-each CLI receives only its own provider's key: Codex receives `OPENAI_API_KEY`, and
-Claude Code receives `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. Do not switch
-native sign-in methods while a task starts: a separate `codex exec` process loads
-its own native credentials after that check. Smok does not enforce
-`forced_login_method`, because a mismatch can [log the native user out](https://learn.chatgpt.com/docs/auth#enforce-a-login-method-or-workspace).
+Smok checks the native account type before a request and leaves API-key environment
+variables out of what the CLI receives. Do not switch native sign-in methods while a
+request starts: a separate `codex exec` process loads its own native credentials after
+that check. Smok does not enforce `forced_login_method`, because a mismatch can
+[log the native user out](https://learn.chatgpt.com/docs/auth#enforce-a-login-method-or-workspace).
 
 Smok disables user/project extensions and hooks for this connection; enforced
-organization policy may still apply. It bounds the run duration and displayed
-output, and keeps only the recent native runs in server
-memory; restarting Smok loses that run history. An output truncation indicator
-means the displayed transcript is incomplete. Native tools still run as your
-local user within their own restrictions, and their file access, configuration,
-and sandbox behavior are not Smok's file-tool policy. Review their permissions
-before submitting private context or allowing writes.
+organization policy may still apply.
 
 ## Limits and troubleshooting
 
 Named API connections reject hidden environment or profile endpoint overrides.
 A launch `--base-url` must agree with the selected endpoint. Use **Custom** for
 a different service or remove the override; keys are never sent to an undisplayed
-endpoint by discovery. Stop background jobs before starting an advanced native run.
+endpoint by discovery.
 
 - **Missing CLI:** install the official executable and ensure Smok's process can
   resolve it. Restart a desktop app after changing its environment.
@@ -346,12 +313,9 @@ endpoint by discovery. Stop background jobs before starting an advanced native r
 - **Unavailable model:** refresh discovery and use an exact returned ID, or check
   the CLI alias against your account. A catalog row is not live qualification.
 - **Permissions or denied tools:** account models in Smok chats use the normal Smok
-  policy. Advanced native runs use their selected native policy; Smok's remembered
-  shell rules do not grant those native tools access.
+  policy.
 - **Recovery:** account-model chats use Smok's saved journal and checkpoints, including
-  after switching models. Advanced native output remains separate and transient;
-  use version control to review and restore native edits. Smok does not silently
-  escalate a failed chat into an advanced native run.
+  after switching models.
 
 No real provider sign-in, subscription inference, or hosted API generation is
 implied by deterministic connection tests. Review the dated

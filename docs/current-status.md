@@ -33,6 +33,10 @@ merged by hand and the interface is built again.
   two runs, so a different result said little about the model. **Compare two models** gives
   both the same start. Smok also no longer takes a separate copy of the project's files at
   the start of each task, which only replay used. Checkpoints and undo are not affected.
+- **Handing work to Codex or Claude Code** (**Hand off**, and **Run a task inside Codex or
+  Claude Code** in Settings): the other app worked under its own rules, so Smok's approvals,
+  checkpoints, budgets and required checks did not apply to it. Opening that app in the same
+  folder does the same. Their models still work in every Smok task, with your sign-in.
 
 ## Notifications for waiting approvals — 27 December 2026
 

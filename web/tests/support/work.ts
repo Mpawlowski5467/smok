@@ -6,8 +6,7 @@ type StartItem =
   | 'Mention a file'
   | 'Compare two models'
   | 'Get a second opinion'
-  | 'Run an experiment'
-  | 'Hand off';
+  | 'Run an experiment';
 
 /** The page over the conversation: a comparison, an experiment, the plans and so on. */
 export const workPage = (page: Page) => page.locator('.work-page');

@@ -15,7 +15,7 @@ from smok.checkpoints import Checkpoints
 from smok.evidence import file_signature
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, run_extension, run_review
-from smok.gui.attention import APPROVAL_SECONDS, other_app_requests
+from smok.gui.attention import APPROVAL_SECONDS
 from smok.gui.config import Configuration
 from smok.gui.history import (
     SessionTrash,
@@ -795,13 +795,11 @@ class Service:
             for session in self.sessions.values()
             for job in session.agent.tools.jobs.jobs.values()
         ):
-            raise ValueError("Stop background processes before starting a connected agent run.")
+            raise ValueError("Stop background processes before starting this.")
 
     def require_available(self):
         if self.updating:
             raise ValueError("Wait for the settings update to finish.")
-        if self.connections.busy:
-            raise ValueError("Wait for the connected agent run or stop it in Settings first.")
 
     def open(self, *, resume=None, state=None, root=None, model=None):
         self.require_available()
@@ -1042,12 +1040,10 @@ class Service:
         return await asyncio.to_thread(self._listing, self._listing_state(), trashed)
 
     def _listing_state(self):
-        waiting = {key for key, session in self.sessions.items() if session.pending}
-        waiting.update(session for session, _, _ in other_app_requests(self))
         return (
             dict(self.branches),
             {key: s.busy for key, s in self.sessions.items()},
-            waiting,
+            {key for key, session in self.sessions.items() if session.pending},
         )
 
     def _listing(self, state, trashed):

@@ -13,15 +13,9 @@ MAX_LINE = 1_048_576
 MAX_STREAM = 32 * MAX_LINE
 
 
-BILLING_KEYS = {
-    "openai": {"OPENAI_API_KEY"},
-    "anthropic": {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"},
-}
-
-
-def native_environment(allow_api_billing=False, provider=None):
+def native_environment():
     # Never pass the host's unrelated credentials, Python/Node injection controls,
-    # or provider redirects to an external agent. Native CLI login stores stay native.
+    # or provider redirects to an official CLI. Native CLI login stores stay native.
     names = {
         "PATH",
         "HOME",
@@ -41,10 +35,6 @@ def native_environment(allow_api_billing=False, provider=None):
         "SYSTEMROOT",
         "WINDIR",
     }
-    if allow_api_billing:
-        # Each CLI receives only its own provider's key, never the other's.
-        for name in [provider] if provider else BILLING_KEYS:
-            names.update(BILLING_KEYS[name])
     result = {name: value for name, value in os.environ.items() if name in names}
     result["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
     result["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
@@ -58,12 +48,12 @@ class Lines:
         self.stderr_task = asyncio.create_task(self._discard_stderr())
 
     @classmethod
-    async def open(cls, argv, root, *, allow_api_billing=False, provider=None):
+    async def open(cls, argv, root):
         try:
             process = await asyncio.create_subprocess_exec(
                 *argv,
                 cwd=root,
-                env=native_environment(allow_api_billing, provider),
+                env=native_environment(),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -127,9 +117,9 @@ class Rpc:
         self.reader = asyncio.create_task(self._read())
 
     @classmethod
-    async def open(cls, argv, root, handler, *, allow_api_billing=False):
+    async def open(cls, argv, root, handler):
         # Only the Codex app-server speaks this protocol.
-        lines = await Lines.open(argv, root, allow_api_billing=allow_api_billing, provider="openai")
+        lines = await Lines.open(argv, root)
         rpc = cls(lines, handler)
         try:
             await rpc.call(

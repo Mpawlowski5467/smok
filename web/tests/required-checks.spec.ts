@@ -127,14 +127,13 @@ test('real checks require shell approval and report unmet and passing turns sepa
     (item: { title: string }) => item.title === 'Run the required checks fixture.',
   ).id;
   await backToChat(page);
-  const handOff = await startFrom(page, 'Hand off');
-  await page.getByRole('radio', { name: 'This task in Smok', exact: true }).check();
+  const opinion = await startFrom(page, 'Get a second opinion');
+  await page.getByLabel('What do you want to know?', { exact: true }).fill('Is this enough?');
+  await page.getByRole('radio', { name: /^Only what I send/ }).check();
   await page.getByLabel('The task it belongs to (optional)', { exact: true }).selectOption(taskId);
   await page.getByRole('button', { name: 'Show me the message', exact: true }).click();
-  await expect(handOff.locator('.work-outgoing')).toContainText('printf missing');
-  await expect(handOff).toContainText('Smok adds these to your message.');
-  await page.getByRole('radio', { name: 'Codex', exact: true }).check();
-  await expect(handOff).toContainText('Only Smok itself, in Build, can meet the checks');
+  await expect(opinion.locator('.work-outgoing')).toContainText('printf missing');
+  await expect(opinion).toContainText('Only Smok itself, in Build, can meet the checks');
   await backToChat(page);
   await run('printf checked');
   await expect(page.locator('.task-state')).toHaveText('Checked');

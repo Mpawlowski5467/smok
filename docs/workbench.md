@@ -1,10 +1,10 @@
-# Tasks, comparisons, experiments and hand-offs
+# Tasks, comparisons and experiments
 
 These features used to share one window called **Workbench**. Each is now where it is
 used, and they still share the project records in `.smok/workbench`:
 
 - **+** beside the message box starts something: **Compare two models**, **Get a second
-  opinion**, **Run an experiment** or **Hand off**. Each opens a page over the chat.
+  opinion** or **Run an experiment**. Each opens a page over the chat.
 - **Plans and notes**, at the bottom of the task list, holds the project's tasks, questions, rules and notes.
 - **Review → Checks** holds the checks the project keeps, and what the current work should do.
 - A question or a permission request appears above the message box, or on the page that is open.
@@ -15,7 +15,8 @@ keeps its draft. What you typed on a page is there when you come back, until the
 reloads. Command/Ctrl+K lists every page, and still finds them by the word "workbench".
 
 This is an unreleased extension to 0.12.2. It adds usable, bounded versions of the
-seventeen approved ideas. The table states the implemented behavior and its limits, rather
+seventeen approved ideas, except the ones
+[removed since](current-status.md#features-removed--28-december-2026). The table states the implemented behavior and its limits, rather
 than implying autonomous correctness or general model qualification.
 
 | Idea | Where it is and what it does | Boundary |
@@ -32,7 +33,6 @@ than implying autonomous correctness or general model qualification.
 | Review by behavioral outcome | Review → Checks → What this work should do groups named outcomes with their files and recorded check evidence; the model can propose outcomes as it works. | Outcome labels are proposals. Recorded commands alone do not establish final-file correctness. |
 | Resolve decisions without losing other work | A question from the model appears above the message box once its turn is over. Every question and answer is under Plans and notes → Questions for you. The model reads current answers with your next message. | Open questions appear in guidance; they do not silently grant tool permission. |
 | Resume durable work after interruption | Tasks retain completed steps and uncertain actions. Exact owner leases distinguish a crash from another live Smok instance. | Interrupted work requires inspection and explicit continuation; commands are never automatically replayed. |
-| Continue across Smok, Codex and Claude Code | + → Hand off prepares an inspectable message and starts the chosen app while retaining task identity, approvals and evidence. | Codex and Claude Code access the selected main workspace under their displayed permissions. This is context transfer, not migration of proprietary engine state. |
 | Detect a run that is going in circles | Repeated tool failures, repeated commands and edit oscillation produce suggestions that are recorded with the task. | Suggestions are conservative; the watchdog does not invent a repair or silently spend on another model. |
 | Rehearse compatibility with consumers | + → Run an experiment → Check what depends on this tries a change in baseline and patched copies of registered folders, with their own checks. | Up to five explicitly registered folders. Patch paths are relative to each one; no discovery of unrelated repositories. |
 | Rehearse failures | + → Run an experiment → Rehearse a failure runs owned disposable failed-command, timeout and server-exit fixtures. | It does not kill the real Smok server or prove recovery of arbitrary external applications. |
@@ -49,12 +49,13 @@ than implying autonomous correctness or general model qualification.
    when an OS isolation boundary is needed.
 3. In **Review → Checks**, name the behavior that changed and associate its files and
    commands. Keep a check only when it is repeatable and you understand it.
-4. For another app, use **Hand off**: read the message, see what was left out and edit it.
-   It can be sent only after you confirm that you read it; any later change asks again.
+4. To ask a model that should see only what you choose, use **Get a second opinion → Only
+   what I send**: read the message, see what was left out and edit it. It can be sent only
+   after you confirm that you read it; any later change asks again.
 
 These pages use existing authenticated GUI routes and session approvals. A run occupies
 the session until it completes or is stopped, and settings changes cannot overlap it.
-Experiments require Build mode; hand-offs from Plan mode are read-only. Saved commands,
+Experiments require Build mode. Saved commands,
 artifacts and notes are local project data. Opening a page uploads nothing.
 
 ## Comparing models

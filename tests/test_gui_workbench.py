@@ -7,7 +7,6 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 from test_gui import ORIGIN, Model, login, setup, wait_for
-from test_gui_connections import NativeFixture
 
 from smok.gui.workbench import Runtime
 from smok.state import state_path, write_json
@@ -215,9 +214,8 @@ def test_consultation_sends_only_exact_reviewed_payload_and_never_tools(workbenc
     assert not (service.root / "leaked").exists()
 
 
-def test_native_handoff_retains_task_and_approval_control(workbench):
+def test_a_packet_for_one_task_leaves_the_others_out(workbench):
     service, client, session = workbench
-    native = service.connections = NativeFixture()
     task = service.workbench.mutate("create_task", {"title": "Continue review"})["tasks"][0]
     service.workbench.mutate("create_task", {"title": "Unrelated private task"})
     packet = client.post(
@@ -225,30 +223,13 @@ def test_native_handoff_retains_task_and_approval_control(workbench):
         json={
             "session_id": session,
             "task_id": task["id"],
+            "purpose": "consultation",
             "paths": [],
         },
     )
     assert packet.status_code == 200, packet.text
     assert "Continue review" in packet.json()["text"]
     assert "Unrelated private task" not in packet.json()["text"]
-    response = client.post(
-        "/api/workbench/continue",
-        json={
-            "session_id": session,
-            "task_id": task["id"],
-            "engine": "codex",
-            "model": "native-test",
-            "prompt": "Reviewed continuation",
-        },
-    )
-    assert response.status_code == 202, response.text
-    run = response.json()
-    assert run["task_id"] == task["id"] and run["native_id"] == "1"
-    assert run["pending"][0]["id"] == "approval"
-    assert native.calls[0][1] == "Reviewed continuation"
-    cancelled = client.post(f"/api/workbench/runs/{run['id']}/cancel")
-    assert cancelled.json()["status"] == "cancelled" and not native.busy
-    assert service.workbench.snapshot()["tasks"][0]["status"] == "cancelled"
 
 
 def test_persisted_interruption_is_reviewable_without_replay(workbench):
@@ -272,17 +253,6 @@ def test_experiments_respect_plan_and_registered_consumers(workbench):
     service.owned(session).agent.set_mode("plan")
     body = {"session_id": session, "kind": "promise", "data": {"command": "cat value.txt"}}
     assert client.post("/api/workbench/run", json=body).status_code == 409
-    native = client.post(
-        "/api/workbench/continue",
-        json={
-            "session_id": session,
-            "engine": "codex",
-            "model": "native-test",
-            "prompt": "Do work",
-            "permission": "workspace-write",
-        },
-    )
-    assert native.status_code == 409
     service.owned(session).agent.set_mode("build")
     body.update(
         kind="consumers",
@@ -292,23 +262,6 @@ def test_experiments_respect_plan_and_registered_consumers(workbench):
     body.update(kind="browser", data={"url": ORIGIN})
     assert client.post("/api/workbench/run", json=body).status_code == 409
     assert not service.workbench_runtime.runs
-
-
-def test_native_start_failure_does_not_leave_running_receipt(workbench):
-    service, client, session = workbench
-
-    class FailedNative(NativeFixture):
-        async def start(self, *args, **kwargs):
-            raise ValueError("Native fixture could not start")
-
-    service.connections = FailedNative()
-    response = client.post(
-        "/api/workbench/continue",
-        json={"session_id": session, "engine": "codex", "model": "native-test", "prompt": "Review"},
-    )
-    assert response.status_code == 409
-    assert service.owned(session).verification["completion"] == "error"
-    assert service.workbench.snapshot()["tasks"][0]["status"] == "failed"
 
 
 def test_second_opinion_comes_from_the_chosen_model_only_this_time(tmp_path):

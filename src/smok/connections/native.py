@@ -49,8 +49,8 @@ PREFLIGHT_ENTRIES = 8
 _preflights = {}
 
 
-def preflight_key(program, provider, *, allow_api_billing=False):
-    """Fingerprint one installed CLI build plus the options its inspection depends on.
+def preflight_key(program, provider):
+    """Fingerprint one installed CLI build plus the settings its inspection depends on.
 
     Uses blocking stat calls: run it in a worker thread. Returns None when the
     executable cannot be fingerprinted; such a CLI is inspected on every request.
@@ -77,7 +77,6 @@ def preflight_key(program, provider, *, allow_api_billing=False):
             pass
     return (
         provider,
-        bool(allow_api_billing),
         tuple(program),
         path,
         info.st_mtime_ns,
@@ -128,14 +127,11 @@ async def ignore_requests(rpc, message):
         )
 
 
-async def codex_open(
-    program, root, handler=ignore_requests, *, allow_api_billing=False, extra=None
-):
-    config = {**CODEX_CONFIG, **(extra or {})}
+async def codex_open(program, root, handler=ignore_requests):
     argv = [*program, "app-server", "--listen", "stdio://"]
-    for key, value in config.items():
+    for key, value in CODEX_CONFIG.items():
         argv += ["-c", f"{key}={json.dumps(value)}"]
-    return await Rpc.open(argv, root, handler, allow_api_billing=allow_api_billing)
+    return await Rpc.open(argv, root, handler)
 
 
 def _context_identity(provider, account):
@@ -185,7 +181,7 @@ async def codex_account(rpc):
     return result
 
 
-async def codex_disabled_mcp(rpc, root, *, require_disabled=False, complete_transports=False):
+async def codex_disabled_mcp(rpc, root):
     data = await rpc.call("config/read", {"includeLayers": False, "cwd": str(root)})
     config = data.get("config")
     if not isinstance(config, dict):
@@ -197,21 +193,6 @@ async def codex_disabled_mcp(rpc, root, *, require_disabled=False, complete_tran
         raise NativeConnectionError(
             "Codex MCP configuration is not supported by this local connection."
         )
-    if require_disabled:
-        if any(
-            not isinstance(row, dict) or row.get("enabled") is not False for row in servers.values()
-        ):
-            raise NativeConnectionError(
-                "Codex could not disable inherited MCP servers; no task was sent."
-            )
-        for key, expected in CODEX_CONFIG.items():
-            value = config
-            for part in key.split("."):
-                value = value.get(part) if isinstance(value, dict) else None
-            if value != expected:
-                raise NativeConnectionError(
-                    "Codex could not apply the required native task restrictions; no task was sent."
-                )
     # The official CLI's dotted override parser does not support quoted key
     # segments. Refuse ambiguous names instead of accidentally enabling a server.
     if any(not re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in servers):
@@ -220,25 +201,24 @@ async def codex_disabled_mcp(rpc, root, *, require_disabled=False, complete_tran
             "Use names containing only letters, numbers, underscores or hyphens."
         )
     overrides = {f"mcp_servers.{name}.enabled": False for name in servers}
-    if complete_transports:
-        for name, row in servers.items():
-            command = row.get("command") if isinstance(row, dict) else None
-            url = row.get("url") if isinstance(row, dict) else None
-            if isinstance(command, str) and command and url is None:
-                executable = Path("/usr/bin/false")
-                if not await asyncio.to_thread(
-                    lambda path=executable: path.is_file() and os.access(path, os.X_OK)
-                ):
-                    raise NativeConnectionError(
-                        "Read-only Codex tasks require /usr/bin/false to disable native MCP."
-                    )
-                overrides[f"mcp_servers.{name}.command"] = str(executable)
-            elif isinstance(url, str) and url and command is None:
-                overrides[f"mcp_servers.{name}.url"] = "http://127.0.0.1:9"
-            else:
+    for name, row in servers.items():
+        command = row.get("command") if isinstance(row, dict) else None
+        url = row.get("url") if isinstance(row, dict) else None
+        if isinstance(command, str) and command and url is None:
+            executable = Path("/usr/bin/false")
+            if not await asyncio.to_thread(
+                lambda path=executable: path.is_file() and os.access(path, os.X_OK)
+            ):
                 raise NativeConnectionError(
-                    "A native MCP transport cannot be safely disabled for a read-only task."
+                    "Read-only Codex tasks require /usr/bin/false to disable native MCP."
                 )
+            overrides[f"mcp_servers.{name}.command"] = str(executable)
+        elif isinstance(url, str) and url and command is None:
+            overrides[f"mcp_servers.{name}.url"] = "http://127.0.0.1:9"
+        else:
+            raise NativeConnectionError(
+                "A native MCP transport cannot be safely disabled for a read-only task."
+            )
     return overrides
 
 
@@ -425,13 +405,13 @@ def claude_base(program):
     ]
 
 
-async def claude_account(program, root, *, allow_api_billing=False):
+async def claude_account(program, root):
     result = await capture(
         [*claude_base(program), "auth", "status", "--json"],
         root,
         seconds=15,
         limit=24_000,
-        env=native_environment(allow_api_billing, "anthropic"),
+        env=native_environment(),
     )
     if result.timed_out or result.truncated:
         raise NativeConnectionError(
@@ -484,34 +464,6 @@ def claude_models():
         "note": "CLI aliases; availability depends on your native account. "
         "Leave the model empty to use Claude Code's default.",
     }
-
-
-def claude_command(program, permission, model):
-    tools = "Read,Glob,Grep" + (",Edit,Write" if permission == "workspace-write" else "")
-    argv = [
-        *claude_base(program),
-        "--print",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--include-partial-messages",
-        "--no-session-persistence",
-        "--no-chrome",
-        "--disable-slash-commands",
-        "--permission-mode",
-        "dontAsk",
-        "--permission-prompts",
-        "none",
-        "--tools",
-        tools,
-        "--allowedTools",
-        tools,
-        "--disallowedTools",
-        "mcp__*",
-    ]
-    if model:
-        argv += ["--model", model]
-    return argv
 
 
 async def inspect(program, root, *, claude=False):

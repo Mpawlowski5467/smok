@@ -1,12 +1,4 @@
-import {
-  AtSign,
-  Columns2,
-  FlaskConical,
-  ImagePlus,
-  MessagesSquare,
-  Plus,
-  Send,
-} from 'lucide-react';
+import { AtSign, Columns2, FlaskConical, ImagePlus, MessagesSquare, Plus } from 'lucide-react';
 import { Menu } from './Menu';
 import type { WorkPageName } from './work/WorkPage';
 
@@ -70,13 +62,6 @@ export function StartMenu({
           title: 'Run an experiment',
           note: 'Test two explanations, or undo just one part',
           run: () => onOpen('experiment'),
-        },
-        {
-          id: 'handoff',
-          icon: <Send size={18} />,
-          title: 'Hand off',
-          note: 'Continue in Codex or Claude Code',
-          run: () => onOpen('handoff'),
         },
       ]}
     />

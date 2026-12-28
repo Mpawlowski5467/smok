@@ -137,14 +137,13 @@ matches variable names only. Other variables, such as `GITHUB_TOKEN`, pass throu
 and a provider key exported under a name that no profile declares is not recognized.
 A project's own tests that need a provider key will not see it when Smok runs them.
 A child project server starts from the environment as it was before Smok injected any
-saved key, so one project's saved keys do not reach another project. Native CLIs
-receive a fixed list of variables; when API billing is enabled, Codex additionally
-receives only `OPENAI_API_KEY` and Claude Code only `ANTHROPIC_API_KEY` and
-`ANTHROPIC_AUTH_TOKEN`. Deterministic tests cover shell commands, extension hooks,
+saved key, so one project's saved keys do not reach another project. The official
+Codex and Claude Code CLIs receive a fixed list of variables without any provider key.
+Deterministic tests cover shell commands, extension hooks,
 background jobs, language servers, Smok's own Git commands, the doctor's Python
 startup check, custom and saved key names, the child-server launch environment, and
-native billing keys (`tests/test_secret_environment.py`,
-`tests/test_team_robustness.py`, `tests/test_token_savings.py`). Other helper
+the official CLIs (`tests/test_secret_environment.py`,
+`tests/test_team_robustness.py`, `tests/test_token_savings.py`, `tests/test_connections.py`). Other helper
 processes still inherit the full environment: ripgrep, the Docker client, and
 the one-time creation of a project `.venv`. This removes keys from the child's
 starting environment; it is not OS isolation, and a host command can still read any
@@ -703,11 +702,11 @@ selector and endpoint. It can persist in local journal state for resume, but doe
 appear in GUI transcripts, shares, or cross-model handoffs. Compaction and changes
 to the tool/system context can prevent a provider from reusing reasoning or cache.
 
-`connections` hosts separate official-CLI tasks. `gui.connections` exposes authenticated
-setup, model discovery, sign-in, polling, approvals, and cancellation. A shared busy
-guard prevents Smok chat actions or settings changes from overlapping a native run.
-These runs have native permission rules and unknown costs; they do not reuse Smok
-chat budgets, checkpoints, or durable session journals. See [connections](connections.md).
+`connections` signs in to accounts through the official Codex and Claude Code CLIs and
+lists their models. `gui.connections` exposes authenticated setup, model discovery and
+sign-in. `models.native_cli` sends chat requests through those CLIs; their own tools stay
+off, and Smok's permissions, budgets, checkpoints, and journals apply as for any other
+model. See [connections](connections.md).
 
 - [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 - [OpenAI function calling](https://developers.openai.com/api/docs/guides/function-calling)

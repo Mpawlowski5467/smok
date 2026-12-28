@@ -199,7 +199,6 @@ test('search opens pages and dialogs, starts tasks and switches to another one',
     'Compare two models',
     'Get a second opinion',
     'Run an experiment',
-    'Hand off to another app',
     'Plans and notes',
   ])
     await expect(palette.getByRole('option', { name: label })).toBeVisible();

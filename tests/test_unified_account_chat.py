@@ -139,7 +139,6 @@ def test_local_codex_claude_switches_preserve_shared_history_tools_and_checkpoin
     back = select(client, identifier, "local/gui-test")
     assert back["state"]["messages"] == continued["state"]["messages"]
     assert back["state"]["todos"] == continued["state"]["todos"]
-    assert not service.connections.runs
 
 
 @pytest.mark.parametrize("model", ["native:codex:fixture-model", "native:claude-code:sonnet"])
@@ -160,7 +159,6 @@ def test_account_model_and_transcript_survive_release_resume_and_settings_update
     assert resumed["state"]["messages"] == before["state"]["messages"]
     assert resumed["state"]["usage"] == before["state"]["usage"]
     assert resumed["permissions"] == "auto-edit"
-    assert not service.connections.runs
 
 
 def test_workbench_continuation_and_consultation_use_account_adapter_in_normal_flows(chat):
@@ -211,7 +209,6 @@ def test_workbench_continuation_and_consultation_use_account_adapter_in_normal_f
     assert len(messages) == 1 and messages[0].content == [Text(reviewed)]
     assert tools == [] and "Preserve shared API" not in system
     assert client.get(f"/api/sessions/{identifier}").json()["state"]["messages"] == transcript
-    assert not service.connections.runs
 
 
 def test_review_stays_in_the_account_chat_and_uses_smok_plan_mode(chat):
@@ -231,4 +228,3 @@ def test_review_stays_in_the_account_chat_and_uses_smok_plan_mode(chat):
     assert reviewed["state"]["mode"] == "build" and reviewed["state"]["model"] == model
     assert len(reviewed["state"]["messages"]) > len(first["state"]["messages"])
     assert any(event["type"] == "turn_finished" for event in reviewed["events"])
-    assert not service.connections.runs

@@ -75,13 +75,7 @@ import {
   type TaskRow,
 } from './components/SessionList';
 import { ToolLimits } from './components/ToolLimits';
-import {
-  AwayOffer,
-  openQuestion,
-  OtherAppAsks,
-  QuestionCard,
-  RunNotice,
-} from './components/work/Asks';
+import { AwayOffer, openQuestion, QuestionCard, RunNotice } from './components/work/Asks';
 import type { WorkPageName, WorkTarget } from './components/work/WorkPage';
 import { useVerification } from './hooks/useVerification';
 import { useProjectWork, useRunNotice, WorkContext } from './hooks/useProjectWork';
@@ -982,8 +976,6 @@ function WorkspaceApp() {
   );
   const ownRuns = snapshot?.runs.filter((run) => run.session_id === selected) || [];
   const idle = editable && !sending && !ownRuns.some(running);
-  // Codex or Claude Code asks through its own run, not through the chat.
-  const otherApp = ownRuns.find((run) => run.native_id && run.owned && run.pending?.length);
   const modelLabel = (selector?: string) =>
     catalogModels.find((choice) => choice.selector === selector)?.label ||
     selector?.replace(/^native:(codex|claude-code):/, '').replace(/^[^/]+\//, '') ||
@@ -1106,7 +1098,6 @@ function WorkspaceApp() {
       workCommand('compare', 'Compare two models', 'council candidates versions'),
       workCommand('opinion', 'Get a second opinion', 'oracle consult ask another model'),
       workCommand('experiment', 'Run an experiment', 'lab hypothesis undo browser test'),
-      workCommand('handoff', 'Hand off to another app', 'codex claude code continue'),
       workCommand('tasks', 'Plans and notes', 'open tasks decisions memory scope'),
       {
         id: 'review',
@@ -1214,8 +1205,8 @@ function WorkspaceApp() {
     </div>
   );
   const openedQuestion = openQuestion(snapshot, selected, putOff);
-  const question = idle && !approval.item && !otherApp && !workTarget ? openedQuestion : undefined;
-  const asking = !!approval.item || !!otherApp;
+  const question = idle && !approval.item && !workTarget ? openedQuestion : undefined;
+  const asking = !!approval.item;
   const listed = sessions.find((row) => row.id === selected);
   // What this page sees is newer than the list, which is read every few seconds.
   const seen: ReturnType<typeof openTaskState> = view
@@ -1304,17 +1295,14 @@ function WorkspaceApp() {
   };
   // Shown where the person is: above the message box, or on the page that is open.
   const asks = (
-    <>
-      <ApprovalCard
-        review={approval}
-        decide={decide}
-        disabled={connection !== 'Connected' || selecting}
-        soon={requests.some((request) => request.soon && request.id === approval.id)}
-        changesVisible={reviewOpen && reviewTab === 'changes'}
-        onShowChanges={showChanges}
-      />
-      {otherApp && <OtherAppAsks run={otherApp} approval={otherApp.pending![0]} />}
-    </>
+    <ApprovalCard
+      review={approval}
+      decide={decide}
+      disabled={connection !== 'Connected' || selecting}
+      soon={requests.some((request) => request.soon && request.id === approval.id)}
+      changesVisible={reviewOpen && reviewTab === 'changes'}
+      onShowChanges={showChanges}
+    />
   );
   const resumeHere = () => {
     prepareNavigation();
@@ -1569,7 +1557,7 @@ function WorkspaceApp() {
                 onLater={() => setPutOff((ids) => new Set(ids).add(question.id))}
               />
             )}
-            {runNews && !otherApp && (
+            {runNews && (
               <RunNotice
                 run={runNews}
                 name={snapshot?.promises.find((item) => item.id === runNews.promise_id)?.title}

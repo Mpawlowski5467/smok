@@ -118,29 +118,6 @@ def test_long_names_are_cut():
     assert len(text) < 110 and text.endswith("…?")
 
 
-def test_requests_of_other_apps_are_included(client):
-    service = client.app.state.service
-    identifier = client.post("/api/sessions", json={}).json()["id"]
-    runtime = service.workbench_runtime
-    runtime.tasks["run"] = None
-    runtime.runs["run"] = {"native_id": "native", "session_id": identifier, "engine": "codex"}
-    approvals = {"a": {"id": "a", "command": "echo s3cret"}, "b": {"id": "b"}}
-    service.connections.runs["native"] = SimpleNamespace(approvals=approvals)
-    try:
-        rows = attention.waiting(service)
-        assert [row["body"].splitlines()[0] for row in rows] == [
-            "Let Codex run a command?",
-            "Let Codex do something?",
-        ]
-        assert "s3cret" not in json.dumps(rows)
-        listed = {row["id"]: row for row in client.get("/api/sessions").json()}
-        assert listed[identifier]["state"] == "waiting"
-    finally:
-        runtime.tasks.pop("run")
-        runtime.runs.pop("run")
-        service.connections.runs.pop("native")
-
-
 def test_the_choice_is_kept_for_every_project(client, tmp_path):
     assert client.get("/api/bootstrap").json()["notifications"] is None
     for wanted in (False, True, None):
