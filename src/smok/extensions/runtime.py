@@ -93,14 +93,28 @@ class Extensions:
     def listing(self):
         return self.catalog.listing() | {
             "mcp_servers": self.mcp.listing(),
+            "mcp_schema_budget": self.mcp.schema_usage(),
             "generation": self.generation,
         }
 
     def prompt(self):
-        servers = self.mcp.listing()
+        # The allowlist itself can be long; the model needs only the resulting tool counts.
+        servers = [
+            {k: v for k, v in row.items() if k != "enabled_tools"} for row in self.mcp.listing()
+        ]
+        usage = self.mcp.schema_usage()
+        omitted = ", ".join(f"{n} from {key}" for key, n in usage["omitted_tools"].items())
         return self.catalog.prompt() + (
             "\nConfigured MCP servers (connect with mcp_connect when relevant):\n"
             + json.dumps(servers)
+            + (
+                f"\nMCP tools omitted and not callable ({omitted}): connected tool schemas "
+                f"exceed the {usage['limit']}-character budget. Tell the user to list the "
+                "needed tools in that server's enabled_tools in .smok/settings.json, or to "
+                "raise mcp_schema_budget."
+                if omitted
+                else ""
+            )
             if servers
             else ""
         )

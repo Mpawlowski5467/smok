@@ -36,4 +36,4 @@ The event-replay task fingerprint changes because its grader changed. Prompts, s
 
 The original comparison verdict is **tradeoff**. The correction does not establish a preferred model or general reliability. Only one pair passed both models; there is insufficient shared-pass coverage for the predeclared latency selection rule.
 
-See the [machine-readable audit](phase12-contract-audit.json), [frozen comparison](phase12-results.md), [protocol](cross-model-qualification.md), and [validation](validation.md).
+See the [machine-readable audit](evidence/phase12-contract-audit.json), [frozen comparison](phase12-results.md), [protocol](cross-model-qualification.md), and [validation](validation.md).

@@ -1,0 +1,536 @@
+{
+  "recorded_at": "2026-11-29T15:18:14.708470+00:00",
+  "project": "/Users/mpawlowski/Documents/Projects/smok",
+  "method": "Read-only Service + ModelCatalog discovery; workbench recovery suppressed for this inventory.",
+  "model_generation": false,
+  "model_downloads": false,
+  "credential_refresh": false,
+  "configuration_unchanged": true,
+  "counts": {
+    "installed_local": 12,
+    "local_kinds": {
+      "chat": 10,
+      "embedding": 2
+    },
+    "native_by_provider": {
+      "claude-code": 3,
+      "codex": 8
+    },
+    "all_picker_rows": 24
+  },
+  "sources": [
+    {
+      "id": "ollama",
+      "label": "Ollama",
+      "status": "ready",
+      "count": 12,
+      "truncated": false
+    },
+    {
+      "id": "local",
+      "label": "Local compatible server",
+      "status": "unavailable",
+      "count": 0,
+      "error": "Could not obtain a model catalog within the bounded connection check."
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI API / Codex API models",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "anthropic",
+      "label": "Anthropic API",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini API",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "xai",
+      "label": "xAI",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "moonshot",
+      "label": "Moonshot / Kimi",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "zai",
+      "label": "Z.ai",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "together",
+      "label": "Together AI",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "fireworks",
+      "label": "Fireworks AI",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "groq",
+      "label": "Groq",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "cerebras",
+      "label": "Cerebras",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "custom",
+      "label": "Custom compatible API",
+      "status": "disconnected",
+      "count": 0
+    },
+    {
+      "id": "native:codex",
+      "label": "OpenAI account",
+      "status": "ready",
+      "count": 8,
+      "note": "Your custom Codex catalog is preserved. These OpenAI choices come from the installed official CLI's bundled catalog. Account availability has not been tested with a generation request; update Codex to refresh this fallback catalog.",
+      "catalog_source": "bundled-native"
+    },
+    {
+      "id": "native:claude-code",
+      "label": "Anthropic account",
+      "status": "ready",
+      "count": 3,
+      "note": "CLI aliases; availability depends on your native account. Leave the model empty to use Claude Code's default.",
+      "catalog_source": "aliases"
+    }
+  ],
+  "models": [
+    {
+      "selector": "native:claude-code:haiku",
+      "model": "haiku",
+      "provider": "claude-code",
+      "engine": "claude-code",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:claude-code:opus",
+      "model": "opus",
+      "provider": "claude-code",
+      "engine": "claude-code",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:claude-code:sonnet",
+      "model": "sonnet",
+      "provider": "claude-code",
+      "engine": "claude-code",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "ollama/gemma4:26b",
+      "model": "gemma4:26b",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/hf.co/ggml-org/embeddinggemma-2-GGUF:Q8_0",
+      "model": "hf.co/ggml-org/embeddinggemma-2-GGUF:Q8_0",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "embedding",
+      "selectable": false,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/huihui_ai/Qwen3.6-abliterated:35b-a3b",
+      "model": "huihui_ai/Qwen3.6-abliterated:35b-a3b",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/huihui_ai/Qwen3.8-abliterated:27b",
+      "model": "huihui_ai/Qwen3.8-abliterated:27b",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/muse-glimmer:30b",
+      "model": "muse-glimmer:30b",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/nomic-embed-text:latest",
+      "model": "nomic-embed-text:latest",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "embedding",
+      "selectable": false,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/phi4:latest",
+      "model": "phi4:latest",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/qwen2.5-coder:3b",
+      "model": "qwen2.5-coder:3b",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/qwen3.6:27b",
+      "model": "qwen3.6:27b",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "saved",
+      "available": false,
+      "local": true,
+      "kind": "unknown",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/qwen3.6:27b-mlx",
+      "model": "qwen3.6:27b-mlx",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/qwen3.6:35b-a3b-coding",
+      "model": "qwen3.6:35b-a3b-coding",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/qwen3.6:35b-mlx",
+      "model": "qwen3.6:35b-mlx",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "ollama/qwen3.8:27b",
+      "model": "qwen3.8:27b",
+      "provider": "ollama",
+      "engine": "smok",
+      "source": "local",
+      "available": true,
+      "local": true,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": null,
+      "requires_api_billing": null
+    },
+    {
+      "selector": "native:codex:gpt-5.5",
+      "model": "gpt-5.5",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:codex:gpt-5.6-luna",
+      "model": "gpt-5.6-luna",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:codex:gpt-5.6-sol",
+      "model": "gpt-5.6-sol",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:codex:gpt-5.6-terra",
+      "model": "gpt-5.6-terra",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:codex:gpt-6-astra",
+      "model": "gpt-6-astra",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:codex:gpt-6-luna",
+      "model": "gpt-6-luna",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:codex:gpt-6-sol",
+      "model": "gpt-6-sol",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    },
+    {
+      "selector": "native:codex:gpt-6.1-sol",
+      "model": "gpt-6.1-sol",
+      "provider": "codex",
+      "engine": "codex",
+      "source": "native",
+      "available": true,
+      "local": false,
+      "kind": "chat",
+      "selectable": true,
+      "auth_kind": "subscription",
+      "requires_api_billing": false
+    }
+  ],
+  "local_routing": [
+    {
+      "selector": "ollama/gemma4:26b",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "gemma4:26b",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/hf.co/ggml-org/embeddinggemma-2-GGUF:Q8_0",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "hf.co/ggml-org/embeddinggemma-2-GGUF:Q8_0",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/huihui_ai/Qwen3.6-abliterated:35b-a3b",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "huihui_ai/Qwen3.6-abliterated:35b-a3b",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/huihui_ai/Qwen3.8-abliterated:27b",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "huihui_ai/Qwen3.8-abliterated:27b",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/muse-glimmer:30b",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "muse-glimmer:30b",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/nomic-embed-text:latest",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "nomic-embed-text:latest",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/phi4:latest",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "phi4:latest",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/qwen2.5-coder:3b",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen2.5-coder:3b",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/qwen3.6:27b-mlx",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen3.6:27b-mlx",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/qwen3.6:35b-a3b-coding",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen3.6:35b-a3b-coding",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/qwen3.6:35b-mlx",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen3.6:35b-mlx",
+      "adapter": "openai_compat"
+    },
+    {
+      "selector": "ollama/qwen3.8:27b",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen3.8:27b",
+      "adapter": "openai_compat"
+    }
+  ],
+  "limitations": [
+    "Model lists do not verify account entitlement or generation success.",
+    "Codex uses the official bundled catalog when a custom catalog is configured.",
+    "Claude Code reports documented aliases; actual availability depends on the account.",
+    "Only running known/configured loopback model servers are discovered; stopped servers and unrelated model files are not scanned."
+  ],
+  "cli_versions": {
+    "codex": "codex-cli 0.162.0",
+    "claude-code": "2.1.295 (Claude Code)"
+  },
+  "cli_version_evidence": "Read-only native status inventory from this implementation session."
+}

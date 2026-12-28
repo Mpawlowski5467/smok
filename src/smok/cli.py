@@ -3,7 +3,7 @@ import asyncio
 import json
 import re
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import yaml
@@ -22,17 +22,21 @@ from smok.checkpoints import Checkpoints
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, invocation, parameters, run_extension, run_review
 from smok.journal import Journal
-from smok.loop import Agent
+from smok.loop import STEP_LIMIT, Agent
 from smok.models import create_adapter
 from smok.models.base import ModelError
+from smok.models.context_limits import token_limit
 from smok.models.profiles import REASONING_EFFORTS, resolve_model
-from smok.permissions import PermissionPolicy, command_matches, deny
+from smok.permissions import PermissionPolicy, TurnedDown, command_matches, deny
+from smok.removals import removal_words
+from smok.required_checks import validate_checks
 from smok.settings import PERMISSION_MODES, ProjectSettings
 from smok.team.config import TeamConfig
 from smok.team.coordinator import Team
 from smok.team.lab import accept, council, replay
 from smok.tools.files import ToolError, Workspace, bounded
 from smok.tools.registry import PreparedTool, ToolRegistry
+from smok.tuning import TOOL_SET_LIMITS
 from smok.types import Event, Message
 from smok.types import Text as MessageText
 from smok.usage import BudgetExceeded, RunBudget
@@ -40,11 +44,14 @@ from smok.usage import BudgetExceeded, RunBudget
 EMBER = "#E8562A"
 BONE = "#D8BFA3"
 SMOKE = "#F3ECE6"
+CHECK_PROMPT_ERROR = "--require-check needs an ordinary CLI prompt in Build mode."
 HELP = """/model provider/model       Switch model and keep history
 /mode plan|build            Switch mode (Tab also toggles)
 /permissions MODE           Save ask, auto-edit, or full-auto for this project
 /allow git status          Save a shell argv pattern (one * matches one argument)
 /rules [clear]             Show or clear saved approvals
+/checks [list|clear]       Show or clear required checks for the next Build prompt
+/checks add COMMAND        Require this exact shell command without granting approval
 /undo                      Restore the latest changed checkpoint, if files still match
 /checkpoints               List checkpoint history
 /sessions                  List saved sessions (restart with --resume ID or --continue)
@@ -86,6 +93,29 @@ def terminal_text(value: str) -> str:
     return "".join(c for c in value if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) < 160))
 
 
+def _context_preferences(config, preferences, *, output_preference=None):
+    """Apply new intent without replaying policy derived from an older preference."""
+    preferences = dict(preferences)
+    if (
+        "context_window" not in preferences
+        and preferences.get("context_mode", config.context_mode) == "manual"
+        and config.context_limits.get("mode") == "manual"
+    ):
+        manual = token_limit(config.context_limits.get("manual_context_tokens"), minimum=1024)
+        if manual is not None:
+            preferences["context_window"] = manual
+    if output_preference is None and "max_output_tokens" not in preferences:
+        output_preference = token_limit(config.context_limits.get("configured_output_tokens"))
+    limits = {
+        key: value
+        for key, value in config.context_limits.items()
+        if key not in {"mode", "manual_context_tokens", "configured_output_tokens"}
+    }
+    if output_preference is not None:
+        limits["configured_output_tokens"] = output_preference
+    return replace(config, context_limits=limits, **preferences)
+
+
 class Terminal:
     def __init__(self, *, json_mode: bool = False):
         self.json_mode = json_mode
@@ -98,6 +128,14 @@ class Terminal:
         if self.streaming:
             self.console.print()
             self.streaming = False
+
+    def show_pending_checks(self, checks):
+        if not checks:
+            self.console.print("No checks required for the next prompt.", style=BONE)
+            return
+        self.console.print("Required for the next Build prompt only", style=BONE)
+        for command in checks:
+            self.console.print(Text("  " + terminal_text(command)))
 
     def render(self, event: Event):
         data = event.data
@@ -137,6 +175,13 @@ class Terminal:
                 )
             case "permission_requested":
                 self.end_text()
+                if data.get("removes"):
+                    words = removal_words(
+                        data["removes"], data["arguments"].get("path", "the file")
+                    )
+                    if data.get("asks_again"):
+                        words += " That is why it is asked, although the file is always allowed."
+                    self.console.print(Text(terminal_text(words), style=EMBER))
                 if data["name"] == "run_shell":
                     self.console.print(
                         Panel(
@@ -177,12 +222,35 @@ class Terminal:
             case "self_check_started":
                 self.end_text()
                 self.console.print("Reviewing changes and verification results…", style=BONE)
+            case "required_checks":
+                self.end_text()
+                self.console.print("Required checks", style=BONE)
+                for check in data["checks"]:
+                    status = check["status"].replace("_", " ")
+                    self.console.print(
+                        Text(
+                            f"  [{status}] {terminal_text(check['command'])}",
+                            style="green" if status == "passed" else "red",
+                        )
+                    )
+                if data["retrying"]:
+                    self.console.print("Asking the model to address unmet checks…", style=BONE)
             case "compaction_started":
                 self.end_text()
                 self.console.print("Summarizing older context…", style=BONE)
             case "compaction_finished":
                 self.console.print(
                     f"History estimate: {data['before_estimated_tokens']:,} → "
+                    f"{data['after_estimated_tokens']:,} tokens.",
+                    style=BONE,
+                )
+            case "checkpoint_unavailable" | "repo_map_unavailable":
+                self.end_text()
+                self.console.print(Text(data["message"], style=BONE))
+            case "context_pruned":
+                self.console.print(
+                    f"Cleared {data['results']} older tool output(s): "
+                    f"{data['before_estimated_tokens']:,} → "
                     f"{data['after_estimated_tokens']:,} tokens.",
                     style=BONE,
                 )
@@ -246,7 +314,8 @@ class Terminal:
             case "checkpoint_restored":
                 self.console.print(
                     Text(
-                        f"Restored checkpoint {data['id']}: "
+                        f"{'Undid' if data.get('undone') else 'Restored'} "
+                        f"checkpoint {data.get('restored', data['id'])}: "
                         + terminal_text(", ".join(data["paths"])),
                         style=BONE,
                     )
@@ -260,6 +329,14 @@ class Terminal:
                     self.console.print(
                         "Iteration limit reached. Continue with another prompt.", style=BONE
                     )
+                elif data["reason"] == "stalled":
+                    self.console.print(
+                        "Stopped: the same step was repeated without effect. "
+                        "Continue with another prompt.",
+                        style=BONE,
+                    )
+                elif data["reason"] == "checks_unmet":
+                    self.console.print("Turn incomplete. Some checks are unmet.", style="red")
 
     async def approve(self, prepared: PreparedTool):
         if not sys.stdin.isatty():
@@ -273,7 +350,9 @@ class Terminal:
         except (KeyboardInterrupt, EOFError):
             return False
         answer = answer.strip().lower()
-        return "always" if answer in {"a", "always"} else answer in {"y", "yes"}
+        if answer in {"a", "always"}:
+            return "always"
+        return True if answer in {"y", "yes"} else TurnedDown()
 
 
 def parser():
@@ -290,11 +369,27 @@ def parser():
     cli.add_argument("--base-url", help="Override the initially selected provider's endpoint")
     cli.add_argument("--doctor", action="store_true", help="Check setup without creating a session")
     cli.add_argument(
+        "--cleanup",
+        action="store_true",
+        help="List old tool outputs, team runs and snapshot refs, and expired shares; "
+        "removes nothing",
+    )
+    cli.add_argument("--older-than", type=int, default=30, metavar="DAYS", help="Cleanup retention")
+    cli.add_argument(
+        "--cleanup-apply", action="store_true", help="Remove the items --cleanup lists"
+    )
+    cli.add_argument(
         "--probe-model",
         action="store_true",
         help="With --doctor, request the configured endpoint's model list; no generation",
     )
-    cli.add_argument("--max-iterations", type=int, default=12)
+    cli.add_argument(
+        "--smoke-model",
+        action="store_true",
+        help="With --doctor, test generation and a file read in a disposable folder "
+        "(up to 3 requests, 16000 tokens, 45 seconds; API charges may apply)",
+    )
+    cli.add_argument("--max-iterations", type=int, default=STEP_LIMIT)
     cli.add_argument(
         "--turn-timeout",
         type=float,
@@ -344,6 +439,14 @@ def parser():
         help="Explicitly enable container networking",
     )
     cli.add_argument("--prompt", "-p", help="Run one task and exit")
+    cli.add_argument(
+        "--require-check",
+        action="append",
+        default=[],
+        metavar="COMMAND",
+        help="Require a passing shell command for the next Build prompt only. "
+        "Repeat for multiple checks. Grants no approval.",
+    )
     cli.add_argument(
         "--extensions", action="store_true", help="List extensions without a model call"
     )
@@ -436,9 +539,36 @@ def mode_bindings(agent, emit):
     return bindings
 
 
+async def _automatic_model(args, gui_config, settings):
+    """Pick an installed model for a new session whose user has not chosen one."""
+    if (
+        args.model
+        or args.undo
+        or args.team
+        or args.accept
+        or args.remote_runner
+        or args.remote_batch
+        or args.council_model
+    ):
+        return None  # Chosen already, or this action never prompts the local model.
+    from smok.gui.model_catalog import choose_installed_model
+
+    selection = await choose_installed_model(gui_config, base_url=args.base_url)
+    # Team routes may name every model a run needs, so a missing default is not fatal.
+    if selection and not selection["selector"] and not settings.data.get("team"):
+        raise ValueError(selection["reason"])
+    return selection if selection and selection["selector"] else None
+
+
 async def run_cli(args):
+    if args.require_check and (
+        args.runner or args.gui or args.cleanup or args.cleanup_apply or args.mode == "plan"
+    ):
+        raise ValueError(CHECK_PROMPT_ERROR)
     if args.probe_model and not args.doctor:
         raise ValueError("--probe-model requires --doctor.")
+    if args.smoke_model and not args.doctor:
+        raise ValueError("--smoke-model requires --doctor.")
     if args.doctor and (
         args.runner or args.gui or args.resume or args.continue_session or args.handoff
     ):
@@ -481,6 +611,9 @@ async def run_cli(args):
             bool(args.remote_batch),
         ]
     )
+    if args.require_check and actions:
+        raise ValueError(CHECK_PROMPT_ERROR)
+    required_checks = validate_checks(args.require_check)
     if actions > 1 or actions and args.prompt is not None:
         raise ValueError("Choose one prompt or one one-shot action.")
     if bool(args.remote_runner) != bool(args.remote_task):
@@ -518,7 +651,31 @@ async def run_cli(args):
             config_path=args.config,
             base_url=args.base_url,
             probe=args.probe_model,
+            choose=args.probe_model or args.smoke_model,
         )
+        if args.smoke_model and result["ok"]:
+            from types import SimpleNamespace
+
+            from smok.gui.config import Configuration
+            from smok.gui.setup_check import generation_check
+
+            service = SimpleNamespace(
+                root=args.workspace.resolve(),
+                config=Configuration(
+                    args.workspace,
+                    model=result["model"],
+                    config_path=args.config,
+                    base_url=args.base_url,
+                ),
+                factory=create_adapter,
+            )
+            generated = await generation_check(service)
+            result.update(
+                {key: generated[key] for key in ("generation_requests", "limits", "usage")}
+            )
+            result["checks"].extend(generated["checks"])
+            result["ok"] = generated["ok"]
+        result["generation_requested"] = args.smoke_model
         if args.json:
             print(json.dumps(result, ensure_ascii=False))
         else:
@@ -534,7 +691,12 @@ async def run_cli(args):
                 )
                 if check["remedy"]:
                     console.print(Text(terminal_text("  " + check["remedy"]), style="dim"))
-            console.print("No session created. No model generation requested.")
+            if args.smoke_model:
+                console.print(
+                    f"No session created. Model requests: {result['generation_requests']}."
+                )
+            else:
+                console.print("No session created. No model generation requested.")
         return 0 if result["ok"] else 2
     budget = RunBudget(args.max_turns, args.budget_tokens, args.budget_usd)
     workspace = Workspace(args.workspace)
@@ -546,7 +708,13 @@ async def run_cli(args):
         extensions = Extensions(workspace, ProjectSettings(workspace.root))
         terminal.render(Event("extension_report", extensions.listing()))
         return 0
+    from smok.gui.config import Configuration
+
+    settings = ProjectSettings(workspace.root)
+    gui_config = Configuration(workspace.root, model=args.model, config_path=args.config)
     identifier = Journal.latest(workspace.root) if args.continue_session else args.resume
+    # Before the journal exists, so a machine without a usable model leaves no empty session.
+    automatic = None if identifier else await _automatic_model(args, gui_config, settings)
     journal = (
         None
         if args.no_log or args.undo and not identifier
@@ -555,14 +723,15 @@ async def run_cli(args):
     tools = None
     try:
         saved = journal.loaded if journal and journal.loaded else {}
+        if required_checks and (args.mode or saved.get("mode")) == "plan":
+            raise ValueError("This session is in Plan mode. Use --mode build with --require-check.")
         selector = args.model or saved.get("model")
-        from smok.gui.config import Configuration
-
-        gui_config = Configuration(workspace.root, model=args.model, config_path=args.config)
         config = gui_config.resolve(selector, base_url=args.base_url)
         if saved and not args.model and not args.config:
             allowed = {
                 "context_window",
+                "context_mode",
+                "context_limits",
                 "max_output_tokens",
                 "compact_at",
                 "keep_recent",
@@ -579,7 +748,24 @@ async def run_cli(args):
             saved_context = saved.get("context_settings", {})
             if not isinstance(saved_context, dict) or set(saved_context) - allowed:
                 raise ValueError("Invalid saved context settings.")
-            config = replace(config, **saved_context)
+            saved_context = dict(saved_context)
+            observed = saved_context.pop("context_limits", {})
+            if not isinstance(observed, dict):
+                raise ValueError("Invalid saved context metadata.")
+            # A journal snapshot does not verify today's account/runtime limits.
+            # Preserve user choices, but resolve automatic budgets afresh.
+            mode = saved_context.setdefault("context_mode", "manual")
+            if mode == "auto":
+                saved_context.pop("context_window", None)
+            else:
+                manual = token_limit(observed.get("manual_context_tokens"), minimum=1024)
+                if manual is not None:
+                    saved_context["context_window"] = manual
+            config = _context_preferences(
+                config,
+                saved_context,
+                output_preference=token_limit(observed.get("configured_output_tokens")),
+            )
         overrides = {
             k: v
             for k, v in {
@@ -592,9 +778,19 @@ async def run_cli(args):
             overrides["reasoning_effort"] = (
                 None if args.reasoning_effort == "default" else args.reasoning_effort
             )
-        config = replace(config, **overrides)
+        if args.context_window is not None:
+            overrides["context_mode"] = "manual"
+        context_override = args.context_window is not None or args.max_output_tokens is not None
+        config = (
+            _context_preferences(config, overrides)
+            if context_override
+            else replace(config, **overrides)
+        )
         override_provider = config.name.partition("/")[0]
-        settings = ProjectSettings(workspace.root)
+        limits = TOOL_SET_LIMITS.get(config.tool_set, "")
+        if automatic and terminal.json_mode:
+            notice = f"smok: using {config.name} ({automatic['reason']}). {limits}"
+            print(notice.rstrip(), file=sys.stderr)
         sandbox_changes = {
             k: v
             for k, v in {
@@ -662,20 +858,27 @@ async def run_cli(args):
         def resolve_team(name):
             if name == config.name:
                 return config
-            return replace(
-                gui_config.resolve(
-                    name,
-                    base_url=args.base_url if name.partition("/")[0] == override_provider else None,
-                ),
-                **overrides,
+            selected = gui_config.resolve(
+                name,
+                base_url=args.base_url if name.partition("/")[0] == override_provider else None,
+            )
+            return (
+                _context_preferences(selected, overrides)
+                if context_override
+                else replace(selected, **overrides)
             )
 
         team_config = TeamConfig.parse(settings.data.get("team", {}))
         if args.shadow_model:
             team_config = replace(team_config, shadow_model=args.shadow_model)
         team = Team(agent, team_config, resolver=resolve_team, factory=create_adapter, emit=emit)
-        team.primary = config
+        team.primary = (
+            resolve_team(saved["primary_model"])
+            if saved.get("primary_model") and not args.model
+            else config
+        )
         team.active_config = config
+        agent.save()
 
         async def team_action(name, values):
             budget.start_turn()
@@ -762,19 +965,27 @@ async def run_cli(args):
                     run_extension(agent, kind, selected, parameters(args.param), args.arguments)
                 )
         if args.prompt is not None:
-            return await consume(agent.run(args.prompt))
+            return await consume(agent.run(args.prompt, required_checks=list(required_checks)))
         title = Text("❯_  smok", style=f"bold {EMBER}")
         title.append("\nA small dragon for your code.", style=SMOKE)
-        title.append(f"\n\n{config.name}\n{workspace.root}", style=BONE)
+        title.append(f"\n\n{config.name}", style=BONE)
+        if automatic:
+            title.append(f"\nChosen for you: {automatic['reason']}. Change: /model", style="dim")
+        if limits:
+            title.append(f"\n{limits}", style="dim")
+        title.append(f"\n{workspace.root}", style=BONE)
         title.append(f"\nSession {journal.id if journal else '(not saved)'}", style=BONE)
         title.append("\n\nTab plan/build · /context · /compact · /handoff · /help", style="dim")
         terminal.console.print(Panel(title, border_style=EMBER, padding=(1, 2)))
+        if required_checks:
+            terminal.show_pending_checks(required_checks)
         commands = [
             "/model",
             "/mode",
             "/permissions",
             "/allow",
             "/rules",
+            "/checks",
             "/undo",
             "/checkpoints",
             "/sessions",
@@ -814,10 +1025,11 @@ async def run_cli(args):
         def toolbar():
             ctx = agent.last_context or {}
             used = ctx.get("input_tokens", 0)
+            pending = f" · /checks ({len(required_checks)})" if required_checks else ""
             return (
                 f" {tools.mode.upper()} · {agent.model.name}"
                 f"{' (escalated)' if team.escalated else ''} · {policy.mode} · "
-                f"{tools.sandbox.backend}\n"
+                f"{tools.sandbox.backend}{pending}\n"
                 f" context ~{used:,}/{agent.config.context_window:,} · "
                 f"{agent.usage.input_tokens:,} in / {agent.usage.output_tokens:,} out · /usage"
             )
@@ -846,9 +1058,11 @@ async def run_cli(args):
                         terminal.console.print(HELP, markup=False)
                     case "/clear":
                         agent.clear()
+                        required_checks = ()
                         emit(Event("conversation_cleared"))
                         terminal.console.print(
-                            "Conversation cleared; usage totals retained.", style="dim"
+                            "Conversation and pending checks cleared. Usage totals retained.",
+                            style="dim",
                         )
                     case "/model":
                         if not value:
@@ -868,7 +1082,10 @@ async def run_cli(args):
                         agent.last_context = None
                         agent.save()
                         emit(Event("model_changed", {"model": config.name}))
-                        terminal.console.print(Text(f"Now using {config.name}.", style=BONE))
+                        note = (
+                            f"Now using {config.name}. {TOOL_SET_LIMITS.get(config.tool_set, '')}"
+                        )
+                        terminal.console.print(Text(note.rstrip(), style=BONE))
                     case "/mode":
                         if value:
                             agent.set_mode(value)
@@ -884,7 +1101,14 @@ async def run_cli(args):
                     case "/allow":
                         if not value or not command_matches(value, value):
                             raise ValueError("Use a command argv pattern without shell operators.")
-                        settings.add_rule({"tool": "run_shell", "command": value, "match": "argv"})
+                        settings.add_rule(
+                            {
+                                "tool": "run_shell",
+                                "command": value,
+                                "match": "argv",
+                                "sandbox": asdict(tools.sandbox),
+                            }
+                        )
                         terminal.console.print("Saved command rule.", style=BONE)
                     case "/rules":
                         if value == "clear":
@@ -893,6 +1117,17 @@ async def run_cli(args):
                         elif value:
                             raise ValueError("Use /rules or /rules clear.")
                         terminal.console.print(Text(json.dumps(settings.rules, indent=2)))
+                    case "/checks":
+                        action, _, check = value.partition(" ")
+                        if value == "clear":
+                            required_checks = ()
+                        elif action == "add" and check:
+                            if tools.read_only:
+                                raise ValueError("Switch to /mode build before adding checks.")
+                            required_checks = validate_checks([*required_checks, check.strip()])
+                        elif value not in {"", "list"}:
+                            raise ValueError("Use /checks, /checks add COMMAND, or /checks clear.")
+                        terminal.show_pending_checks(required_checks)
                     case "/undo":
                         emit(await agent.undo())
                     case "/checkpoints":
@@ -1028,7 +1263,13 @@ async def run_cli(args):
                         elif line.startswith("/"):
                             terminal.console.print("Unknown command. Use /help.", style=BONE)
                         else:
-                            await consume(agent.run(line))
+                            if required_checks and tools.read_only:
+                                raise ValueError(
+                                    "Pending checks require Build mode. Use /mode build or "
+                                    "/checks clear before sending a prompt."
+                                )
+                            checks, required_checks = list(required_checks), ()
+                            await consume(agent.run(line, required_checks=checks))
             except (ValueError, ToolError, ModelError, BudgetExceeded, OSError) as exc:
                 terminal.console.print(Text(terminal_text(str(exc)), style="red"))
     finally:
@@ -1043,6 +1284,8 @@ async def run_cli(args):
 def main():
     args = parser().parse_args()
     try:
+        if args.require_check and (args.gui or args.cleanup or args.cleanup_apply):
+            raise ValueError(CHECK_PROMPT_ERROR)
         if args.gui:
             defaults = vars(parser().parse_args([]))
             allowed = {"gui", "workspace", "model", "config", "base_url", "port", "no_browser"}
@@ -1061,6 +1304,29 @@ def main():
                 port=args.port,
                 browser=not args.no_browser,
             )
+            return 0
+        if args.cleanup or args.cleanup_apply:
+            from smok import cleanup
+
+            rows = cleanup.plan(args.workspace, days=args.older_than)
+            for line in cleanup.describe(rows) or ["Nothing to clean up."]:
+                print(line)
+            if rows and args.cleanup_apply:
+                freed = cleanup.apply(args.workspace, rows)
+                print(f"Removed {len(rows)} item(s), {freed / 1_048_576:.1f} MiB.")
+            elif rows:
+                print("Nothing was removed. Use --cleanup-apply to remove these items.")
+            if args.cleanup_apply:
+                from smok.checkpoints import Checkpoints
+                from smok.state import state_path
+
+                if state_path(args.workspace, "checkpoints", "objects.git").is_dir():
+                    before, after = Checkpoints(args.workspace).compact()
+                    print(
+                        f"Compacted checkpoint store: {before / 1_048_576:.1f} → "
+                        f"{after / 1_048_576:.1f} MiB (no undo data removed)."
+                    )
+            print("Sessions and checkpoints are never removed by cleanup.")
             return 0
         return asyncio.run(run_cli(args))
     except KeyboardInterrupt:

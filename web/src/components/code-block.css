@@ -1,0 +1,88 @@
+/* Fenced code: a quiet label bar, a copy button and colours that hold in both themes. */
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.copy-button:hover:not(:disabled) {
+  background: var(--raise);
+  color: var(--ink);
+}
+.copy-button > span:empty {
+  display: none;
+}
+.prose .code-block {
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.code-block-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--soft);
+}
+.prose .code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.code-block .hljs-comment,
+.code-block .hljs-quote {
+  color: var(--soft);
+  font-style: italic;
+}
+.code-block .hljs-keyword,
+.code-block .hljs-selector-tag,
+.code-block .hljs-literal,
+.code-block .hljs-doctag,
+.code-block .hljs-meta,
+.code-block .hljs-tag,
+.code-block .hljs-name {
+  color: var(--code-word);
+}
+.code-block .hljs-string,
+.code-block .hljs-regexp,
+.code-block .hljs-addition {
+  color: var(--code-text);
+}
+.code-block .hljs-number,
+.code-block .hljs-symbol,
+.code-block .hljs-bullet,
+.code-block .hljs-attr,
+.code-block .hljs-attribute {
+  color: var(--code-number);
+}
+.code-block .hljs-title,
+.code-block .hljs-section,
+.code-block .hljs-type,
+.code-block .hljs-built_in,
+.code-block .hljs-selector-id,
+.code-block .hljs-selector-class {
+  color: var(--code-name);
+}
+.code-block .hljs-deletion {
+  color: var(--bad);
+}
+.code-block .hljs-emphasis {
+  font-style: italic;
+}
+.code-block .hljs-strong {
+  font-weight: 600;
+}

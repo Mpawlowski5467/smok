@@ -1,0 +1,57 @@
+/* What goes on by itself: one line until someone wants to know more. */
+.background-work {
+  margin-bottom: 6px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.background-work > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  min-height: 30px;
+  padding: 0 6px;
+  border-radius: 6px;
+  list-style: none;
+}
+.background-work > summary::-webkit-details-marker {
+  display: none;
+}
+.background-work[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.background-work ul {
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 4px 4px 4px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  list-style: none;
+  color: var(--ink);
+}
+.background-work li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.background-work li + li {
+  border-top: 1px solid var(--line);
+}
+.background-work li > span {
+  flex: 1;
+  min-width: 0;
+}
+.background-work code,
+.background-work small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.background-work small {
+  font-size: 13px;
+  color: var(--soft);
+}

@@ -1,0 +1,19 @@
+{
+  "smok_version": "0.12.2",
+  "date": "2026-11-29",
+  "platform": "Apple Silicon macOS",
+  "passed": true,
+  "external_inference_requests": 0,
+  "checks": [
+    "Startup welcome and existing project occupy the same native window",
+    "Projects opens as a compact modal over the current chat",
+    "Three-step new-project questionnaire stays inside that modal",
+    "Disposable project creation writes the requested PROJECT.md brief",
+    "Created project replaces the active project in the same native window",
+    "Native Window menu lists exactly one Smok window after opening two projects",
+    "Switching back reuses the original loopback origin and active chat",
+    "Unsent draft, GPT-6-Astra selection, permissions and enabled chat controls survive switching",
+    "Verification draft cleared without sending any prompt",
+    "Disposable project removed from recents and cleaned up after quitting all sidecars"
+  ]
+}

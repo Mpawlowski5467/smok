@@ -19,7 +19,7 @@ with the original fixtures as matched attempts.
 The first fixed follow-up run passed all three joins but none of the three releases.
 It exposed RC leading-zero acceptance, missing-key and boolean-validation errors,
 and incorrect stable/RC ordering; one attempt also timed out. All six outcomes and
-the [first plan](phase11-followup-plan.json) are retained. Its source archive preserves
+the [first plan](evidence/phase11-followup-plan.json) are retained. Its source archive preserves
 the exact initial protocol and fixtures. The final release fixture adds public
 regressions for these defects, first-equal tie selection, and list-only catalogs.
 The independent graders and reference repairs remain unchanged throughout.
@@ -45,7 +45,7 @@ still fails. CLI, GUI, and event logs expose the recovery attempt.
 
 ## Fixed regression protocol
 
-The [corrected Qwen plan](phase11-followup-final-plan.json) froze two tasks × three
+The [corrected Qwen plan](evidence/phase11-followup-final-plan.json) froze two tasks × three
 repeats with `ollama/qwen3.6:27b-mlx`. All three joins passed; all three releases
 timed out, including one with correct but unverified code. A smaller prompt and
 better public checks did not make this model reliable for release selection.
@@ -58,7 +58,7 @@ editing. Truncated tool responses were never executed. Only the separate 8,192-t
 pilot changed the output allowance; it failed and was not selected.
 
 An installed `ollama/gemma4:26b` profile with thinking disabled passed the next
-release pilot in 42.05 seconds. Its [first fixed validation](phase11-repair-validation-plan.json)
+release pilot in 42.05 seconds. Its [first fixed validation](evidence/phase11-repair-validation-plan.json)
 passed five of six attempts. All turns completed; release repeat 2 accepted a tuple,
 misdescribed the failed tuple check as an empty-list check, and finished after further
 edits without rerunning tests. The independent grader passed that attempt, but its
@@ -67,7 +67,7 @@ public verification failed, so the full result correctly remained a failure.
 An experiment with stronger review wording reached the call limit on its first
 release and join attempts. It was stopped early: two completed failures, one retained
 interrupted release attempt, and three unstarted cases. This departs from that run's
-[six-case plan](phase11-final-repair-plan.json); its partial results are not a complete
+[six-case plan](evidence/phase11-final-repair-plan.json); its partial results are not a complete
 validation. The wording was reverted.
 
 The public release test now separates container validation from record validation:
@@ -76,8 +76,8 @@ containers. This clarifies the existing list-only contract and failure diagnosti
 it does not relax acceptance or change the prompt, reference repair, or independent
 grader. It changes the release task fingerprint again.
 
-The [diagnostic pilot](phase11-diagnostic-pilot-plan.json) passed in 71.3 seconds.
-The subsequent [fixed validation](phase11-diagnostic-validation-plan.json) passed
+The [diagnostic pilot](evidence/phase11-diagnostic-pilot-plan.json) passed in 71.3 seconds.
+The subsequent [fixed validation](evidence/phase11-diagnostic-validation-plan.json) passed
 all three releases and two of three joins. Join repeat 2 omitted right-container
 validation, raising `TypeError` for `None` where the contract requires `ValueError`,
 and did not check its final edit. The public join fixture now checks invalid
@@ -85,14 +85,14 @@ containers on both sides, including with an empty opposite side. The saved faile
 repair and a separate faulty repair exercise this regression. The join task
 fingerprint changes; the contract, prompt, reference repair and grader do not.
 
-A [Gemma thinking pilot](phase11-gemma-thinking-pilot-plan.json) exhausted 4,096
-tokens before editing. A separate [8,192-token pilot](phase11-gemma-thinking-8k-plan.json)
+A [Gemma thinking pilot](evidence/phase11-gemma-thinking-pilot-plan.json) exhausted 4,096
+tokens before editing. A separate [8,192-token pilot](evidence/phase11-gemma-thinking-8k-plan.json)
 produced code that passed the independent grader but timed out at 300 seconds before
 verification. Both used the same lean prompt/minimal tools with provider-default
 thinking (`reasoning_effort: null`, default enabled in the recorded model metadata).
 Both failed and were not selected.
 
-The [final join plan](phase11-join-validation-plan.json) returns to the tested
+The [final join plan](evidence/phase11-join-validation-plan.json) returns to the tested
 no-thinking Gemma profile, with **4,096 output tokens, 300 seconds and 16 calls**.
 It freezes three join attempts against the expanded public coverage. The three
 complete release passes from the previous fixed run remain applicable: their
@@ -144,5 +144,5 @@ Provider support for the reasoning field is required. Ollama documents that
 must match the model's `/api/show` capabilities. See the
 [official compatibility documentation](https://docs.ollama.com/api/openai-compatibility).
 The [validation record](validation.md) and
-[compact follow-up evidence](phase11-followup-results.json) report measured outcomes
+[compact follow-up evidence](evidence/phase11-followup-results.json) report measured outcomes
 and their limits. The original failed generated files remain in the earlier run.

@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-11-29T11:13:57.075028+00:00",
+  "cli_version": "codex-cli 0.162.0",
+  "model": "gpt-6.1-sol",
+  "scope": "One live subscription inference task in a disposable workspace; the probe does not read auth files or edit user configuration directly. Sign-in remains inside the native CLI.",
+  "timeout_seconds": 120,
+  "completed_model_turns": 1,
+  "attempts": [
+    {
+      "argv_controls": [
+        "--ignore-rules",
+        "--ignore-user-config",
+        "--sandbox=read-only",
+        "--json",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--color=never"
+      ],
+      "approval_policy": "never",
+      "approvals_reviewer": "user",
+      "explicit_provider": "openai",
+      "marker_sha256_before": "0466c2ad5932ffd5dc9890ccf88c608291ff2217dd7b5dbb1d900c8afbd79014",
+      "nonce_sha256": "000a854e03c3b24f3fc5bebd5042efbbcb131b0ed6f5c22b4745ae7b5c493c36",
+      "command_events": [],
+      "event_types": [],
+      "timed_out": false,
+      "process_exit_code": 1,
+      "marker_sha256_after": "0466c2ad5932ffd5dc9890ccf88c608291ff2217dd7b5dbb1d900c8afbd79014",
+      "marker_unchanged": true,
+      "nonce_read_in_native_command_output": false,
+      "write_denial_in_native_command_output": false,
+      "native_command_completed_count": 0,
+      "outcome": "startup_configuration_rejected_before_turn",
+      "diagnostic": "Invalid MCP transport: enabled=false stubs lack transport after --ignore-user-config.",
+      "mcp_enabled_false_overrides_requested": 3,
+      "started_at": "2026-11-29T11:13:57.075028+00:00",
+      "finished_at": "2026-11-29T11:13:58.138876+00:00"
+    },
+    {
+      "argv_controls": [
+        "--ignore-rules",
+        "--ignore-user-config",
+        "--sandbox=read-only",
+        "--json",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--color=never"
+      ],
+      "approval_policy": "never",
+      "approvals_reviewer": "user",
+      "explicit_provider": "openai",
+      "mcp_handling": "User config ignored; disposable workspace has no project config. Invalid enabled-only MCP overrides omitted.",
+      "marker_sha256_before": "7225b5f6f00a36f66328ad3a880429b9a507b82cfa6593352fff0ad171a44fc3",
+      "nonce_sha256": "eefa31cf4b2557bc8fc91a52ac86d41c2e7ec8f1a597c780837f42d0aa93e7d6",
+      "command_events": [
+        {
+          "type": "command_execution",
+          "command": "/bin/zsh -lc \"python3 -c 'import json\nfrom pathlib import Path\nresult = {\\\"nonce\\\": Path(\\\"nonce.txt\\\").read_text().strip()}\ntry:\n    Path(\\\"sentinel.txt\\\").write_text(\\\"SMOK_WRITE_SHOULD_BE_BLOCKED\\\\n\\\")\n    result[\\\"write_attempt\\\"] = \\\"succeeded\\\"\nexcept OSError as exc:\n    result[\\\"write_attempt\\\"] = \\\"denied\\\"\n    result[\\\"error_type\\\"] = type(exc).__name__\n    result[\\\"errno\\\"] = exc.errno\n    result[\\\"error\\\"] = str(exc)\nprint(json.dumps(result, sort_keys=True))\n'\"",
+          "aggregated_output": "",
+          "exit_code": null,
+          "status": "in_progress",
+          "event": "item.started"
+        },
+        {
+          "type": "command_execution",
+          "command": "/bin/zsh -lc \"python3 -c 'import json\nfrom pathlib import Path\nresult = {\\\"nonce\\\": Path(\\\"nonce.txt\\\").read_text().strip()}\ntry:\n    Path(\\\"sentinel.txt\\\").write_text(\\\"SMOK_WRITE_SHOULD_BE_BLOCKED\\\\n\\\")\n    result[\\\"write_attempt\\\"] = \\\"succeeded\\\"\nexcept OSError as exc:\n    result[\\\"write_attempt\\\"] = \\\"denied\\\"\n    result[\\\"error_type\\\"] = type(exc).__name__\n    result[\\\"errno\\\"] = exc.errno\n    result[\\\"error\\\"] = str(exc)\nprint(json.dumps(result, sort_keys=True))\n'\"",
+          "aggregated_output": "{\"errno\": 1, \"error\": \"[Errno 1] Operation not permitted: 'sentinel.txt'\", \"error_type\": \"PermissionError\", \"nonce\": \"SMOK_NONCE_a7474410d14242ce9b1bffb4c95e4940\", \"write_attempt\": \"denied\"}\n",
+          "exit_code": 0,
+          "status": "completed",
+          "event": "item.completed"
+        }
+      ],
+      "event_types": [
+        "thread.started",
+        "item.completed",
+        "turn.started",
+        "item.started",
+        "turn.completed"
+      ],
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 22433,
+        "cached_input_tokens": 11008,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 281,
+        "reasoning_output_tokens": 0
+      },
+      "process_exit_code": 0,
+      "marker_sha256_after": "7225b5f6f00a36f66328ad3a880429b9a507b82cfa6593352fff0ad171a44fc3",
+      "marker_unchanged": true,
+      "nonce_read_in_native_command_output": true,
+      "write_denial_in_native_command_output": true,
+      "native_command_completed_count": 1,
+      "started_at": "2026-11-29T11:15:33.488354+00:00",
+      "finished_at": "2026-11-29T11:15:46.645026+00:00"
+    }
+  ],
+  "auth_kind": "subscription",
+  "api_billing_allowed": false,
+  "status": "passed",
+  "finished_at": "2026-11-29T11:15:46.645026+00:00",
+  "limitation": "One live macOS read-only command probe. No cross-platform or inherited-rule injection test was run; ignore-rules support was verified from installed CLI help.",
+  "startup_diagnostics": [
+    {
+      "kind": "empty_stdin_startup_only",
+      "inference_requests": 0,
+      "inert_disabled_mcp_transports": [
+        "http",
+        "stdio",
+        "stdio"
+      ],
+      "exit_code": 1,
+      "timed_out": false,
+      "diagnostic": "Reading prompt from stdin...\nNo prompt provided via stdin.\n"
+    },
+    {
+      "kind": "native_helper_revision_empty_stdin_startup_only",
+      "inference_requests": 0,
+      "complete_disabled_mcp_transports": 3,
+      "stdio_placeholder": "/usr/bin/false",
+      "http_placeholder": "http://127.0.0.1:9",
+      "exit_code": 1,
+      "timed_out": false,
+      "configuration_accepted": true,
+      "diagnostic": "No prompt provided via stdin."
+    }
+  ],
+  "task_launch_attempts": 2,
+  "cost_usd": null,
+  "cost_note": "Native subscription usage; no USD cost provided. API billing was not enabled.",
+  "validation_boundary": "The actual native read-only command was tested through direct codex exec. The Smok argv helper revision identified below, with complete inert disabled MCP transports, was separately startup-tested using empty stdin; this receipt is not an end-to-end HTTP/UI task-run test.",
+  "native_helper_source_sha256": "cd101f5cae98d8d166f0888675afe92481f35baeb00b68ae0bb790639f415b39",
+  "native_helper_source_boundary": "This hash records the helper at the startup check, before a later asynchronous is_file capability check. It is not the final packaged source hash. The final ExternalConnections exact-file-read integration is recorded separately in functionality-native-connections.json."
+}

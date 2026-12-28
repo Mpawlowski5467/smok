@@ -1,0 +1,137 @@
+/* One line about what happens now; the model's notes and every step open under it. */
+.run-activity > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 26px;
+  border-radius: 6px;
+  color: var(--soft);
+  list-style: none;
+}
+.run-activity > summary::-webkit-details-marker {
+  display: none;
+}
+.activity-spinner {
+  animation: turn 1.1s linear infinite;
+}
+.activity-copy {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.activity-title {
+  flex-shrink: 0;
+}
+.is-active .activity-title,
+.run-activity[data-phase='approval'] .activity-title {
+  color: var(--ink);
+}
+.run-activity[data-phase='error'] > summary > svg:first-child {
+  color: var(--bad);
+}
+.activity-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-time {
+  flex-shrink: 0;
+  margin-left: -3px;
+  font-variant-numeric: tabular-nums;
+}
+.activity-chevron {
+  transition: transform 140ms ease;
+}
+.run-activity[open] .activity-chevron {
+  transform: rotate(90deg);
+}
+.activity-silent {
+  padding-left: 27px;
+  color: var(--warn);
+}
+.activity-body {
+  margin: 8px 0 0 8px;
+  padding: 2px 0 2px 18px;
+  border-left: 1px solid var(--line);
+}
+.activity-notes h3 {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.activity-notes-text {
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--soft);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.activity-notes-text p + p {
+  margin-top: 8px;
+}
+.activity-empty-notes {
+  color: var(--soft);
+}
+.activity-timeline {
+  max-height: 320px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.activity-timeline li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 0;
+}
+.activity-step-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  color: var(--soft);
+}
+.activity-step-copy {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+.activity-step-copy strong {
+  flex-shrink: 0;
+  font-weight: 500;
+}
+.activity-step-copy small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: inherit;
+  color: var(--soft);
+}
+.activity-step-status {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--soft);
+}
+.has-error .activity-step-status,
+.has-error .activity-step-icon {
+  color: var(--bad);
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-spinner {
+    animation: none;
+  }
+  .activity-chevron {
+    transition: none;
+  }
+}

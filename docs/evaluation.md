@@ -4,11 +4,13 @@ Smok 0.7 adds an evaluation milestone agreed after the original six-phase plan.
 It makes prompt, tool, and edit-format experiments measurable while preserving the
 existing default profile. It does not automatically rewrite workspace preferences.
 
-![Model tuning controls in Settings](screenshots/settings-tuning.png)
+![A model's own settings, in Settings → Models](screenshots/settings-tuning.png)
 
 ## Model controls
 
-Model YAML profiles and **Settings → Models** accept these controls:
+Model YAML profiles and **Settings → Models**, under a model's **Advanced**, accept these
+controls. There, `prompt_style` is **Instructions from Smok**, `edit_format` is **Edits**
+and `reasoning_effort` is **Thinking**:
 
 | Field | Choices | Behavior |
 | --- | --- | --- |
@@ -49,6 +51,10 @@ or select the same fields in Settings.
 The repository includes an opt-in [lean coding example](../examples/models/lean-coding.yaml).
 A smaller profile can exclude capabilities needed by a task; choose full when those
 capabilities matter. The installed local model name is specific to this machine.
+
+The CLI and app also start two local models from [tested settings](cli.md#default-model).
+Evaluation commands do not, so `baseline` still means the general defaults or the profile
+you supply.
 
 ## Twenty independent tasks
 
@@ -92,6 +98,13 @@ A task passes only when the independent check passes, changes stay in scope, and
 the agent completed its turn. Legacy Phase 2 tasks additionally require their specified
 tool calls and undo check. A repair that passes its check after exhausting a call cap
 is reported as `check_passed`, but is not counted as a completed pass.
+
+With `--no-hints`, the runner withholds the file list and required commands from
+its guidance, then runs the required checks itself. Each command must exit
+successfully with the same fixture snapshot before and after execution as the
+independent grader and final saved files. A change during grading or verification,
+even to an allowed file, invalidates the grade and stops any remaining runner
+checks. The report retains command output, exit success, and snapshot fingerprints.
 
 ## Run a controlled comparison
 
@@ -209,7 +222,7 @@ profiles. Unsupported adapters/settings fail rather than silently dropping an ov
 Neither explicit sampling controls nor a repeated command promise identical output.
 See the [sampling audit](phase12-parser-resolution.md#sampling-audit).
 For live results measured on this machine, see [validation](validation.md) and the
-[compact results artifact](evaluation-results.json). In this single local trial,
+[compact results artifact](evidence/evaluation-results.json). In this single local trial,
 lean-coding reduced accounted tokens by 32.8% on tuning and 17.6% on holdout. Both
 profiles completed 4/5 held-out tasks, with correct code on all five; both timed out
 on dependency ordering. The example remains an opt-in candidate, not a promoted default.

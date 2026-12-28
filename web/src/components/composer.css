@@ -1,0 +1,279 @@
+/* The message box, and what waits or opens just above it. */
+.composer {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.composer:focus-within {
+  border-color: var(--soft);
+}
+.composer.listening {
+  border-color: var(--ink);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  height: 66px;
+  min-height: 52px;
+  max-height: 220px;
+  padding: 14px 16px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+.composer textarea:focus {
+  outline: 0;
+}
+.new-task .composer > textarea {
+  height: 112px;
+}
+/* One row where there is room, and two where there is not. */
+.composer-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 8px;
+}
+.composer-tools {
+  display: contents;
+}
+.composer-tools > .button {
+  color: var(--soft);
+}
+.send-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-left: auto;
+}
+.send-controls > span {
+  font-size: 14px;
+  color: var(--soft);
+}
+.mode-switch {
+  display: flex;
+  flex-shrink: 0;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--raise);
+}
+.mode-switch button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-weight: 500;
+}
+.mode-switch button[aria-pressed='true'] {
+  background: var(--bg);
+  font-weight: 600;
+}
+.mode-switch button:disabled {
+  color: var(--soft);
+}
+
+.attachments {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px 0;
+  overflow: auto;
+}
+.attachments > div {
+  position: relative;
+  flex-shrink: 0;
+  width: 96px;
+}
+.attachments img {
+  width: 96px;
+  height: 70px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.attachments .button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 28px;
+  min-height: 28px;
+  border-radius: 50%;
+  background: var(--raise);
+}
+.attachments span {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--soft);
+}
+
+.composer-checks {
+  margin: 4px 8px 0;
+  padding: 8px 8px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.composer .composer-checks textarea {
+  height: 60px;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font: 14px/1.5 var(--mono);
+  resize: vertical;
+}
+.composer .composer-checks textarea:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+.composer-checks p {
+  margin-top: 6px;
+  color: var(--soft);
+}
+.composer-checks p.text-danger {
+  color: var(--bad);
+}
+
+/* A follow-up waiting for Smok to finish. */
+.queued-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 4px 4px 4px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+.queued-copy {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.queued-copy strong {
+  flex-shrink: 0;
+}
+.queued-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queued-message small {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--soft);
+}
+.queued-message > button:last-child,
+.tool-limits > button:last-child {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--soft);
+}
+.queued-message > button:last-child:hover,
+.tool-limits > button:last-child:hover {
+  background: var(--raise);
+}
+
+/* Suggestions open upward, over the conversation. */
+.mention-popup {
+  position: absolute;
+  left: 8px;
+  bottom: calc(100% + 6px);
+  z-index: 6;
+  width: min(500px, calc(100% - 16px));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 34px var(--shadow);
+}
+/* In the middle of the page there is more room below. */
+.new-task .mention-popup {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+.mention-popup ul {
+  max-height: 290px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.mention-popup li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font: 14px/1.5 var(--mono);
+  cursor: pointer;
+}
+.mention-popup li.mention-tool {
+  font: 15px/1.5 var(--sans);
+}
+.mention-popup li strong {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mention-popup li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--soft);
+}
+.mention-popup li[aria-selected='true'] {
+  background: var(--raise);
+}
+.mention-popup p {
+  padding: 10px 14px;
+  color: var(--soft);
+}
+.mention-popup .mention-note {
+  padding: 7px 14px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+@media (max-width: 680px) {
+  .queued-message {
+    flex-wrap: wrap;
+  }
+  .queued-hint {
+    order: 3;
+    width: 100%;
+  }
+  .composer textarea {
+    height: 60px;
+    min-height: 52px;
+    padding-top: 12px;
+  }
+  .composer-tools > .button {
+    padding: 0 10px;
+  }
+}

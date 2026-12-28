@@ -1,0 +1,4670 @@
+{
+  "attempts": 1,
+  "scope": "Single Opus subscription inference; saved conversation read-only; no returned Smok tool execution",
+  "session": "20261129T223305Z-a91180cb",
+  "source_session_sha256": "f24314a61d1211d1d060a7024374398c3993078aa9ca9bdc8ffd5573e19604e9",
+  "input_messages": 11,
+  "context": {
+    "model": "native:claude-code:opus",
+    "input_tokens": 40882,
+    "source": "estimate",
+    "breakdown_estimated_tokens": {
+      "system": 833,
+      "time_budget": 45,
+      "repo_map": 1514,
+      "pinned_files": 0,
+      "todos": 0,
+      "tools": 4286,
+      "history": 3075,
+      "tool_outputs": 31097,
+      "summary": 0,
+      "images": 0
+    },
+    "output_allowance": 8192,
+    "working_context_limit": 65536,
+    "fraction_with_output": 0.749,
+    "pinned_files": []
+  },
+  "native_events": [
+    {
+      "type": "system",
+      "subtype": "ui_invalidate"
+    },
+    {
+      "type": "system",
+      "subtype": "init",
+      "event_type": null
+    },
+    {
+      "type": "system",
+      "subtype": "status",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "message_start"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_start",
+      "event_block": {
+        "type": "thinking"
+      }
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message_role": "assistant",
+      "blocks": [
+        {
+          "type": "thinking"
+        }
+      ],
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_stop"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_start",
+      "event_block": {
+        "type": "text"
+      }
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message_role": "assistant",
+      "blocks": [
+        {
+          "type": "text",
+          "text_length": 4094,
+          "text_sha256": "6619fa808f75d86dbb4c33e38ff1ca5475e1d0f1af56a631c19d194d66536b49"
+        }
+      ],
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_stop"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_start",
+      "event_block": {
+        "type": "tool_use",
+        "name": "StructuredOutput",
+        "id": "toolu_01NVg43vAGcU9PSWQVYDXX91"
+      }
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_delta"
+    },
+    {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message_role": "assistant",
+      "blocks": [
+        {
+          "type": "tool_use",
+          "name": "StructuredOutput",
+          "id": "toolu_01NVg43vAGcU9PSWQVYDXX91"
+        }
+      ],
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "content_block_stop"
+    },
+    {
+      "type": "user",
+      "parent_tool_use_id": null,
+      "message_role": "user",
+      "blocks": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_01NVg43vAGcU9PSWQVYDXX91"
+        }
+      ],
+      "event_type": null
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "message_delta"
+    },
+    {
+      "type": "stream_event",
+      "parent_tool_use_id": null,
+      "event_type": "message_stop"
+    },
+    {
+      "type": "rate_limit_event",
+      "event_type": null
+    },
+    {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "event_type": null,
+      "has_structured_output": true,
+      "model_context": {
+        "claude-opus-5-5": {
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000
+        }
+      }
+    }
+  ],
+  "smok_event_types": [
+    "text_delta",
+    "usage",
+    "stop"
+  ],
+  "status": "passed",
+  "elapsed_seconds": 35.014,
+  "source_session_unchanged": true,
+  "limits": [
+    "Historical native stream was not retained, so the exact unexpected block from the original failure is unknown.",
+    "Replay used the unchanged saved conversation with rebuilt transient system/repository context; it is not byte-identical to the original native request.",
+    "Only one bounded replay was made; passing does not prove the intermittent protocol failure cannot recur.",
+    "The observed Claude contextWindow is this runtime request capacity, not a separately verified advertised model maximum."
+  ],
+  "historical_failure": {
+    "timestamp_utc": "2026-11-29T22:35:18.887791+00:00",
+    "error": "Native CLI returned an unexpected tool result.",
+    "model": "native:claude-code:opus",
+    "input_tokens_estimated": 40882,
+    "output_allowance": 8192,
+    "smok_working_limit": 65536,
+    "fraction_with_output": 0.749,
+    "compaction_events": 0,
+    "native_request_iteration": 2,
+    "prior_read_only_tool_requests_in_turn": 4,
+    "local_model_requests_in_turn": 0,
+    "writes_or_shell_commands_in_turn": 0
+  },
+  "hardening": {
+    "historical_root_cause_proven": false,
+    "change": "Reconcile StructuredOutput result references after the complete stream; reject unmatched references and unsupported native actions before exposing any Smok tool. Report only block shape and unmatched count in errors.",
+    "synthetic_text_still_rejected": true,
+    "live_replay_predates_hardening": true
+  }
+}

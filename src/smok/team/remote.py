@@ -117,7 +117,9 @@ async def remote_run(team, runner, task):
         50000,
         budget.tokens - budget.usage.input_tokens - budget.usage.output_tokens - pending_tokens,
     )
-    calls = min(team.config.worker_iterations, (budget.max_requests or 48) - budget.requests)
+    calls = min(team.config.worker_iterations, team.config.max_requests - budget.helper_requests)
+    if budget.max_requests is not None:
+        calls = min(calls, budget.max_requests - budget.requests)
     dollars = None
     if budget.dollars is not None:
         if budget.usage.unpriced_requests or any(
@@ -142,6 +144,7 @@ async def remote_run(team, runner, task):
     }
     # Book the entire allocation before awaiting transport. Interrupted transports stay charged.
     budget.requests += calls
+    budget.helper_requests += calls
     reservation = "remote-" + uuid4().hex
     budget.reservations[reservation] = (allowance, dollars)
     charged = Ledger(
@@ -184,7 +187,8 @@ async def remote_run(team, runner, task):
         id = uuid4().hex[:12]
         patch = state_path(team.root, "team", "runs", id, "remote.patch")
         patch.parent.mkdir(parents=True, exist_ok=True)
-        patch.write_text(response.pop("patch"))
+        # Diffs of non-UTF-8 files arrive with escaped bytes; write them back unchanged.
+        patch.write_bytes(response.pop("patch").encode("utf-8", "surrogateescape"))
         return team.report(
             "remote",
             {"runner": runner, "baseline": baseline, "patch": str(patch), "result": response},

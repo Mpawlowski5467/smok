@@ -95,7 +95,7 @@ held-out evidence.
 
 The first six-project run passed four cases. One repair missed a configuration edge
 case, and one correct, tested repair timed out during its final response. See the
-[recorded evidence](project-workflow-results.json) for the fixed source, task limits,
+[recorded evidence](evidence/project-workflow-results.json) for the fixed source, task limits,
 verification, and timing; a passing public test command alone is insufficient.
 
 The 0.10.1 follow-up keeps the current request in change reviews and asks the model
@@ -144,5 +144,5 @@ On the final 0.10.1 source, the two known regressions each passed all three repe
 with this explicit profile: CLI-port runs took 113.20–269.59 seconds and manifest
 runs took 167.38–196.86 seconds under the original 300-second limit. Earlier default
 thinking failures remain recorded. See [validation](validation.md#repeated-cli-port-and-manifest-checks)
-and the [compact follow-up evidence](project-workflow-followup-results.json) for the
+and the [compact follow-up evidence](evidence/project-workflow-followup-results.json) for the
 individual outcomes and comparison limits.

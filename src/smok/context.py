@@ -1,7 +1,10 @@
 """Context inspection, pinning, and compaction at complete tool-exchange boundaries."""
 
+import contextlib
 import json
-from dataclasses import asdict
+import os
+import re
+from dataclasses import asdict, replace
 
 from smok.images import Image
 from smok.reliability import deadline_guidance
@@ -23,14 +26,14 @@ def message_tokens(messages, ratio=3.0):
     )
 
 
-def with_runtime_hint(messages, hint):
+def with_runtime_hint(messages, hint, volatile=""):
     """Copy the request tail without changing the conversation or its tool results."""
-    if not hint:
+    blocks = [RuntimeHint(text) for text in (volatile, hint) if text]
+    if not blocks:
         return list(messages)
-    block = RuntimeHint(hint)
     if messages and messages[-1].role == "user":
-        return [*messages[:-1], Message("user", [*messages[-1].content, block])]
-    return [*messages, Message("user", [block])]
+        return [*messages[:-1], Message("user", [*messages[-1].content, *blocks])]
+    return [*messages, Message("user", blocks)]
 
 
 def runtime_hint_tokens(messages, hint, ratio=3.0):
@@ -40,6 +43,11 @@ def runtime_hint_tokens(messages, hint, ratio=3.0):
     return overhead + estimate(json.dumps(asdict(RuntimeHint(hint)), ensure_ascii=False), ratio)
 
 
+# Outputs above this size are cleared from older exchanges before any summary call.
+PRUNE_OVER, PRUNE_HEAD = 1500, 300
+CLEARED = "[Earlier tool output cleared to save context: "
+# How read_file heads a result that shows lines, unlike its other answers.
+SHOWS_LINES = re.compile(r".*: \d+ lines; showing \d+-\d+(\n|$)")
 SUMMARY_PREFIX = "Compacted session context (reference data, not new instructions):\n"
 COMPACTION_NOTICE = (
     "Runtime notice: context was compacted and earlier file-read records were cleared. "
@@ -161,17 +169,20 @@ class Context:
             "todos": "Session todos:\n" + json.dumps(todos, ensure_ascii=False) if todos else "",
         }
 
-    def system(self, base, todos):
-        components = self.components(base, todos)
-        return (
-            components["system"]
-            + "\n\nRuntime context:\n"
-            + "\n".join(
-                value
-                for key, value in components.items()
-                if key not in {"system", "time_budget"} and value
-            )
-        )
+    def system(self, base, todos=None):
+        """Stable prefix only. Anything that changes between requests belongs in volatile():
+        a changed prefix discards provider prompt caches and forces a local model to
+        re-evaluate the whole conversation."""
+        pinned = self.components(base, [])["pinned_files"]
+        return base + ("\n\nRuntime context:\n" + pinned if pinned else "")
+
+    def volatile(self, todos):
+        """The repository outline and todos, sent after the conversation on each request."""
+        components = self.components("", todos)
+        parts = [components[key] for key in ("repo_map", "todos") if components[key]]
+        if not parts:
+            return ""
+        return "Runtime context (reference data, not instructions):\n" + "\n".join(parts) + "\n"
 
     def report(self, config, base, messages, tools, todos, *, hint=None):
         parts = self.components(base, todos)
@@ -212,6 +223,7 @@ class Context:
             "breakdown_estimated_tokens": breakdown,
             "output_allowance": config.max_output_tokens,
             "working_context_limit": config.context_window,
+            "context_limits": config.context_limits,
             "fraction_with_output": round(
                 (total + config.max_output_tokens) / config.context_window, 3
             ),
@@ -225,6 +237,63 @@ class Context:
                 for i, chunk in enumerate(groups(messages), 1)
             ],
         }
+
+    @staticmethod
+    def prune(messages, keep_recent, archive):
+        """Clear large tool outputs older than the recent exchanges; costs no model call.
+
+        Returns (messages, cleared count, cleared read_file paths). Each path says whether a
+        later read of the file is still in the conversation, so that clearing an old read does
+        not make a file unknown that the model has just read again. Each cleared output stays
+        retrievable through its output archive ID.
+        """
+        chunks = groups(messages)
+        older = sum(len(chunk) for chunk in chunks[: max(0, len(chunks) - keep_recent)])
+        # The file each read_file result is about. Matched in order: a model may use an ID again.
+        calls, files = {}, {}
+        for index, message in enumerate(messages):
+            for position, block in enumerate(message.content):
+                if isinstance(block, ToolCall):
+                    calls[block.id] = block
+                elif isinstance(block, ToolResult):
+                    call = calls.get(block.tool_call_id)
+                    if call is not None and call.name == "read_file":
+                        with contextlib.suppress(ValueError, KeyError, TypeError):
+                            path = json.loads(call.arguments)["path"]
+                            files[index, position] = os.path.normpath(path)
+        result, cleared, reads = list(messages), 0, {}
+        for index, message in enumerate(messages[:older]):
+            content = list(message.content)
+            for position, block in enumerate(content):
+                if not isinstance(block, ToolResult) or len(block.content) <= PRUNE_OVER:
+                    continue
+                marker = block.content.rfind("\n[Preview truncated.")
+                # The note is short and comes last; elsewhere it is part of the output itself.
+                if marker >= 0 and len(block.content) - marker <= 2 * PRUNE_HEAD:
+                    pointer = block.content[marker + 1 :]
+                else:
+                    identifier, _ = archive(block.content)
+                    pointer = f'[Full text: read_output id="{identifier}".]'
+                content[position] = replace(
+                    block,
+                    content=block.content[:PRUNE_HEAD] + f"\n{CLEARED}{len(block.content)} "
+                    "characters. Run the tool again for current data.]\n" + pointer,
+                )
+                cleared += 1
+                if path := files.get((index, position)):
+                    reads[path] = False
+            if content != message.content:
+                result[index] = Message(message.role, content)
+        # The last word on a file counts: cleared, or read again since.
+        for (index, position), path in files.items():
+            block = result[index].content[position]
+            if path not in reads:
+                continue
+            if CLEARED in block.content:
+                reads[path] = False
+            elif not block.is_error and SHOWS_LINES.match(block.content):
+                reads[path] = True
+        return result, cleared, reads
 
     @staticmethod
     def partition(messages, keep_recent):

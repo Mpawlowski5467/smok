@@ -114,5 +114,5 @@ Exports are permitted for inconclusive or tradeoff results only as explicit choi
 the verdict is retained in comments and does not imply qualification. Output paths
 must be new, with existing parent directories. Nothing is automatically promoted.
 
-The [frozen plan](phase12-plan.json), [paired results](phase12-results.md), and
+The [frozen plan](evidence/phase12-plan.json), [paired results](phase12-results.md), and
 [validation](validation.md) record the actual run and local artifact checks.

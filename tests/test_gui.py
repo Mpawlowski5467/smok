@@ -11,6 +11,7 @@ from PIL import Image as PillowImage
 from starlette.websockets import WebSocketDisconnect
 
 from smok.checkpoints import Checkpoints
+from smok.cli import parser
 from smok.context import message_tokens
 from smok.gui.history import journal_view
 from smok.gui.server import create_app
@@ -299,7 +300,7 @@ def test_image_capability_blocks_before_model_call(tmp_path):
         login(client)
         identifier = client.post("/api/sessions", json={}).json()["id"]
         picture = image()
-        client.post(
+        rejected = client.post(
             f"/api/sessions/{identifier}/actions",
             json={
                 "action": "prompt",
@@ -309,9 +310,11 @@ def test_image_capability_blocks_before_model_call(tmp_path):
                 },
             },
         )
-        view = wait_for(client, identifier, lambda v: not v["busy"])
+        assert rejected.status_code == 409
+        assert "vision" in rejected.json()["detail"]
+        view = client.get(f"/api/sessions/{identifier}").json()
         assert view["state"]["usage"]["requests"] == 0
-        assert "vision" in view["events"][-2]["data"]["message"]
+        assert not view["state"]["messages"]
         client.put("/api/settings", json={"profiles": {"local/gui-test": {"vision": True}}})
         client.post(
             f"/api/sessions/{identifier}/actions",
@@ -378,6 +381,12 @@ async def test_restore_refuses_background_jobs_in_another_workspace_session(tmp_
         assert path.read_text() == "one"
         await current.perform("undo", {})
         assert path.read_text() == "two"
+        # The conversation can tell an undo from going back, and to where.
+        restored, undone = (
+            event["data"] for event in current.events if event["type"] == "checkpoint_restored"
+        )
+        assert restored == {"id": 3, "restored": 1, "paths": ["test.txt"]}
+        assert undone == {"id": 3, "undone": True, "paths": ["test.txt"]}
     finally:
         await service.close()
 
@@ -475,3 +484,16 @@ def test_short_environment_key_redaction_keeps_share_schema(tmp_path, monkeypatc
             "role": "user",
             "content": [{"type": "text", "text": "[REDACTED]"}],
         }
+
+
+def test_a_message_starts_with_the_same_step_limit_as_the_terminal_and_can_have_more(tmp_path):
+    _, app = setup(tmp_path)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        view = client.post("/api/sessions", json={}).json()
+        assert view["limits"]["max_iterations"] == parser().parse_args([]).max_iterations == 30
+        path = "/api/sessions/" + view["id"]
+        for steps in (0, 101):
+            assert client.patch(path, json={"max_iterations": steps}).status_code == 422
+        changed = client.patch(path, json={"max_iterations": 100})
+        assert changed.json()["limits"]["max_iterations"] == 100

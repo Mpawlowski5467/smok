@@ -1,0 +1,69 @@
+/* What came of the task. Green only when a check passed on the files as they are. */
+.result-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.result-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.result-card p {
+  overflow-wrap: anywhere;
+}
+.result-unmade {
+  display: flex;
+  gap: 8px;
+}
+.result-unmade svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--warn);
+}
+.result-card .button-row {
+  margin-top: 4px;
+}
+.result-checked {
+  border-color: transparent;
+  background: var(--goodbg);
+}
+.result-checked h2 {
+  color: var(--good);
+}
+.result-stale {
+  border-color: transparent;
+  background: var(--warnbg);
+}
+.result-stale h2 {
+  color: var(--warn);
+}
+.result-failed,
+.result-error {
+  border-color: transparent;
+  background: var(--badbg);
+}
+.result-failed h2,
+.result-error h2 {
+  color: var(--bad);
+}
+/* Outlines have to show on the coloured cards too. */
+.result-card:is(.result-checked, .result-stale, .result-failed, .result-error) .button-outline {
+  border-color: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.result-card:is(.result-checked, .result-stale, .result-failed, .result-error)
+  .button-outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+@media (max-width: 680px) {
+  .result-card {
+    padding: 14px 16px;
+  }
+  .result-card .button-row > .button {
+    flex: 1 1 auto;
+  }
+}

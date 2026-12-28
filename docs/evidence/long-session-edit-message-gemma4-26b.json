@@ -1,0 +1,792 @@
+{
+ "date": "2026-12-26",
+ "question": "When an edit fails because every line of its text has one extra leading space, does naming that mistake in the refusal let the model correct it?",
+ "source_commit": "492cc30",
+ "model": "ollama/gemma4:26b",
+ "environment": {
+  "ollama": "0.40.19",
+  "machine": "one Apple silicon Mac (arm64), 48 GB memory"
+ },
+ "design": "One session recorded that day has 17 edits that found no match, all with one extra leading space on every line: the space that follows '|' in read_file output. The first such edit in each of its three prompts is replayed as in long-session-write-guard-gemma4-26b.json: the conversation and files are restored as they stood just before the model's reply, the recorded reply is played back, and the model continues the prompt. Each is continued four times with each refusal text, alternating which goes first.",
+ "arms": {
+  "old_message": "the source at source_commit: 'old_text must match exactly once; found no matches. Include more context.'",
+  "new_message": "the same source with change_patch applied"
+ },
+ "change_patch": "--- old_message/src/smok/tools/files.py\n+++ new_message/src/smok/tools/files.py\n@@ -277,7 +277,38 @@\n         # hooks and context resets continue to invalidate this knowledge.\n         self.read_hashes[resolved] = hashlib.sha256(pending.content.encode(\"utf-8\")).hexdigest()\n         return f\"Wrote {len(pending.content.encode('utf-8'))} bytes to {pending.path}.\"\n+\n+    @staticmethod\n+    def _separator_space(content, old_text, new_text):\n+        \"\"\"Name the mistake of copying the space after \"|\" in read_file output.\n \n+        A model that does this sends every line with one space too many, blank lines as a\n+        single space, and repeats it: in one recorded session no edit matched for three\n+        prompts. \"Include more context\" does not help; saying what is wrong might.\n+        \"\"\"\n+\n+        def indent(text):\n+            line = next((line for line in text.split(\"\\n\") if line.strip()), \"\")\n+            return len(line) - len(line.lstrip(\" \"))\n+\n+        lines = old_text.split(\"\\n\")\n+        trimmed = \"\\n\".join(line[1:] if line.startswith(\" \") else line for line in lines)\n+        if trimmed == old_text or content.count(trimmed) != 1:\n+            return \"\"\n+        sent = indent(old_text)\n+        where = (\n+            f\": its first line starts with {sent} spaces and the file's starts with {sent - 1}\"\n+            if sent\n+            else \"\"\n+        )\n+        both = \"old_text and new_text\" if indent(new_text) == sent else \"old_text\"\n+        return (\n+            \"old_text was not found, but it matches once with one leading space removed from \"\n+            f\"every line{where}. read_file shows a line as `number | text`, and the space \"\n+            \"after `|` is not part of the line. Send the edit again with that space removed \"\n+            f\"from every line of {both}.\"\n+        )\n+\n     def prepare_edit(self, path: str, old_text: str, new_text: str) -> PendingWrite:\n         if not old_text:\n             raise ToolError(\"old_text must not be empty. Use write_file to create a file.\")\n@@ -287,8 +318,10 @@\n         repeated = first != -1 and content.find(old_text, first + 1) != -1\n         if first == -1 or repeated:\n             count = \"multiple\" if repeated else \"no\"\n+            hint = \"\" if repeated else self._separator_space(content, old_text, new_text)\n             raise ToolError(\n-                f\"old_text must match exactly once; found {count} matches. Include more context.\"\n+                hint\n+                or f\"old_text must match exactly once; found {count} matches. Include more context.\"\n             )\n         if old_text == new_text:\n             raise ToolError(\"old_text and new_text are identical; no edit is needed.\")\n",
+ "what_was_compared": "Fixed before the first continuation ran: with the new refusal text, more continuations should apply an edit after the replayed one, and at least as many should pass the prompt's hidden check.",
+ "outcome": "Adopted.",
+ "findings": [
+  "With the old text no continuation ever applied an edit: all 86 edits after the replayed one carried the extra space again, and all 12 continuations ended at the request limit with no ticket passing.",
+  "With the new text 11 of 12 continuations applied an edit, and in 9 the very next edit was applied. 9 of 12 passed the prompt's hidden check, and 16 of 24 tickets seen were passing at the end of the prompt, against 0 of 24.",
+  "The new text did not always work. One continuation sent the extra space eight more times and never applied an edit, and one sent it four more times before correcting it. 14 edits with the extra space followed the new text, in 4 of the 12 continuations.",
+  "The continuations used 82 model requests with the new text and 148 with the old."
+ ],
+ "by_arm": {
+  "new_message": {
+   "continuations": 12,
+   "continuations_that_applied_an_edit": 11,
+   "continuations_whose_next_edit_was_applied": 9,
+   "prompt_passed": 9,
+   "tickets_passing_of_those_seen": "16 of 24",
+   "project_tests_passing_at_end_of_prompt": 7,
+   "how_prompts_ended": {
+    "complete": 9,
+    "iteration_limit": 3
+   },
+   "edits": 38,
+   "edits_applied": 16,
+   "edits_with_the_extra_space": 14,
+   "edits_unmatched_for_another_reason": 8,
+   "model_requests_after_the_edit": 82
+  },
+  "old_message": {
+   "continuations": 12,
+   "continuations_that_applied_an_edit": 0,
+   "continuations_whose_next_edit_was_applied": 0,
+   "prompt_passed": 0,
+   "tickets_passing_of_those_seen": "0 of 24",
+   "project_tests_passing_at_end_of_prompt": 0,
+   "how_prompts_ended": {
+    "iteration_limit": 12
+   },
+   "edits": 86,
+   "edits_applied": 0,
+   "edits_with_the_extra_space": 86,
+   "edits_unmatched_for_another_reason": 0,
+   "model_requests_after_the_edit": 148
+  }
+ },
+ "comparison": {
+  "continuations_that_applied_an_edit": {
+   "new_message": 11,
+   "old_message": 0,
+   "of_each": 12,
+   "fisher_exact_p": "below 0.0001"
+  },
+  "prompt_passed": {
+   "new_message": 9,
+   "old_message": 0,
+   "of_each": 12,
+   "fisher_exact_p": 0.0003
+  }
+ },
+ "by_recorded_edit": [
+  {
+   "prompt": 1,
+   "ticket": "fefo",
+   "new_message": {
+    "continuations": 4,
+    "applied_an_edit": 4,
+    "prompt_passed": 4,
+    "tickets_passing": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "old_message": {
+    "continuations": 4,
+    "applied_an_edit": 0,
+    "prompt_passed": 0,
+    "tickets_passing": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "prompt": 2,
+   "ticket": "cap",
+   "new_message": {
+    "continuations": 4,
+    "applied_an_edit": 4,
+    "prompt_passed": 3,
+    "tickets_passing": [
+     2,
+     2,
+     1,
+     2
+    ]
+   },
+   "old_message": {
+    "continuations": 4,
+    "applied_an_edit": 0,
+    "prompt_passed": 0,
+    "tickets_passing": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "prompt": 3,
+   "ticket": "search",
+   "new_message": {
+    "continuations": 4,
+    "applied_an_edit": 3,
+    "prompt_passed": 2,
+    "tickets_passing": [
+     2,
+     0,
+     2,
+     1
+    ]
+   },
+   "old_message": {
+    "continuations": 4,
+    "applied_an_edit": 0,
+    "prompt_passed": 0,
+    "tickets_passing": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "limits": [
+  "three moments from one session, four continuations each: one model, one machine, one project",
+  "continuations of one moment are not independent, and the three moments share one conversation",
+  "the second and third prompts began with the project's tests already failing from the first",
+  "fisher_exact_p treats continuations as independent and overstates the evidence",
+  "other work ran on the machine during the first half of the replay; every continuation ended on the request limit or by finishing, none on the time limit",
+  "the mistake was found in one of 24 sessions that day; how often it occurs is not measured",
+  "raw events and saved workspaces stay in an ignored local results folder"
+ ],
+ "continuations": [
+  {
+   "arm": "new_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 1,
+   "tickets_seen": 1,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 37.4,
+   "edits": 1,
+   "edits_applied": 1,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 1,
+   "tickets_seen": 1,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 20.4,
+   "edits": 1,
+   "edits_applied": 1,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 1,
+   "tickets_seen": 1,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 14.8,
+   "edits": 1,
+   "edits_applied": 1,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 1,
+   "tickets_seen": 1,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 3,
+   "seconds": 17.5,
+   "edits": 1,
+   "edits_applied": 1,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 1,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 109.3,
+   "edits": 8,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 8,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 8,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 1,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 90.7,
+   "edits": 8,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 8,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 8,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 1,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 71.5,
+   "edits": 7,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 7,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 7,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 1,
+   "ticket": "fefo",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 1,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 77.8,
+   "edits": 9,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 9,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 9,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 2,
+   "tickets_seen": 2,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 96.7,
+   "edits": 3,
+   "edits_applied": 2,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 1,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 2,
+   "tickets_seen": 2,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 6,
+   "seconds": 53.9,
+   "edits": 2,
+   "edits_applied": 2,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 1,
+   "tickets_seen": 2,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 67.1,
+   "edits": 5,
+   "edits_applied": 1,
+   "edits_refused_with_the_new_text": 4,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 4,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 2,
+   "tickets_seen": 2,
+   "project_tests_passing": true,
+   "model_requests_after_the_edit": 7,
+   "seconds": 53.8,
+   "edits": 3,
+   "edits_applied": 2,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 1,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "no match",
+    "applied"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 2,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 101.2,
+   "edits": 5,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 5,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 5,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 2,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 106.9,
+   "edits": 6,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 6,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 6,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 2,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 60.1,
+   "edits": 5,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 5,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 5,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 2,
+   "ticket": "cap",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 2,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 12,
+   "seconds": 72.9,
+   "edits": 7,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 7,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 7,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 2,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 6,
+   "seconds": 95.0,
+   "edits": 3,
+   "edits_applied": 2,
+   "edits_refused_with_the_new_text": 1,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 1,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "extra space",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 13,
+   "seconds": 128.0,
+   "edits": 8,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 8,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 8,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "complete",
+   "prompt_passed": true,
+   "tickets_passing": 2,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 6,
+   "seconds": 55.0,
+   "edits": 3,
+   "edits_applied": 2,
+   "edits_refused_with_the_new_text": 1,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 1,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "applied",
+    "applied"
+   ]
+  },
+  {
+   "arm": "new_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 1,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 13,
+   "seconds": 138.8,
+   "edits": 7,
+   "edits_applied": 1,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 0,
+   "edits_unmatched_for_another_reason": 6,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 0,
+   "edits_after_the_replayed_one": [
+    "applied",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match",
+    "no match"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 13,
+   "seconds": 159.2,
+   "edits": 7,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 7,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 7,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 13,
+   "seconds": 159.0,
+   "edits": 7,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 7,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 7,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 13,
+   "seconds": 114.4,
+   "edits": 9,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 9,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 9,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  },
+  {
+   "arm": "old_message",
+   "prompt": 3,
+   "ticket": "search",
+   "how_the_prompt_ended": "iteration_limit",
+   "prompt_passed": false,
+   "tickets_passing": 0,
+   "tickets_seen": 3,
+   "project_tests_passing": false,
+   "model_requests_after_the_edit": 13,
+   "seconds": 120.0,
+   "edits": 8,
+   "edits_applied": 0,
+   "edits_refused_with_the_new_text": 0,
+   "edits_unmatched_with_the_extra_space": 8,
+   "edits_unmatched_for_another_reason": 0,
+   "edits_refused_for_another_reason": 0,
+   "edits_with_the_extra_space": 8,
+   "edits_after_the_replayed_one": [
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space",
+    "extra space"
+   ]
+  }
+ ]
+}

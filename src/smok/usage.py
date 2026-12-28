@@ -127,6 +127,7 @@ class RunBudget:
     usage: Ledger = field(default_factory=Ledger)
     max_requests: int | None = None
     requests: int = 0
+    helper_requests: int = 0  # made by helpers since the latest user turn began
     reservations: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
@@ -148,6 +149,7 @@ class RunBudget:
         if self.max_turns is not None and self.turns >= self.max_turns:
             raise BudgetExceeded("User-turn limit reached for this run.")
         self.turns += 1
+        self.helper_requests = 0
 
     def check(self, config, input_tokens):
         if self.max_requests is not None and self.requests >= self.max_requests:
@@ -186,3 +188,45 @@ class RunBudget:
     def settle(self, reservation, config, usage):
         self.reservations.pop(reservation)
         self.usage.record(config, usage)
+
+
+class BudgetShare:
+    """One worker's view of a shared budget.
+
+    Reservations still go through the shared budget, so the overall limits hold. The
+    token share adds a ceiling for this worker, so one worker cannot spend what its
+    siblings in the same batch were counting on. The request limit is for all helpers of
+    one user turn together. The user's own model is not counted: its steps have a limit
+    of their own, and counting them would end a long conversation for good.
+    """
+
+    def __init__(self, parent, tokens=None, requests=None):
+        self.parent, self.token_share, self.request_limit = parent, tokens, requests
+        self.spent, self.pending = 0, {}
+
+    def __getattr__(self, name):
+        return getattr(self.parent, name)
+
+    def reserve(self, config, input_tokens):
+        if self.request_limit is not None and self.parent.helper_requests >= self.request_limit:
+            raise BudgetExceeded(
+                f"Helpers have reached their limit of {self.request_limit} model requests for "
+                "one message (team.max_requests)."
+            )
+        needed = input_tokens + config.max_output_tokens
+        if (
+            self.token_share is not None
+            and self.spent + sum(self.pending.values()) + needed > self.token_share
+        ):
+            raise BudgetExceeded(
+                "This worker used its share of the token budget; other workers keep theirs."
+            )
+        reservation = self.parent.reserve(config, input_tokens)
+        self.parent.helper_requests += 1
+        self.pending[reservation] = needed
+        return reservation
+
+    def settle(self, reservation, config, usage):
+        self.pending.pop(reservation, None)
+        self.spent += usage["input_tokens"] + usage["output_tokens"]
+        self.parent.settle(reservation, config, usage)

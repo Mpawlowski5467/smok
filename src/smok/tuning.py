@@ -15,6 +15,11 @@ CODING_TOOLS = MINIMAL_TOOLS | {
     "lsp_references",
 }
 TOOL_SETS = {"full": None, "coding": CODING_TOOLS, "minimal": MINIMAL_TOOLS}
+# Said at startup, so a tool a user configured never disappears without a word.
+TOOL_SET_LIMITS = {
+    "coding": "Extension, MCP and team tools are off; tool_set: full restores them.",
+    "minimal": "Search, extension, MCP and team tools are off; tool_set: full restores them.",
+}
 
 WORKFLOW_GUIDANCE = """Small repairs: read, batch edits, check final files; skip todos.
 Large work: todos at milestones. Batch independent calls; wait for prerequisites.

@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test';
+import { runFromSearch } from './support/frame';
+import { openReview } from './support/review';
+import {
+  closeSettings,
+  openModelSettings,
+  openSettings,
+  settingsPage,
+  settingsSaved,
+} from './support/settings';
+
+async function freshSession(page: Page) {
+  await page.goto('/#token=browser-test');
+  await expect(page.locator('.session-row.selected')).toBeVisible();
+  const previous = await page.locator('.session-row.selected').getAttribute('data-session-id');
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
+  await expect(page.locator('.session-row.selected')).not.toHaveAttribute(
+    'data-session-id',
+    previous!,
+  );
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toBeVisible();
+  return (await page.locator('.session-row.selected').getAttribute('data-session-id'))!;
+}
+
+test('a workflow before the first message exposes its approval and completes after approval', async ({
+  page,
+}) => {
+  const id = await freshSession(page);
+  const configured = await page.request.patch(`/api/sessions/${id}`, {
+    headers: { origin: new URL(page.url()).origin },
+    data: { permissions: 'ask', mode: 'build' },
+  });
+  expect(configured.ok()).toBe(true);
+  await runFromSearch(page, 'Start a background command');
+  await page.getByLabel('Command', { exact: true }).fill('printf smok-workflow-approval');
+  await page.getByRole('button', { name: 'Start it', exact: true }).click();
+  await expect(page.getByLabel('Permission requested', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Run it', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+  await page
+    .getByText(/background/, { exact: false })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Output', exact: true }).click();
+  await expect(page.getByRole('dialog').locator('pre')).toContainText('smok-workflow-approval');
+  const view = await page.request.get(`/api/sessions/${id}`).then((response) => response.json());
+  expect(view.pending).toHaveLength(0);
+  expect(view.events.some((event: any) => event.type === 'turn_started')).toBe(false);
+});
+
+test('run budget stays open until its saved values are available', async ({ page }) => {
+  const id = await freshSession(page);
+  await openReview(page, 'Context');
+  await page.getByRole('button', { name: 'Set limits', exact: true }).click();
+  const timeout = page.getByLabel('Seconds for one message', { exact: true });
+  await timeout.fill('180');
+  let release!: () => void;
+  let entered!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const captured = new Promise<void>((resolve) => (entered = resolve));
+  await page.route(`**/api/sessions/${id}`, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const response = await route.fetch();
+    entered();
+    await gate;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByRole('button', { name: 'Set limits', exact: true }).click();
+    await captured;
+    await expect(page.getByRole('dialog', { name: 'Limits for this task' })).toBeVisible();
+    await expect(timeout).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Set limits', exact: true })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('dialog', { name: 'Limits for this task' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Set limits', exact: true }).click();
+  await expect(timeout).toHaveValue('180');
+});
+
+test('mobile setup results are reachable by keyboard scrolling', async ({ page }) => {
+  await freshSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSettings(page, 'Setup');
+  const region = settingsPage(page).locator('.settings-scroll');
+  await expect(page.getByLabel('Setup results', { exact: true })).toContainText('Both found');
+  await expect(
+    page.getByRole('button', { name: 'Check the connection', exact: true }),
+  ).toBeInViewport();
+  expect(await region.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+    true,
+  );
+  await page.keyboard.press('End');
+  await expect.poll(() => region.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(
+    page.getByRole('button', { name: 'Choose another model', exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: test.info().outputPath('setup-mobile-scrolled.png'),
+    fullPage: true,
+  });
+});
+
+test('an invalid image is rejected before the composer draft is cleared', async ({ page }) => {
+  const id = await freshSession(page);
+  const model = await openModelSettings(page, 'local/gui-test');
+  await model.getByLabel('Can look at pictures', { exact: true }).check();
+  await settingsSaved(page);
+  await closeSettings(page);
+  await page.getByRole('button', { name: 'More ways to start', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Add an image', exact: true })).toContainText(
+    'Or drag it onto your message',
+  );
+  await page.keyboard.press('Escape');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'invalid-image.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('This is deliberately not a PNG image.'),
+  });
+  await expect(page.locator('.attachments img')).toHaveCount(1);
+  const prompt = 'Inspect this attachment and preserve this draft if it cannot be read.';
+  await page.getByRole('textbox', { name: 'Message Smok' }).fill(prompt);
+  const submitted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/sessions/${id}/actions`) &&
+      response.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  expect((await submitted).status()).toBe(409);
+  await expect(page.getByRole('alert')).toContainText('Invalid image data.');
+  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveValue(prompt);
+  await expect(page.getByLabel('Remove invalid-image.png', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeEnabled();
+  const view = await page.request.get(`/api/sessions/${id}`).then((response) => response.json());
+  expect(view.busy).toBe(false);
+  expect(view.state.messages).toHaveLength(0);
+  expect(view.state.usage.requests).toBe(0);
+});

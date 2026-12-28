@@ -1,0 +1,373 @@
+{
+  "tested_at": "2026-11-29T22:59:35.532624+00:00",
+  "server_version": {
+    "version": "0.40.16"
+  },
+  "models": [
+    {
+      "model": "gemma4:26b",
+      "started_at": "2026-11-29T22:59:35.532818+00:00",
+      "calls": [
+        {
+          "number": 1,
+          "usage": {
+            "input_tokens": 150,
+            "output_tokens": 16,
+            "cache_read_input_tokens": 0,
+            "source": "provider"
+          },
+          "stop_reason": "tool_calls",
+          "duration_seconds": 7.275,
+          "event_counts": {
+            "usage": 1,
+            "tool_call": 1,
+            "stop": 1
+          },
+          "text_characters": 0,
+          "tool_call_count": 1
+        },
+        {
+          "number": 2,
+          "usage": {
+            "input_tokens": 210,
+            "output_tokens": 39,
+            "cache_read_input_tokens": 146,
+            "source": "provider"
+          },
+          "stop_reason": "stop",
+          "duration_seconds": 1.411,
+          "event_counts": {
+            "text_delta": 35,
+            "usage": 1,
+            "stop": 1
+          },
+          "text_characters": 44,
+          "tool_call_count": 0
+        }
+      ],
+      "request_shapes": [
+        {
+          "method": "POST",
+          "path": "/api/chat",
+          "model": "gemma4:26b",
+          "options": {
+            "num_ctx": 8192,
+            "num_predict": 512
+          },
+          "think": false,
+          "message_roles": [
+            "system",
+            "user"
+          ],
+          "tool_names": [
+            "read_file"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/chat",
+          "model": "gemma4:26b",
+          "options": {
+            "num_ctx": 8192,
+            "num_predict": 512
+          },
+          "think": false,
+          "message_roles": [
+            "system",
+            "user",
+            "assistant",
+            "tool"
+          ],
+          "tool_names": [
+            "read_file"
+          ]
+        }
+      ],
+      "read_only_tool_executions": 1,
+      "requested_context_tokens": 8192,
+      "max_output_tokens_per_call": 512,
+      "max_calls": 3,
+      "inference_deadline_seconds": 90,
+      "marker_matched": true,
+      "outcome": "passed",
+      "ps_before": [],
+      "reported_context_limits": {
+        "model_max_tokens": 262144,
+        "model_max_source": "Ollama /api/show: gemma4.context_length",
+        "runtime_context_tokens": null,
+        "runtime_source": null,
+        "runtime_configured_tokens": null,
+        "runtime_configured_source": null,
+        "max_output_tokens": null,
+        "output_source": null,
+        "effective_context_percent": null
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ],
+      "installed_details": {
+        "parent_model": "",
+        "format": "safetensors",
+        "family": "",
+        "families": null,
+        "parameter_size": "",
+        "quantization_level": "",
+        "runner": "mlx"
+      },
+      "effective_context_tokens": 8192,
+      "marker_sha256": "3f8bc83c9510f0283e03b5a4eb0b8c951d12610e77ffd51d85659e17d88ca325",
+      "marker_unchanged": true,
+      "temporary_project_file_count": 1,
+      "duration_seconds": 8.696,
+      "ps_after": [
+        {
+          "name": "gemma4:26b",
+          "model": "gemma4:26b",
+          "context_length": 8192,
+          "size": 16300609912,
+          "size_vram": 16300609912,
+          "expires_at": "2026-11-30T00:04:44.239029+01:00"
+        }
+      ],
+      "allocation_matches_request": true
+    },
+    {
+      "model": "qwen2.5-coder:3b",
+      "started_at": "2026-11-29T22:59:44.263147+00:00",
+      "calls": [
+        {
+          "number": 1,
+          "usage": {
+            "input_tokens": 216,
+            "output_tokens": 28,
+            "cache_read_input_tokens": 0,
+            "source": "provider"
+          },
+          "stop_reason": "stop",
+          "duration_seconds": 1.93,
+          "event_counts": {
+            "text_delta": 27,
+            "usage": 1,
+            "stop": 1
+          },
+          "text_characters": 88,
+          "tool_call_count": 0
+        }
+      ],
+      "request_shapes": [
+        {
+          "method": "POST",
+          "path": "/api/chat",
+          "model": "qwen2.5-coder:3b",
+          "options": {
+            "num_ctx": 16384,
+            "num_predict": 512
+          },
+          "think": "omitted",
+          "message_roles": [
+            "system",
+            "user"
+          ],
+          "tool_names": [
+            "read_file"
+          ]
+        }
+      ],
+      "read_only_tool_executions": 0,
+      "requested_context_tokens": 16384,
+      "max_output_tokens_per_call": 512,
+      "max_calls": 3,
+      "inference_deadline_seconds": 90,
+      "marker_matched": false,
+      "outcome": "incorrect_or_missing_final_answer",
+      "ps_before": [
+        {
+          "name": "gemma4:26b",
+          "model": "gemma4:26b",
+          "context_length": 8192,
+          "size": 16300609912,
+          "size_vram": 16300609912,
+          "expires_at": "2026-11-30T00:04:44.239029+01:00"
+        }
+      ],
+      "reported_context_limits": {
+        "model_max_tokens": 32768,
+        "model_max_source": "Ollama /api/show: qwen2.context_length",
+        "runtime_context_tokens": null,
+        "runtime_source": null,
+        "runtime_configured_tokens": null,
+        "runtime_configured_source": null,
+        "max_output_tokens": null,
+        "output_source": null,
+        "effective_context_percent": null
+      },
+      "capabilities": [
+        "completion",
+        "tools",
+        "insert"
+      ],
+      "installed_details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen2",
+        "families": [
+          "qwen2"
+        ],
+        "parameter_size": "3.1B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 32768,
+        "embedding_length": 2048,
+        "runner": "ggml"
+      },
+      "effective_context_tokens": 16384,
+      "marker_sha256": "0caf39551bdc75c735a472aafc73991a2a1b6c819667f3f997e3bfcf9504662d",
+      "marker_unchanged": true,
+      "temporary_project_file_count": 1,
+      "duration_seconds": 1.933,
+      "ps_after": [
+        {
+          "name": "qwen2.5-coder:3b",
+          "model": "qwen2.5-coder:3b",
+          "context_length": 16384,
+          "size": 2730334617,
+          "size_vram": 2730334617,
+          "expires_at": "2026-11-30T00:04:46.23054+01:00"
+        },
+        {
+          "name": "gemma4:26b",
+          "model": "gemma4:26b",
+          "context_length": 8192,
+          "size": 16300609912,
+          "size_vram": 16300609912,
+          "expires_at": "2026-11-30T00:04:44.239029+01:00"
+        }
+      ],
+      "allocation_matches_request": true,
+      "follow_up": {
+        "model": "qwen2.5-coder:3b",
+        "started_at": "2026-11-29T23:00:50.577541+00:00",
+        "calls": [
+          {
+            "number": 1,
+            "usage": {
+              "input_tokens": 271,
+              "output_tokens": 28,
+              "cache_read_input_tokens": 211,
+              "source": "provider"
+            },
+            "stop_reason": "stop",
+            "duration_seconds": 0.428,
+            "event_counts": {
+              "text_delta": 27,
+              "usage": 1,
+              "stop": 1
+            },
+            "text_characters": 88,
+            "tool_call_count": 0
+          }
+        ],
+        "request_shapes": [
+          {
+            "method": "POST",
+            "path": "/api/chat",
+            "model": "qwen2.5-coder:3b",
+            "options": {
+              "num_ctx": 16384,
+              "num_predict": 512
+            },
+            "think": "omitted",
+            "message_roles": [
+              "system",
+              "user"
+            ],
+            "tool_names": [
+              "read_file"
+            ]
+          }
+        ],
+        "read_only_tool_executions": 0,
+        "requested_context_tokens": 16384,
+        "max_output_tokens_per_call": 512,
+        "max_calls": 2,
+        "inference_deadline_seconds": 88.067,
+        "prompt_variant": "stronger_tool_reminder",
+        "marker_matched": false,
+        "outcome": "incorrect_or_missing_final_answer",
+        "ps_before": [
+          {
+            "name": "qwen2.5-coder:3b",
+            "model": "qwen2.5-coder:3b",
+            "context_length": 16384,
+            "size": 2730334617,
+            "size_vram": 2730334617,
+            "expires_at": "2026-11-30T00:04:46.23054+01:00"
+          },
+          {
+            "name": "gemma4:26b",
+            "model": "gemma4:26b",
+            "context_length": 8192,
+            "size": 16300609912,
+            "size_vram": 16300609912,
+            "expires_at": "2026-11-30T00:04:44.239029+01:00"
+          }
+        ],
+        "reported_context_limits": {
+          "model_max_tokens": 32768,
+          "model_max_source": "Ollama /api/show: qwen2.context_length",
+          "runtime_context_tokens": 16384,
+          "runtime_source": "Ollama /api/ps: loaded allocation",
+          "runtime_configured_tokens": null,
+          "runtime_configured_source": null,
+          "max_output_tokens": null,
+          "output_source": null,
+          "effective_context_percent": null
+        },
+        "capabilities": [
+          "completion",
+          "tools",
+          "insert"
+        ],
+        "installed_details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "qwen2",
+          "families": [
+            "qwen2"
+          ],
+          "parameter_size": "3.1B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 32768,
+          "embedding_length": 2048,
+          "runner": "ggml"
+        },
+        "effective_context_tokens": 16384,
+        "marker_sha256": "0f8b37abdae1ea4aa9665bfa7af0408321281378490a875895e00cdb4596df2f",
+        "marker_unchanged": true,
+        "temporary_project_file_count": 1,
+        "duration_seconds": 0.434,
+        "ps_after": [
+          {
+            "name": "qwen2.5-coder:3b",
+            "model": "qwen2.5-coder:3b",
+            "context_length": 16384,
+            "size": 2730334617,
+            "size_vram": 2730334617,
+            "expires_at": "2026-11-30T00:05:51.012685+01:00"
+          },
+          {
+            "name": "gemma4:26b",
+            "model": "gemma4:26b",
+            "context_length": 8192,
+            "size": 16300609912,
+            "size_vram": 16300609912,
+            "expires_at": "2026-11-30T00:04:44.239029+01:00"
+          }
+        ],
+        "allocation_matches_request": true
+      }
+    }
+  ]
+}

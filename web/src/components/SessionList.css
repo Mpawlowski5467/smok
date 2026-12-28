@@ -1,0 +1,200 @@
+/* The tasks on the left: what waits for you first, then what runs, then the rest. */
+.session-list {
+  flex: 1;
+  min-height: 80px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.session-list section + section {
+  margin-top: 18px;
+}
+.session-list h2 {
+  padding: 0 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.session-item {
+  position: relative;
+}
+.session-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+.session-row:hover,
+.session-row.selected {
+  background: var(--raise);
+}
+.session-row:focus-visible {
+  outline-offset: -2px;
+}
+.session-row > .state-icon {
+  margin-top: 2px;
+}
+.session-row > .state-icon.mark-you {
+  margin: 6px 4px 0;
+}
+.session-row > .state-icon.mark-plain {
+  margin: 5px 3px 0;
+}
+/* A check that is out of date matters where you work; elsewhere it is one fact of many. */
+.session-row:not(.selected) > .state-icon.mark-warn {
+  color: var(--soft);
+}
+.session-row > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.session-row strong,
+.session-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-row strong {
+  font-weight: 500;
+}
+.session-row small {
+  font-size: 13px;
+  color: var(--soft);
+}
+.session-row-actions {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: flex;
+  border-radius: 7px;
+  background: var(--raise);
+  opacity: 0;
+}
+.session-item:hover .session-row-actions,
+.session-item:focus-within .session-row-actions {
+  opacity: 1;
+}
+/* The words make room for the buttons only while those are there. */
+.session-item:hover .session-row > span:last-child,
+.session-item:focus-within .session-row > span:last-child {
+  padding-right: 60px;
+}
+.session-row-actions button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--soft);
+}
+.session-row-actions button:hover:not(:disabled) {
+  color: var(--ink);
+}
+.session-row-actions button:focus-visible {
+  outline-offset: -2px;
+}
+.session-row-actions button:disabled {
+  opacity: 0.5;
+}
+.chat-summary-preview {
+  position: fixed;
+  z-index: 70;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 14px 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 12px 40px var(--shadow);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.chat-summary-preview > strong,
+.chat-trash-row strong {
+  display: block;
+  font-size: 15px;
+}
+.chat-summary-preview p,
+.chat-trash-row p {
+  margin: 8px 0;
+}
+.chat-summary-preview p span,
+.chat-trash-row p span {
+  display: block;
+  font-size: 13px;
+  color: var(--soft);
+}
+.chat-summary-preview small,
+.chat-trash-row small {
+  font-size: 13px;
+  color: var(--soft);
+}
+.chat-trash-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.chat-trash-undo button {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chat-trash-body {
+  max-height: 65vh;
+  padding: 18px 24px 24px;
+  overflow-y: auto;
+}
+.chat-trash-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.chat-trash-row > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chat-trash-body > p {
+  padding-top: 14px;
+}
+.chat-list-empty {
+  padding: 8px;
+  color: var(--soft);
+}
+/* Without a mouse there is no hovering, so the buttons are always there. */
+@media (hover: none), (max-width: 680px) {
+  .session-row-actions {
+    background: none;
+    opacity: 1;
+  }
+  .session-row > span:last-child {
+    padding-right: 84px;
+  }
+  .session-row-actions button {
+    width: 44px;
+    height: 44px;
+  }
+}

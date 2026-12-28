@@ -1,0 +1,46 @@
+{
+  "smok_version": "0.12.2",
+  "passed": true,
+  "server_sha256": "d829300580f6b2f3a574d2c8ba39f88fe953f1bbd2452565d218ed7126139f46",
+  "external_inference_requests": 0,
+  "cases": [
+    {
+      "mode": "parent_death",
+      "passed": true,
+      "fixture_requests": 2,
+      "external_inference_requests": 0,
+      "shutdown_seconds": 0.773,
+      "elapsed_seconds": 10.539,
+      "checks": [
+        "authenticated API session",
+        "exact background-job approval",
+        "live shell and descendant in owned process group",
+        "sidecar exited",
+        "loopback listener closed",
+        "shell and descendant stopped",
+        "journal writer lock released",
+        "final session state readable",
+        "no logged server errors"
+      ]
+    },
+    {
+      "mode": "sigterm",
+      "passed": true,
+      "fixture_requests": 2,
+      "external_inference_requests": 0,
+      "shutdown_seconds": 0.179,
+      "elapsed_seconds": 5.431,
+      "checks": [
+        "authenticated API session",
+        "exact background-job approval",
+        "live shell and descendant in owned process group",
+        "sidecar exited",
+        "loopback listener closed",
+        "shell and descendant stopped",
+        "journal writer lock released",
+        "final session state readable",
+        "no logged server errors"
+      ]
+    }
+  ]
+}

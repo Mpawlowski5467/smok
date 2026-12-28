@@ -1,0 +1,660 @@
+/* The approval card above the message box, and the Review panel beside the task. */
+.approval-card pre,
+.review-panel pre {
+  font-size: 13px;
+}
+.approval-card code,
+.review-panel code {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.approval-card summary,
+.review-panel summary {
+  min-height: 24px;
+}
+
+.approval-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: min(56dvh, 520px);
+  margin-bottom: 10px;
+  padding: 16px 18px;
+  border: 2px solid var(--ember);
+  border-radius: 13px;
+  background: var(--panel);
+  animation: smok-surface-in 160ms ease-out;
+}
+/* A long command scrolls here, so the buttons never leave the card. */
+.approval-request {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.approval-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.approval-heading h2 {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.approval-heading > span {
+  flex-shrink: 0;
+  color: var(--soft);
+}
+.approval-request > p,
+.approval-request > details {
+  color: var(--soft);
+}
+.approval-request > .approval-warning {
+  display: flex;
+  gap: 8px;
+  color: var(--ink);
+}
+.approval-warning svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--warn);
+}
+.approval-command {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.approval-choices,
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.approval-choices {
+  flex-shrink: 0;
+}
+.approval-instead {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.approval-instead label {
+  color: var(--ink);
+}
+.approval-instead input {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+}
+
+.review-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  animation: smok-panel-in 160ms ease-out;
+}
+.review-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  height: 60px;
+  padding: 0 10px 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.review-panel [role='tablist'] {
+  display: flex;
+  height: 100%;
+}
+.review-panel [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.review-panel [role='tab']:hover {
+  color: var(--ink);
+}
+.review-panel [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+.review-panel [role='tab']:focus-visible {
+  outline-offset: -4px;
+}
+.review-waiting {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ember);
+}
+.check-state {
+  flex-shrink: 0;
+}
+.state-passed {
+  color: var(--good);
+}
+.state-stale,
+.state-unknown {
+  color: var(--warn);
+}
+.state-failed {
+  color: var(--bad);
+}
+.state-working,
+.state-loading {
+  animation: turn 1.1s linear infinite;
+}
+.review-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+/* A flex item may not be squeezed: the body scrolls instead. */
+.review-body > * {
+  flex-shrink: 0;
+}
+.review-body section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 11px;
+  min-width: 0;
+}
+.review-body section > .button {
+  align-self: flex-start;
+}
+.review-body h2,
+.review-body h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.review-empty {
+  padding: 12px 4px;
+  color: var(--soft);
+}
+.review-empty strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pending-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pending-heading > span {
+  flex-shrink: 0;
+  color: var(--soft);
+}
+.pending-change > [role='group'] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.edit-block {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.edit-heading {
+  padding: 7px 12px;
+  background: var(--raise);
+  color: var(--soft);
+  font-size: 13px;
+}
+.edit-heading label {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  min-height: 24px;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.edit-heading label > .muted {
+  margin-left: auto;
+  font-size: 13px;
+}
+.review-panel input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  padding: 0;
+  accent-color: var(--ink);
+}
+.edit-lines {
+  padding: 6px 0;
+  background: var(--bg);
+  font: 13px/1.65 var(--mono);
+}
+.edit-lines > div {
+  display: flex;
+}
+.edit-lines .added {
+  background: var(--add);
+}
+.edit-lines .removed {
+  background: var(--del);
+}
+.edit-number,
+.edit-sign {
+  flex-shrink: 0;
+  user-select: none;
+}
+.edit-number {
+  width: 40px;
+  padding-right: 10px;
+  text-align: right;
+  color: var(--soft);
+}
+.edit-sign {
+  width: 15px;
+}
+/* A long line goes on below itself. Cut off at the edge, its end would go unread. */
+.edit-text {
+  min-width: 0;
+  padding-right: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.edit-remark {
+  flex-shrink: 0;
+  padding-right: 14px;
+  font-style: italic;
+  color: var(--soft);
+  user-select: none;
+}
+/* One dot for each space. They are drawn, not text, so a copied line stays as it is. */
+.edit-spaces {
+  background: radial-gradient(circle, var(--warn) 1.4px, transparent 1.9px) 0 50% / 1ch 1ch repeat-x;
+}
+.edit-skipped {
+  opacity: 0.45;
+}
+.file-change > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+}
+.file-change > summary > svg {
+  flex-shrink: 0;
+}
+.file-counts {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.count-added {
+  color: var(--good);
+}
+.count-removed {
+  color: var(--bad);
+}
+.file-change > .edit-block {
+  margin-top: 8px;
+}
+.review-fold {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.review-fold > summary {
+  font-weight: 500;
+}
+.review-fold > p,
+.review-fold > pre,
+.review-fold > .file-change {
+  margin-top: 8px;
+}
+.review-fold > pre {
+  max-height: 260px;
+  overflow: auto;
+}
+.checkpoint-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* The buttons stay beside the name. The files take a line of their own below. */
+.checkpoint-list > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.checkpoint-about {
+  display: grid;
+  min-width: 0;
+}
+.checkpoint-list > li > .button-row {
+  grid-area: 1 / 2;
+  flex-wrap: nowrap;
+}
+.checkpoint-files,
+.checkpoint-list .undo-ask {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.checkpoint-files {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.undone-files {
+  margin: 0;
+  padding-left: 20px;
+}
+/* Beside another button, the question still takes the whole width. */
+.button-row > .undo-ask {
+  flex-basis: 100%;
+}
+.undo-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.review-decide {
+  display: none;
+}
+
+.check-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.check-title strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.review-panel .check-results {
+  font-size: 14px;
+}
+.review-panel .check-results li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.review-panel .check-results ul {
+  margin-bottom: 0;
+}
+.acceptance-notes {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.acceptance-notes fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.review-panel label,
+.review-panel .check {
+  font-size: 14px;
+  color: var(--ink);
+}
+.review-panel input:not([type='checkbox']),
+.review-panel textarea {
+  min-width: 0;
+  font-size: 14px;
+  border-color: var(--line);
+  background: var(--bg);
+}
+.pin-form {
+  display: flex;
+  gap: 8px;
+}
+.pin-form input {
+  flex: 1;
+  padding: 7px 10px;
+}
+.pin-form .button-icon {
+  width: 36px;
+}
+
+.context-number {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.context-number > span {
+  font-size: 14px;
+  color: var(--soft);
+}
+.context-meter {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--raise);
+}
+.context-meter > span {
+  min-width: 1px;
+}
+.context-caption {
+  color: var(--soft);
+}
+.context-limits summary,
+.context-groups summary {
+  color: var(--ink);
+}
+.context-limits dl {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.context-limits dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.context-limits dt {
+  color: var(--soft);
+}
+.context-limits dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.context-limits dd small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.context-limits p {
+  margin: 8px 0;
+}
+.context-breakdown {
+  display: grid;
+  gap: 7px;
+}
+.context-breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.context-breakdown > div > span:first-child {
+  color: var(--soft);
+}
+.context-breakdown > div > span:first-child::first-letter {
+  text-transform: capitalize;
+}
+.context-breakdown > div > span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+.review-context {
+  gap: 0;
+}
+.review-context > section {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.review-context > section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.review-context .row-between > svg {
+  color: var(--soft);
+}
+.pin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pin-row button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--soft);
+}
+.context-groups summary span {
+  color: var(--soft);
+}
+.context-groups > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+}
+.context-groups > div > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context-groups button {
+  min-height: 24px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+}
+.routing-row,
+.ladder-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.routing-row > span:nth-child(2),
+.ladder-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.routing-row > span:last-child {
+  margin-left: auto;
+}
+.cost-total {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.usage-grid strong,
+.usage-grid span {
+  display: block;
+}
+.usage-grid span {
+  color: var(--soft);
+}
+
+.review-panel .context-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+}
+.context-brand img {
+  width: 34px;
+  image-rendering: pixelated;
+}
+
+@media (max-width: 1000px) {
+  /* Here the panel lies over the chat and its card, so it brings the same buttons. */
+  .review-panel {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 20;
+    width: min(460px, 100vw);
+    box-shadow: -15px 0 45px var(--shadow);
+  }
+  .review-decide {
+    display: block;
+    flex-shrink: 0;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+}
+@media (max-width: 680px) {
+  /* A page of its own, above the row that switches between the three. */
+  .review-panel {
+    position: static;
+    grid-row: 1;
+    grid-column: 1;
+    z-index: 20;
+    width: auto;
+    border: 0;
+    box-shadow: none;
+    background: var(--bg);
+  }
+  .approval-choices > .approval-show {
+    width: 100%;
+  }
+  .review-panel > header > .button {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .approval-card,
+  .review-panel,
+  .state-working,
+  .state-loading {
+    animation: none;
+  }
+}

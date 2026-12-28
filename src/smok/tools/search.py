@@ -18,7 +18,7 @@ class Search:
         separator = args.index("--")
         argv += args[:separator]
         for excluded in EXCLUDES:
-            argv += ["--glob", f"!**/{excluded}/**"]
+            argv += ["--iglob", f"!**/{excluded}/**"]
         result = await capture(
             argv + args[separator:], self.workspace.root, seconds=10, limit=self.output_limit
         )

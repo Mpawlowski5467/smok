@@ -37,7 +37,7 @@ def test_missing_key_and_invalid_selector(monkeypatch):
         "providers: []",
         "models: {bad: 3}",
         "default_model: 4",
-        "providers: {custom: {adapter: openai_compat}}\ndefault_model: custom/test",
+        "providers: {incomplete: {adapter: openai_compat}}\ndefault_model: incomplete/test",
     ],
 )
 def test_invalid_config_has_actionable_error(tmp_path, monkeypatch, content):
@@ -143,3 +143,28 @@ async def test_switching_provider_does_not_reuse_endpoint_override(tmp_path, mon
     assert await run_cli(args) == 0
     assert configs[0].base_url == "http://127.0.0.1:9000/v1"
     assert configs[1].base_url == "https://api.openai.com/v1"
+
+
+@pytest.mark.parametrize(
+    ("typed", "said"),
+    [("n", "no"), ("", "no"), ("y", True), ("a", "always"), (EOFError(), "nothing")],
+)
+async def test_terminal_tells_a_no_from_no_answer(monkeypatch, typed, said):
+    from types import SimpleNamespace
+
+    from smok.cli import Terminal
+    from smok.permissions import TurnedDown
+
+    class Input:
+        async def prompt_async(self, *args, **kwargs):
+            if isinstance(typed, Exception):
+                raise typed
+            return typed
+
+    monkeypatch.setattr("smok.cli.PromptSession", Input)
+    monkeypatch.setattr("smok.cli.sys.stdin.isatty", lambda: True)
+    answer = await Terminal().approve(SimpleNamespace(call=SimpleNamespace(name="run_shell")))
+    if said == "no":
+        assert isinstance(answer, TurnedDown) and not answer.reason
+    else:
+        assert answer == (False if said == "nothing" else said)

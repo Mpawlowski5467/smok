@@ -1,0 +1,14 @@
+{
+  "tenant-round-robin": {
+    "queues/validation.py": "def group_jobs(jobs):\n    if not isinstance(jobs, list):\n        raise ValueError('jobs must be a list')\n    groups, seen = {}, set()\n    for job in jobs:\n        if not isinstance(job, dict):\n            raise ValueError('job must be a dict')\n        tenant, identifier = job.get('tenant'), job.get('id')\n        if not isinstance(tenant, str) or not tenant or not isinstance(identifier, str) or not identifier or identifier in seen:\n            raise ValueError('invalid job')\n        seen.add(identifier)\n        groups.setdefault(tenant, []).append(identifier)\n    return groups\n",
+    "queues/scheduler.py": "from .validation import group_jobs\n\ndef select_jobs(jobs, limit):\n    if type(limit) is not int or limit < 0:\n        raise ValueError('invalid limit')\n    groups = group_jobs(jobs)\n    result = []\n    for index in range(max(map(len, groups.values()), default=0)):\n        for group in groups.values():\n            if len(result) == limit:\n                return result\n            if index < len(group):\n                result.append(group[index])\n    return result\n"
+  },
+  "streaming-digests": {
+    "digesting/core.py": "import hashlib\n\ndef digest_chunks(chunks, algorithm='sha256'):\n    if algorithm not in ('sha256', 'sha512'):\n        raise ValueError('unsupported algorithm')\n    digest = hashlib.new(algorithm)\n    for chunk in chunks:\n        if not isinstance(chunk, bytes):\n            raise ValueError('chunks must be bytes')\n        digest.update(chunk)\n    return digest.hexdigest()\n",
+    "digesting/files.py": "from .core import digest_chunks\n\ndef digest_file(path, algorithm='sha256', chunk_size=65536):\n    if type(chunk_size) is not int or chunk_size <= 0:\n        raise ValueError('invalid chunk size')\n    digest_chunks([], algorithm)\n    with open(path, 'rb') as stream:\n        return digest_chunks(iter(lambda: stream.read(chunk_size), b''), algorithm)\n"
+  },
+  "rectangular-rotation": {
+    "grids/validation.py": "def validate_grid(grid):\n    if not isinstance(grid, list):\n        raise ValueError('grid must be a list')\n    if not grid:\n        return 0, 0\n    if not all(isinstance(row, list) and row for row in grid):\n        raise ValueError('rows must be nonempty lists')\n    columns = len(grid[0])\n    if any(len(row) != columns for row in grid):\n        raise ValueError('ragged grid')\n    return len(grid), columns\n",
+    "grids/rotation.py": "from copy import deepcopy\nfrom .validation import validate_grid\n\ndef rotate(grid, quarter_turns=1):\n    validate_grid(grid)\n    if type(quarter_turns) is not int:\n        raise ValueError('turns must be an integer')\n    result = [list(row) for row in grid]\n    for _ in range(quarter_turns % 4):\n        result = [list(row) for row in zip(*result[::-1])]\n    return [[deepcopy(cell) for cell in row] for row in result]\n"
+  }
+}

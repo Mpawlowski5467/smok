@@ -1,0 +1,52 @@
+{
+  "model": "gemma4:26b",
+  "context_window": 16384,
+  "repeats": 3,
+  "measured": "the request immediately after a todo update, cache already warm",
+  "old_layout": {
+    "prompt_tokens": 9482,
+    "prompt_seconds": 8.092,
+    "wall_seconds": 8.432
+  },
+  "new_layout": {
+    "prompt_tokens": 9488,
+    "prompt_seconds": 0.246,
+    "wall_seconds": 0.549
+  },
+  "runs": {
+    "old": [
+      {
+        "prompt_tokens": 9482,
+        "prompt_seconds": 8.092,
+        "wall_seconds": 8.432
+      },
+      {
+        "prompt_tokens": 9482,
+        "prompt_seconds": 8.163,
+        "wall_seconds": 8.519
+      },
+      {
+        "prompt_tokens": 9482,
+        "prompt_seconds": 7.177,
+        "wall_seconds": 7.586
+      }
+    ],
+    "new": [
+      {
+        "prompt_tokens": 9488,
+        "prompt_seconds": 1.304,
+        "wall_seconds": 1.777
+      },
+      {
+        "prompt_tokens": 9488,
+        "prompt_seconds": 0.246,
+        "wall_seconds": 0.488
+      },
+      {
+        "prompt_tokens": 9488,
+        "prompt_seconds": 0.242,
+        "wall_seconds": 0.549
+      }
+    ]
+  }
+}

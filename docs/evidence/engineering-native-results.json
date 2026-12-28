@@ -1,0 +1,23 @@
+{
+  "smok_version": "0.12.2",
+  "passed": true,
+  "generation_requests": 0,
+  "checks": [
+    "bundle version",
+    "bundled server version",
+    "complete bundle signature",
+    "loopback readiness",
+    "authentication",
+    "workspace bootstrap",
+    "offline setup diagnostics without a session",
+    "compiled asset byte parity",
+    "deadline validation, save, resume, and clear",
+    "graceful shutdown",
+    "listener closed",
+    "session writer lock released"
+  ],
+  "executables": {
+    "smok-server": "327bad291b0e1651aec5725deb7417eb877a7d7e72cf54417da949015ed099e3",
+    "smok-desktop": "c67d28b1b0e686915cd5919cb5286a3cdc4942dc527be7ac1eaee516cf3fe047"
+  }
+}

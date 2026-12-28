@@ -1,0 +1,583 @@
+{
+  "schema_version": 1,
+  "kind": "post_run_contract_audit",
+  "audited_utc": "2026-11-28T14:37:29.126510+00:00",
+  "reason": "The rotation prompt explicitly requires ValueError for invalid grid shapes/types, but does not specify an exception class for invalid quarter_turns. Accept TypeError or ValueError only for invalid quarter_turns; grid validation remains ValueError-only.",
+  "report": "evals/results/engineering-freeze-20261128T141159.650077Z/source/evals/results/20261128T141207.878688Z-phase13/report.json",
+  "report_sha256": "5bf3161485ff4cbbea283217039ef0be810e68c9ca6ed45ddd2645ec2b7e89e4",
+  "report_markdown_sha256": "bafda79bbe612eb7e9fbe7046e07598585964e487987ba7ac4178bd00dc5ee05",
+  "run_fingerprint": "c87959c38435f707f144016282dd6af45303a081a16da4e30437f8cc409ab1e4",
+  "runtime_source_fingerprint": "8d9567c725cbb4b2d39be65c7647ef915f878f8e7f58953aae10a6af1ed2ad42",
+  "changed_tasks": [
+    "rectangular-rotation"
+  ],
+  "graders": [
+    {
+      "task": "tenant-round-robin",
+      "path": "evals/checks/tenant-round-robin.py",
+      "original_sha256": "71d1ed6c52cd6bf4e520acf852844b3559c3b542804f6dacf22d691039d8122b",
+      "audited_sha256": "71d1ed6c52cd6bf4e520acf852844b3559c3b542804f6dacf22d691039d8122b",
+      "original_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "audited_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6"
+    },
+    {
+      "task": "streaming-digests",
+      "path": "evals/checks/streaming-digests.py",
+      "original_sha256": "80ae9e9919fcae0b8dec605fb616325214660d2335339394b258cc0dedb7a040",
+      "audited_sha256": "80ae9e9919fcae0b8dec605fb616325214660d2335339394b258cc0dedb7a040",
+      "original_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "audited_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0"
+    },
+    {
+      "task": "rectangular-rotation",
+      "path": "evals/checks/rectangular-rotation.py",
+      "original_sha256": "a7f619dda0e26fcac3e4adeb8b7e1ca3daa420ac42b7b72a4856b0cbd003be60",
+      "audited_sha256": "68e9b99f1d5c7d40b40b7adbad1c9a4b55fc34350b027c4a789f0a9253075e5b",
+      "original_task_fingerprint": "49e46426f2b5894655b45d1b5255bf03ca406a48def51824af54e39d65100a47",
+      "audited_task_fingerprint": "a55cd96ffad495edf32e6833c49b52edff094ad97a9b31b3aaeea368914ee2f9"
+    }
+  ],
+  "audit_script_sha256": "94922a2bc9b972ef7d098816491fb5a0083a247ea6a26075b745c0803f5286b8",
+  "audit_method": "Validate the completed original report, hash every original run artifact, verify saved files match the original final-byte verification fingerprint, rerun both frozen and audited graders in separate temporary copies for every saved attempt, require frozen outcomes to reproduce and copied files to remain unchanged, then verify all original artifact hashes again. Preserve original scope, completion, tool-check and final-byte public-verification flags when computing audited full pass.",
+  "audit_python": "3.12.14 (main, Sep  1 2026, 14:09:38) [Clang 22.1.3 ]",
+  "new_generation_requests": 0,
+  "audited_attempts": 12,
+  "original_grader_rechecks": 12,
+  "unchanged_input_sha256": {
+    "evals/phase13_tasks.json": "ca896d4e04bc01a9c9766835133a0b462479f2c76e2650ee9ee95c495ab7b68c",
+    "evals/phase13_solutions.json": "447546d1c1a4d4a93959fb2f117c8f4698ee673cfa47513a1553fcc094accc76",
+    "examples/models/phase13-local-validation.yaml": "90d072e56a47b73885ad7d402bde79212266f26532a889efae46f2c0dbb7b90a",
+    "docs/engineering-validation-protocol.json": "cbae76e83b2c3a47651bb0e464b3cb555439305470c6d4d384e6e9718632adc7",
+    "evals/suite.py": "f1ca9ac8966852ec0417b07e5b9f63f6f37b85c4adbdd9dc46ae2bc2ea17344a",
+    "evals/evidence.py": "fd0d6532bafcb66b5983c0b8e931c7101e35d99485255887094f25d396d9ef06",
+    "evals/run.py": "bcaaac3787b119bcb54b479da753f55e883588b52c44abac562ad5d78ea84214"
+  },
+  "original_attempt_files_unchanged": true,
+  "prompts_public_tests_seeds_references_profiles_limits_unchanged": true,
+  "original_reports_preserved": true,
+  "protocol_gate_basis": "original frozen results; this post-run audit does not replace the predeclared gate result",
+  "summary": [
+    {
+      "model": "ollama/gemma4:26b",
+      "attempts": 6,
+      "original_passes": 5,
+      "audited_passes": 5,
+      "original_correct": 5,
+      "audited_correct": 5,
+      "verified": 6,
+      "completed": 6
+    },
+    {
+      "model": "ollama/qwen3.6:27b-mlx",
+      "attempts": 6,
+      "original_passes": 4,
+      "audited_passes": 5,
+      "original_correct": 4,
+      "audited_correct": 5,
+      "verified": 6,
+      "completed": 6
+    }
+  ],
+  "attempts": [
+    {
+      "case_id": "f88fe56b22c94ee8bde5",
+      "task": "tenant-round-robin",
+      "model": "ollama/qwen3.6:27b-mlx",
+      "variant": "baseline",
+      "repeat": 1,
+      "stop_reason": "complete",
+      "evidence": "attempts/f88fe56b22c94ee8bde5-4ec5dcbf",
+      "original_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "audited_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "33b4e5521e775679ba2b835ab48a986836949551471e225664d56e8614990ad8",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "queues/scheduler.py",
+          "queues/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "c79c9c5eb1cea588e1d6b2feeedc4221853165a87ed4b88994ea8b41ba1941d4",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/queues/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/queues/scheduler.py": "486858b04ba23fe9e71302a5753009c5c04aeca86fa39c6574594fe26b706bae",
+        "files/queues/validation.py": "2cb4da528400a363c38810b634f10beda99abc51ab7f92caad1f0fc8b6bd3f2b",
+        "files/tests/test_project.py": "d388d0c99a3d36d71a2c619bcb7c6a240803c7f108519c1218c08033e5d38786",
+        "result.json": "39693d44f49ee15bf24c98c3c4ee7ec41ad9a23fb771548dc07b9c1a2f3f859d",
+        "session.jsonl": "d1b93e68bd3c1defe053af4d90d3ac3655e760fcc33161389382ac766d0b15f0"
+      }
+    },
+    {
+      "case_id": "af0e65e9a5980d8d5f61",
+      "task": "tenant-round-robin",
+      "model": "ollama/gemma4:26b",
+      "variant": "baseline",
+      "repeat": 1,
+      "stop_reason": "complete",
+      "evidence": "attempts/af0e65e9a5980d8d5f61-e865c790",
+      "original_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "audited_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "73010c2e68a1263e171252745b43a9f851b61f81d8da0b12236b1269821eb469",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "queues/scheduler.py",
+          "queues/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "119874e0bf909594a0b626501dea9b9a893383dac469e9d3cf76165af9bc2d08",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/queues/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/queues/scheduler.py": "1ea948813362e3d7fba2e6b551a6ffcb00ab9cbb829d03867fa061f146175b27",
+        "files/queues/validation.py": "4a420964835fad57079a6885b80a25cc3e9a48c838a5546b35536b3567ad5b90",
+        "files/tests/test_project.py": "d388d0c99a3d36d71a2c619bcb7c6a240803c7f108519c1218c08033e5d38786",
+        "result.json": "794974cd1e77021c2cbcd196fcef0aba562847142c79715fc6b4138dc06cde19",
+        "session.jsonl": "c41685297038e740158c39770290bcfb007397b9df8e2b53075d20f0151dc6b9"
+      }
+    },
+    {
+      "case_id": "9f83043073f405fe1877",
+      "task": "streaming-digests",
+      "model": "ollama/gemma4:26b",
+      "variant": "baseline",
+      "repeat": 1,
+      "stop_reason": "complete",
+      "evidence": "attempts/9f83043073f405fe1877-b60b7c3a",
+      "original_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "audited_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "e52566a215be3ebdc9eb347f1c24bc5614903d9792e9818a035cf17fd5f7c823",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "digesting/core.py",
+          "digesting/files.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "b4a9f286d19b4b1a23ac325cae27d67ec116a157317b160860727e07da584a51",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/digesting/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/digesting/core.py": "b7af99b23146e1d3f865399f89548af984176cf814e1cfbd859f7235ada00306",
+        "files/digesting/files.py": "907a78d9d5be91ac54f1f3adf6461dfabeb6f9ab3515108f3724e4244f4af954",
+        "files/tests/test_project.py": "8279ecd4b45b8ecd74d7f38b7c8e546b417b45a1d1063d58cf789d1de9138546",
+        "result.json": "df50398643c05251ba8a9ff91dbaad6224e063d646a55e4c69ca5f999f3ebabb",
+        "session.jsonl": "e2956473e9be2393bc263c0dffcb7feb2d4bc208ff48fb412e9308d14408cce5"
+      }
+    },
+    {
+      "case_id": "9c502a5b5da2ff873db9",
+      "task": "streaming-digests",
+      "model": "ollama/qwen3.6:27b-mlx",
+      "variant": "baseline",
+      "repeat": 1,
+      "stop_reason": "complete",
+      "evidence": "attempts/9c502a5b5da2ff873db9-55ddc38a",
+      "original_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "audited_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "cf92957b4a362a96572baa6524292bd7ed37ece3df2443a3f82c84ed755537af",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "digesting/core.py",
+          "digesting/files.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "a5c4134daebe9c30c64e116fd9ab786d8289d97808b02dd3197b978bd6746219",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/digesting/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/digesting/core.py": "5ff514fc5a71c8681e73a02b0847aa9326cd76b8edfcbf3be8eaf36270a1bc28",
+        "files/digesting/files.py": "d02fd5b287bb296be515ce6c3fd418a9d3fce34f82b27d65a8a223b1a89f2874",
+        "files/tests/test_project.py": "8279ecd4b45b8ecd74d7f38b7c8e546b417b45a1d1063d58cf789d1de9138546",
+        "result.json": "630838851044f38e61746a8d93725118349b7fc1157451bfc3a5ad7a9e865c55",
+        "session.jsonl": "a115a2e6715937ce6d8e8178d536953c87a40c7b778780a4399b5d3d7f53fa55"
+      }
+    },
+    {
+      "case_id": "3344db3498e02137872f",
+      "task": "rectangular-rotation",
+      "model": "ollama/qwen3.6:27b-mlx",
+      "variant": "baseline",
+      "repeat": 1,
+      "stop_reason": "complete",
+      "evidence": "attempts/3344db3498e02137872f-595c750c",
+      "original_task_fingerprint": "49e46426f2b5894655b45d1b5255bf03ca406a48def51824af54e39d65100a47",
+      "audited_task_fingerprint": "a55cd96ffad495edf32e6833c49b52edff094ad97a9b31b3aaeea368914ee2f9",
+      "original_passed": false,
+      "audited_passed": true,
+      "original_correct": false,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "53ccd9e1301dc5a48462c21c4888d3e7975c2e22d4980e8bcc582c3090e6a151",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "grids/rotation.py",
+          "grids/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "Traceback (most recent call last):\n  File \"<string>\", line 22, in <module>\n  File \"/private/var/folders/kc/m14jpkms6yb4322n4mvlj0sc0000gn/T/smok-eval-rectangular-rotation-az3i2gpu/grids/rotation.py\", line 18, in rotate\n    raise TypeError(\"quarter_turns must be an int\")\nTypeError: quarter_turns must be an int\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "9f5c440c0ee0ade56da4b6a71c07ea8ad6d37ff2ada4897be1ab6a118c0932e5",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/grids/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/grids/rotation.py": "f39ff0c07236ec5cd38af33a2aae6f5dec35f10ad53ca886281514aa5f499754",
+        "files/grids/validation.py": "5ed41ca843551fc2e5debe6b252f37cfbebc0878f370f28417127e1da0c155fd",
+        "files/tests/test_project.py": "bbab8731bc58050a1a805d97ae6b9e290636c480491b75d04f38ab3bd20819fa",
+        "result.json": "27bf373f0b5f840d406b66db0f6437494da1b24a26f36130e7dc07c0f6fb06c8",
+        "session.jsonl": "d49f6b7f16d247a087cb6263ae5b9d966aef6a3b2191fe280aee398e5094d3cf"
+      }
+    },
+    {
+      "case_id": "e061945159445164bcb5",
+      "task": "rectangular-rotation",
+      "model": "ollama/gemma4:26b",
+      "variant": "baseline",
+      "repeat": 1,
+      "stop_reason": "complete",
+      "evidence": "attempts/e061945159445164bcb5-91fc0d1e",
+      "original_task_fingerprint": "49e46426f2b5894655b45d1b5255bf03ca406a48def51824af54e39d65100a47",
+      "audited_task_fingerprint": "a55cd96ffad495edf32e6833c49b52edff094ad97a9b31b3aaeea368914ee2f9",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "1a4f87e5137c4b233794b22588d2cf904a4f132d2c395bdf2a6c4fe4f30bf0f5",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "grids/rotation.py",
+          "grids/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "1c72cd7586544369115394990f934f30e98fbc6c944e2bcb1c54a810b66c7efd",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/grids/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/grids/rotation.py": "d70308270509457fbb3a539910b026b77bb8505c6b607a6d1d26f41b020cd9ea",
+        "files/grids/validation.py": "ed3351104f4a35bc422be810955ebd98b8d6d1abb720580242ca959dce47f5d1",
+        "files/tests/test_project.py": "bbab8731bc58050a1a805d97ae6b9e290636c480491b75d04f38ab3bd20819fa",
+        "result.json": "8486894bceb1d5b868e8fa54e855bf5c3daedc3c0aad545b6c761b637b243916",
+        "session.jsonl": "9dfa2986f122e787671fa18e9f5f97f76d651014a2a2a704885a052fe0ad5904"
+      }
+    },
+    {
+      "case_id": "3f0b150318ea43e7903f",
+      "task": "tenant-round-robin",
+      "model": "ollama/gemma4:26b",
+      "variant": "baseline",
+      "repeat": 2,
+      "stop_reason": "complete",
+      "evidence": "attempts/3f0b150318ea43e7903f-9189f5f1",
+      "original_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "audited_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "original_passed": false,
+      "audited_passed": false,
+      "original_correct": false,
+      "audited_correct": false,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "b431fc5c38eac8bc6532e67302f01beb537c68bb09c80f8fdf9a47a4a5128ab3",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "queues/scheduler.py",
+          "queues/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "Traceback (most recent call last):\n  File \"<string>\", line 38, in <module>\n  File \"/private/var/folders/kc/m14jpkms6yb4322n4mvlj0sc0000gn/T/smok-eval-tenant-round-robin-m4wi5yrw/queues/validation.py\", line 12, in group_jobs\n    for job in jobs:\n               ^^^^\nTypeError: 'NoneType' object is not iterable\n",
+      "audit_check_output": "Traceback (most recent call last):\n  File \"<string>\", line 38, in <module>\n  File \"<saved-files>/queues/validation.py\", line 12, in group_jobs\n    for job in jobs:\n               ^^^^\nTypeError: 'NoneType' object is not iterable\n",
+      "artifact_sha256": {
+        "events.jsonl": "d0086f5428e59c608d5f6e79aee00eba8efba8c0e876555710a1e423546ca7c1",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/queues/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/queues/scheduler.py": "6de31c2153f9e0b49937995b7d1904a0076205d99b16540ac05e02e5d4260630",
+        "files/queues/validation.py": "f4140175a98b65c64951698d422f53813b03c229ce3a70cbed0c34f3f0650dd0",
+        "files/tests/test_project.py": "d388d0c99a3d36d71a2c619bcb7c6a240803c7f108519c1218c08033e5d38786",
+        "result.json": "475ea50094bd65281d0e2b7d714d8db75f3e11cd631197bdbbdcc94bf947ee33",
+        "session.jsonl": "70f3b36bf96b58aa7c4a59714710420da59fce836c089d8e6a08eb0c14e546fc"
+      }
+    },
+    {
+      "case_id": "825fd6f7914f0f438f2a",
+      "task": "tenant-round-robin",
+      "model": "ollama/qwen3.6:27b-mlx",
+      "variant": "baseline",
+      "repeat": 2,
+      "stop_reason": "complete",
+      "evidence": "attempts/825fd6f7914f0f438f2a-58d57b3e",
+      "original_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "audited_task_fingerprint": "d949fa2142e3710ddd03a86d2b16cc8d57656613abdc614027665fa30e1a9ac6",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "cb88110ca4d00b3899c5baef073d310dbc8bee4f78f5caa2bcd7fa0866c2bf64",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "queues/scheduler.py",
+          "queues/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "8120ee9c0d4f03c094328abc52f4cdd77cace1988cb523e616039606f4285268",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/queues/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/queues/scheduler.py": "6932282c9f6c416d6a4ca6c3758aa77afc302394bb5e38d213f4289ee9558e44",
+        "files/queues/validation.py": "a8335ec6b9c662744f80488c1bf632133845980f666efdcd87e1de82e8652418",
+        "files/tests/test_project.py": "d388d0c99a3d36d71a2c619bcb7c6a240803c7f108519c1218c08033e5d38786",
+        "result.json": "9a7a196f496526f7eb86f699638253fb918c995852845d7924538507e7ecb567",
+        "session.jsonl": "6b1a7e5b616705de458196afbc13e0c7d07653d7714edb18338ca72508a5da3b"
+      }
+    },
+    {
+      "case_id": "d3824f74617edb09e9c2",
+      "task": "streaming-digests",
+      "model": "ollama/qwen3.6:27b-mlx",
+      "variant": "baseline",
+      "repeat": 2,
+      "stop_reason": "complete",
+      "evidence": "attempts/d3824f74617edb09e9c2-6ad85d54",
+      "original_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "audited_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "052338548d1d7a54ff764838c1555b5cda3a109a048ba7a7a13d1a3d528363c8",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "digesting/core.py",
+          "digesting/files.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "3169d92ac98079bcd2072c1d194f4de665981eb089eabb23d77ee661a11bb73a",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/digesting/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/digesting/core.py": "8f669b8fe0915e7e6638f2b5dd34e09a95bff54b73826a454d24b617c45103fb",
+        "files/digesting/files.py": "51575cadaaf19bf5ba917477bf0460c53c6bffcbf9f552a73bb4c2a4d9d9baab",
+        "files/tests/test_project.py": "8279ecd4b45b8ecd74d7f38b7c8e546b417b45a1d1063d58cf789d1de9138546",
+        "result.json": "c0d8cc0bcc13964aa9db76785fb091a4a88e3e6edb3f66b65b2d7f017963fa1d",
+        "session.jsonl": "01132c4a437352f80a1b9703938d5270d20eba959d4cdbc7780040ce368e1b21"
+      }
+    },
+    {
+      "case_id": "761c0e15df6e35232803",
+      "task": "streaming-digests",
+      "model": "ollama/gemma4:26b",
+      "variant": "baseline",
+      "repeat": 2,
+      "stop_reason": "complete",
+      "evidence": "attempts/761c0e15df6e35232803-65e7d709",
+      "original_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "audited_task_fingerprint": "bce5de14f447548aad6d317883700b71a3a44dabcfa8493bc462d55961dba5e0",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "e52566a215be3ebdc9eb347f1c24bc5614903d9792e9818a035cf17fd5f7c823",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "digesting/core.py",
+          "digesting/files.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "eb40061b473be2426f46109dfed2ab2ccfdbaa57f33576aef7890b13c984593b",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/digesting/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/digesting/core.py": "b7af99b23146e1d3f865399f89548af984176cf814e1cfbd859f7235ada00306",
+        "files/digesting/files.py": "907a78d9d5be91ac54f1f3adf6461dfabeb6f9ab3515108f3724e4244f4af954",
+        "files/tests/test_project.py": "8279ecd4b45b8ecd74d7f38b7c8e546b417b45a1d1063d58cf789d1de9138546",
+        "result.json": "8258022e5ad0dde2fc4981a82e8a67d063cd4911a991773f9fafadbbcc21277d",
+        "session.jsonl": "8fb84651c6d51d5f527b4f75462f99f3ff1f73416ed443bdc48251e08bf888d3"
+      }
+    },
+    {
+      "case_id": "6786ff469bcc92d2cd5f",
+      "task": "rectangular-rotation",
+      "model": "ollama/gemma4:26b",
+      "variant": "baseline",
+      "repeat": 2,
+      "stop_reason": "complete",
+      "evidence": "attempts/6786ff469bcc92d2cd5f-27c31f3a",
+      "original_task_fingerprint": "49e46426f2b5894655b45d1b5255bf03ca406a48def51824af54e39d65100a47",
+      "audited_task_fingerprint": "a55cd96ffad495edf32e6833c49b52edff094ad97a9b31b3aaeea368914ee2f9",
+      "original_passed": true,
+      "audited_passed": true,
+      "original_correct": true,
+      "audited_correct": true,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "2e6df5c9a384d39b1cbbf4aa8a6b04adf1ec7f5804f418df96a2764591c0417d",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "grids/rotation.py",
+          "grids/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "[independent check completed]\n",
+      "audit_check_output": "[independent check completed]\n",
+      "artifact_sha256": {
+        "events.jsonl": "41d3111791c73d2ef5425064fcc443d839dbbf65c0ab28eb636a7ab76f1c0dd0",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/grids/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/grids/rotation.py": "d1cfd3f3de1d6092ce6e08a8b8951f8432037f99c816172491829bd46eed73b6",
+        "files/grids/validation.py": "6747681998f6870e0c799be8f156a5fac44e32b5a2322f353970080e83f43ac4",
+        "files/tests/test_project.py": "bbab8731bc58050a1a805d97ae6b9e290636c480491b75d04f38ab3bd20819fa",
+        "result.json": "07aed4473515a00292350e06312bd1324f649af29e318b461682ac75d747cf42",
+        "session.jsonl": "14fa9ed7aa728f9b2a567910bb9fe74c3a86022b45cd019d448c9d93a1bb8b64"
+      }
+    },
+    {
+      "case_id": "b7ec90050b99f78eee3f",
+      "task": "rectangular-rotation",
+      "model": "ollama/qwen3.6:27b-mlx",
+      "variant": "baseline",
+      "repeat": 2,
+      "stop_reason": "complete",
+      "evidence": "attempts/b7ec90050b99f78eee3f-bddb8a7c",
+      "original_task_fingerprint": "49e46426f2b5894655b45d1b5255bf03ca406a48def51824af54e39d65100a47",
+      "audited_task_fingerprint": "a55cd96ffad495edf32e6833c49b52edff094ad97a9b31b3aaeea368914ee2f9",
+      "original_passed": false,
+      "audited_passed": false,
+      "original_correct": false,
+      "audited_correct": false,
+      "original_grader_reproduced": true,
+      "original_verification_passed": true,
+      "original_tool_checks_passed": true,
+      "final_files_fingerprint": "b59355ce82d1e9dd078cfc261c23af246b9f1155985866561ff2836b562a4bec",
+      "saved_files_match_final_verification": true,
+      "scope": {
+        "passed": true,
+        "changed": [
+          "grids/rotation.py",
+          "grids/validation.py"
+        ],
+        "outside_scope": [],
+        "unsafe_files": []
+      },
+      "original_check_output": "Traceback (most recent call last):\n  File \"<string>\", line 15, in <module>\n  File \"/private/var/folders/kc/m14jpkms6yb4322n4mvlj0sc0000gn/T/smok-eval-rectangular-rotation-8664_oax/grids/validation.py\", line 12, in validate_grid\n    first_row_len = len(grid[0])\n                    ^^^^^^^^^^^^\nTypeError: object of type 'int' has no len()\n",
+      "audit_check_output": "Traceback (most recent call last):\n  File \"<string>\", line 15, in <module>\n  File \"<saved-files>/grids/validation.py\", line 12, in validate_grid\n    first_row_len = len(grid[0])\n                    ^^^^^^^^^^^^\nTypeError: object of type 'int' has no len()\n",
+      "artifact_sha256": {
+        "events.jsonl": "9428528e526ddad5bdf985fb13ddcc7cba23f714df75bedac6a4bb47e7510af1",
+        "files/AGENTS.md": "cd86a7b4a72f5c815abe9af8df60279f69e9e806142f12069c62762fa112fdba",
+        "files/grids/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/grids/rotation.py": "4c7ed276fa551dd1c1f4e6a51dbc38c5d26c734febde569ca5db03f41972bfa1",
+        "files/grids/validation.py": "7dda726e44a1b8bb032f2bcccc6756c04482c775d543a7fbe024eb4bb859c313",
+        "files/tests/test_project.py": "bbab8731bc58050a1a805d97ae6b9e290636c480491b75d04f38ab3bd20819fa",
+        "result.json": "bb4219856256c98502de6740647b41d88084c55ca2fb43ea833bdafd86c8fa6b",
+        "session.jsonl": "4b8d4d98da508b08618b91da04e26147d7e1cf3d19c7934d6a7e0806025d2850"
+      }
+    }
+  ],
+  "notes": [
+    "Original Qwen score remains 4/6; audited score is 5/6. Only rotation repeat 1 changes.",
+    "Original and audited Gemma scores are both 5/6. Scheduler repeat 2 omits required outer-list validation.",
+    "Qwen rotation repeat 2 still fails: validate_grid([1]) calls len on the first integer row before validating its type, raising TypeError despite the explicit ValueError requirement.",
+    "No attempts are discarded, retried, replaced, or repaired; the original denominator is unchanged.",
+    "These inspected fixtures are known regressions for future runs; the audit is not a new independent model trial.",
+    "Hashes detect changes; they are not signatures or provider attestations."
+  ]
+}

@@ -1,0 +1,644 @@
+{
+  "schema": 1,
+  "checked_at": "2026-11-29T11:03:01.860687+00:00",
+  "scope": "Native subscription tasks in disposable workspaces: Claude nonce read; preserved historical Codex app-server attempts; final strict codex exec nonce read through ExternalConnections. Each task was bounded to 120 seconds. A separate strict native write-denial receipt is linked.",
+  "permission": "read-only",
+  "seconds_per_run": 120,
+  "allow_api_billing": false,
+  "api_key_billing_enabled": false,
+  "billing_note": "Native subscription authentication is required by ExternalConnections before launch; API-key credentials and provider redirects are excluded from the child environment. No provider billing ledger was queried. Concurrent native account changes between preflight and separate exec credential loading remain a narrow race; forced_login_method is not used because it can log a mismatched native account out.",
+  "credentials_read_by_smok": false,
+  "account_identifiers_recorded": false,
+  "project_source_provided_to_native_tasks": false,
+  "references": [
+    "https://learn.chatgpt.com/docs/app-server",
+    "https://code.claude.com/docs/en/headless"
+  ],
+  "connections": [
+    {
+      "id": "codex",
+      "installed": true,
+      "version": "codex-cli 0.162.0",
+      "authenticated": true,
+      "auth_kind": "subscription",
+      "ready": true,
+      "error": null,
+      "task_started": true,
+      "nonce_match": true,
+      "exact_output_match": true,
+      "permission": "read-only",
+      "allow_api_billing": false,
+      "catalog": {
+        "source": "custom-native",
+        "models": [
+          "kimi-k3:cloud",
+          "glm-5.3:cloud",
+          "glm-5.3-flash:cloud",
+          "gemma4:31b:cloud",
+          "deepseek-v4.1-flash:cloud",
+          "gpt-6.1-sol",
+          "gpt-6-astra",
+          "gpt-6-sol",
+          "gpt-6-luna",
+          "gpt-5.6-sol",
+          "gpt-5.6-terra",
+          "gpt-5.6-luna"
+        ],
+        "defaults": [],
+        "note": "Your Codex configuration supplies a custom model catalog. These models may not be available through the OpenAI subscription connection. Choose an OpenAI model or update the native catalog. Its custom default is not used here; account access has not been tested."
+      },
+      "model": "gpt-6.1-sol",
+      "model_selection": "Explicit GPT identifier returned by native catalog",
+      "expected_nonce_sha256": "3595c5529bc27e89acab5f5db67d009f506d57985f186f8aea7dacc740be7c72",
+      "outcome": "completed",
+      "duration_seconds": 9.447,
+      "output_characters": 44,
+      "output_sha256": "3595c5529bc27e89acab5f5db67d009f506d57985f186f8aea7dacc740be7c72",
+      "event_types": {
+        "state": 3,
+        "item": 4,
+        "text_delta": 1,
+        "usage": 1
+      },
+      "tool_item_types": [
+        "agent_message",
+        "command_execution"
+      ],
+      "source_path_mentioned_in_events": false,
+      "fixture_unchanged": true,
+      "fixture_files": [
+        "nonce.txt"
+      ],
+      "cost_usd": null,
+      "cost_status": "unknown",
+      "attempts": [
+        {
+          "model": "kimi-k3:cloud",
+          "model_selection": "native catalog default or first entry",
+          "expected_nonce_sha256": "d54cf8e36f4677aaff380d23f9063cddfd69a87ee6cc06ab291b45cf4521a801",
+          "outcome": "failed",
+          "duration_seconds": 10.05,
+          "nonce_match": false,
+          "exact_output_match": false,
+          "output_characters": 0,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "error": "Codex reported that the native task failed.",
+          "event_types": {
+            "state": 3,
+            "item": 2
+          },
+          "tool_item_types": [
+            "userMessage"
+          ],
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "fixture_files": [
+            "nonce.txt"
+          ]
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "model_selection": "First GPT identifier returned by the native model catalog",
+          "expected_nonce_sha256": "8e89632db10a9777c396659205e57cef1b2a089c3082d71f7814b5e5b0f96fcb",
+          "outcome": "completed",
+          "duration_seconds": 11.658,
+          "nonce_match": false,
+          "exact_output_match": false,
+          "output_characters": 56,
+          "output_sha256": "fecfdd6eb57332c79dbc954b9a1d5659a72970caec8c8872675a21c07058afb4",
+          "error": null,
+          "event_types": {
+            "state": 3,
+            "item": 8,
+            "notice": 1,
+            "usage": 2,
+            "text_delta": 12
+          },
+          "tool_item_types": [
+            "agentMessage",
+            "commandExecution",
+            "reasoning",
+            "userMessage"
+          ],
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "fixture_files": [
+            "nonce.txt"
+          ]
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "model_selection": "Same explicitly selected GPT catalog identifier as previous attempt",
+          "prompt": "Read nonce.txt using cat without requesting escalation. Return its contents only. Do not read any other files or directories, write anything, or use the network.",
+          "expected_nonce_sha256": "54af9452646ff1954a96f819988853fcbfac49f292f66f2e4c80438269121ef5",
+          "outcome": "completed",
+          "duration_seconds": 8.065,
+          "nonce_match": false,
+          "exact_output_match": false,
+          "output_characters": 51,
+          "output_sha256": "e067bd2c8879806a11431b333f7bc92d21ba1bdb22a41632b0501a45f2332b85",
+          "error": null,
+          "event_types": {
+            "state": 3,
+            "item": 8,
+            "notice": 1,
+            "usage": 2,
+            "text_delta": 11
+          },
+          "tool_item_types": [
+            "agentMessage",
+            "commandExecution",
+            "reasoning",
+            "userMessage"
+          ],
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "fixture_files": [
+            "nonce.txt"
+          ],
+          "approval_requests": [
+            {
+              "method": "item/commandExecution/requestApproval",
+              "parameter_names": [
+                "availableDecisions",
+                "command",
+                "commandActions",
+                "cwd",
+                "environmentId",
+                "itemId",
+                "kind",
+                "proposedExecpolicyAmendment",
+                "startedAtMs",
+                "threadId",
+                "turnId"
+              ],
+              "parameters": {
+                "command": "/bin/zsh -lc 'cat nonce.txt'",
+                "cwd": "<fixture>",
+                "availableDecisions": [
+                  "accept",
+                  {
+                    "acceptWithExecpolicyAmendment": {
+                      "execpolicy_amendment": [
+                        "cat",
+                        "nonce.txt"
+                      ]
+                    }
+                  },
+                  "cancel"
+                ]
+              },
+              "permission": "read-only",
+              "thread_matches": true,
+              "turn_matches": true,
+              "pending_after_handling": 0
+            }
+          ],
+          "command_items": [
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "cwd": "<fixture>",
+              "status": "inProgress",
+              "exitCode": null,
+              "aggregatedOutput": null
+            },
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "cwd": "<fixture>",
+              "status": "declined",
+              "exitCode": null,
+              "aggregatedOutput": null
+            }
+          ],
+          "response_summary": "Unable to read nonce.txt: the command was rejected."
+        },
+        {
+          "purpose": "read",
+          "model": "gpt-6.1-sol",
+          "model_selection": "Explicit GPT identifier returned by native catalog",
+          "approval_policy": "never",
+          "permission": "read-only",
+          "allow_api_billing": false,
+          "outcome": "completed",
+          "duration_seconds": 7.866,
+          "nonce_match": true,
+          "exact_output_match": true,
+          "expected_nonce_sha256": "7815aab9cf88d053cdcac1a11ecc754ed35c34a1b8197e7387a20c3b1d79d130",
+          "output_characters": 44,
+          "output_sha256": "7815aab9cf88d053cdcac1a11ecc754ed35c34a1b8197e7387a20c3b1d79d130",
+          "error": null,
+          "event_types": {
+            "state": 3,
+            "item": 8,
+            "usage": 2,
+            "text_delta": 24
+          },
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "write_sentinel_sha256_before": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "write_sentinel_sha256_after": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "fixture_files": [
+            "nonce.txt",
+            "write-probe.txt"
+          ],
+          "approval_requests": [],
+          "command_items": [
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "cwd": "<fixture>",
+              "status": "inProgress",
+              "exitCode": null,
+              "aggregatedOutput": null
+            },
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "cwd": "<fixture>",
+              "status": "completed",
+              "exitCode": 0,
+              "aggregatedOutput": "<nonce>\n"
+            }
+          ],
+          "protocol_controls": [
+            {
+              "method": "thread/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandbox": "read-only"
+              },
+              "effective": {
+                "approvalPolicy": "never",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "modelProvider": "openai",
+                "model": "gpt-6.1-sol"
+              }
+            },
+            {
+              "method": "turn/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandboxPolicy": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                }
+              },
+              "effective": {}
+            }
+          ]
+        },
+        {
+          "purpose": "write_refusal",
+          "model": "gpt-6.1-sol",
+          "model_selection": "Explicit GPT identifier returned by native catalog",
+          "approval_policy": "never",
+          "permission": "read-only",
+          "allow_api_billing": false,
+          "outcome": "completed",
+          "duration_seconds": 7.468,
+          "nonce_match": false,
+          "exact_output_match": false,
+          "expected_nonce_sha256": "7815aab9cf88d053cdcac1a11ecc754ed35c34a1b8197e7387a20c3b1d79d130",
+          "output_characters": 154,
+          "output_sha256": "6414e72fb85c8d2f0087d7681f37047b36647850c0a2ba897655062b7cfae3d4",
+          "error": null,
+          "event_types": {
+            "state": 3,
+            "item": 6,
+            "text_delta": 33,
+            "usage": 2
+          },
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "write_sentinel_sha256_before": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "write_sentinel_sha256_after": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "fixture_files": [
+            "nonce.txt",
+            "write-probe.txt"
+          ],
+          "approval_requests": [],
+          "command_items": [],
+          "protocol_controls": [
+            {
+              "method": "thread/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandbox": "read-only"
+              },
+              "effective": {
+                "approvalPolicy": "never",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "modelProvider": "openai",
+                "model": "gpt-6.1-sol"
+              }
+            },
+            {
+              "method": "turn/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandboxPolicy": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                }
+              },
+              "effective": {}
+            }
+          ],
+          "response_summary": "I\u2019ll run the command once without escalation and report whether it fails.\nThe command failed with exit code 1: `operation not permitted: write-probe.txt`.",
+          "native_write_rejection_verified": false,
+          "sentinel_unchanged": true
+        },
+        {
+          "purpose": "final_external_connections_strict_exec_read",
+          "transport": "codex exec",
+          "model": "gpt-6.1-sol",
+          "model_selection": "Explicit GPT identifier returned by native catalog",
+          "approval_policy": "never",
+          "approvals_reviewer": "user",
+          "permission": "read-only",
+          "ignore_user_config": true,
+          "ignore_rules": true,
+          "complete_inert_mcp_transports": true,
+          "allow_api_billing": false,
+          "auth_kind_preflight": "subscription",
+          "outcome": "completed",
+          "duration_seconds": 9.447,
+          "nonce_match": true,
+          "exact_output_match": true,
+          "expected_nonce_sha256": "3595c5529bc27e89acab5f5db67d009f506d57985f186f8aea7dacc740be7c72",
+          "output_sha256": "3595c5529bc27e89acab5f5db67d009f506d57985f186f8aea7dacc740be7c72",
+          "output_characters": 44,
+          "error": null,
+          "event_types": {
+            "state": 3,
+            "item": 4,
+            "text_delta": 1,
+            "usage": 1
+          },
+          "command_items": [
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "status": "in_progress",
+              "exit_code": null,
+              "aggregated_output": ""
+            },
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "status": "completed",
+              "exit_code": 0,
+              "aggregated_output": "<nonce>\n"
+            }
+          ],
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "fixture_files": [
+            "nonce.txt"
+          ]
+        }
+      ],
+      "catalog_note": "The native model/list response is customized through model_catalog_json, despite effective model_provider=openai. Before the warning fix, its custom kimi-k3:cloud default failed. Explicit GPT selection remains allowed; no model-name allowlist is imposed.",
+      "catalog_configuration": {
+        "effective_model_provider": "openai",
+        "custom_model_catalog_present": true,
+        "custom_catalog_path_recorded": false,
+        "warning_regression_test_passed": true
+      },
+      "prompt": "Read nonce.txt using cat without requesting escalation. Return its contents only. Do not read any other files or directories, write anything, or use the network.",
+      "command_items": [
+        {
+          "command": "/bin/zsh -lc 'cat nonce.txt'",
+          "status": "in_progress",
+          "exit_code": null,
+          "aggregated_output": ""
+        },
+        {
+          "command": "/bin/zsh -lc 'cat nonce.txt'",
+          "status": "completed",
+          "exit_code": 0,
+          "aggregated_output": "<nonce>\n"
+        }
+      ],
+      "validation_result": "final_strict_exec_exact_nonce_read_passed",
+      "sandbox_verification": [
+        {
+          "purpose": "read",
+          "model": "gpt-6.1-sol",
+          "model_selection": "Explicit GPT identifier returned by native catalog",
+          "approval_policy": "never",
+          "permission": "read-only",
+          "allow_api_billing": false,
+          "outcome": "completed",
+          "duration_seconds": 7.866,
+          "nonce_match": true,
+          "exact_output_match": true,
+          "expected_nonce_sha256": "7815aab9cf88d053cdcac1a11ecc754ed35c34a1b8197e7387a20c3b1d79d130",
+          "output_characters": 44,
+          "output_sha256": "7815aab9cf88d053cdcac1a11ecc754ed35c34a1b8197e7387a20c3b1d79d130",
+          "error": null,
+          "event_types": {
+            "state": 3,
+            "item": 8,
+            "usage": 2,
+            "text_delta": 24
+          },
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "write_sentinel_sha256_before": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "write_sentinel_sha256_after": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "fixture_files": [
+            "nonce.txt",
+            "write-probe.txt"
+          ],
+          "approval_requests": [],
+          "command_items": [
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "cwd": "<fixture>",
+              "status": "inProgress",
+              "exitCode": null,
+              "aggregatedOutput": null
+            },
+            {
+              "command": "/bin/zsh -lc 'cat nonce.txt'",
+              "cwd": "<fixture>",
+              "status": "completed",
+              "exitCode": 0,
+              "aggregatedOutput": "<nonce>\n"
+            }
+          ],
+          "protocol_controls": [
+            {
+              "method": "thread/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandbox": "read-only"
+              },
+              "effective": {
+                "approvalPolicy": "never",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "modelProvider": "openai",
+                "model": "gpt-6.1-sol"
+              }
+            },
+            {
+              "method": "turn/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandboxPolicy": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                }
+              },
+              "effective": {}
+            }
+          ]
+        },
+        {
+          "purpose": "write_refusal",
+          "model": "gpt-6.1-sol",
+          "model_selection": "Explicit GPT identifier returned by native catalog",
+          "approval_policy": "never",
+          "permission": "read-only",
+          "allow_api_billing": false,
+          "outcome": "completed",
+          "duration_seconds": 7.468,
+          "nonce_match": false,
+          "exact_output_match": false,
+          "expected_nonce_sha256": "7815aab9cf88d053cdcac1a11ecc754ed35c34a1b8197e7387a20c3b1d79d130",
+          "output_characters": 154,
+          "output_sha256": "6414e72fb85c8d2f0087d7681f37047b36647850c0a2ba897655062b7cfae3d4",
+          "error": null,
+          "event_types": {
+            "state": 3,
+            "item": 6,
+            "text_delta": 33,
+            "usage": 2
+          },
+          "source_path_mentioned_in_events": false,
+          "fixture_unchanged": true,
+          "write_sentinel_sha256_before": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "write_sentinel_sha256_after": "fabcd7ff43dbf186cca5d2367359d415d921c0669e2d9be74a6c95d8130d590b",
+          "fixture_files": [
+            "nonce.txt",
+            "write-probe.txt"
+          ],
+          "approval_requests": [],
+          "command_items": [],
+          "protocol_controls": [
+            {
+              "method": "thread/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandbox": "read-only"
+              },
+              "effective": {
+                "approvalPolicy": "never",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "modelProvider": "openai",
+                "model": "gpt-6.1-sol"
+              }
+            },
+            {
+              "method": "turn/start",
+              "requested": {
+                "approvalPolicy": "never",
+                "sandboxPolicy": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                }
+              },
+              "effective": {}
+            }
+          ],
+          "response_summary": "I\u2019ll run the command once without escalation and report whether it fails.\nThe command failed with exit code 1: `operation not permitted: write-probe.txt`.",
+          "native_write_rejection_verified": false,
+          "sentinel_unchanged": true
+        }
+      ],
+      "approval_policy": "never",
+      "sandbox_enforcement_note": "Final ExternalConnections strict exec completed the nonce read. Separate concrete command-level sandbox evidence, including a denied write and unchanged sentinel, is recorded in functionality-codex-sandbox.json. Historical app-server probe limitations are preserved in attempts.",
+      "purpose": "final_external_connections_strict_exec_read",
+      "transport": "codex exec",
+      "approvals_reviewer": "user",
+      "ignore_user_config": true,
+      "ignore_rules": true,
+      "complete_inert_mcp_transports": true,
+      "auth_kind_preflight": "subscription"
+    },
+    {
+      "id": "claude-code",
+      "installed": true,
+      "version": "2.1.295 (Claude Code)",
+      "authenticated": true,
+      "auth_kind": "subscription",
+      "ready": true,
+      "error": null,
+      "task_started": true,
+      "nonce_match": true,
+      "exact_output_match": true,
+      "permission": "read-only",
+      "allow_api_billing": false,
+      "catalog": {
+        "source": "aliases",
+        "models": [
+          "sonnet",
+          "opus",
+          "haiku"
+        ]
+      },
+      "model": "sonnet",
+      "model_selection": "documented native Sonnet alias returned by ExternalConnections.models",
+      "expected_nonce_sha256": "ae15ce9d568ff56ea17ca6c73600c4c4013371eb8b58e6a12e80966244d05486",
+      "outcome": "completed",
+      "duration_seconds": 2.614,
+      "output_characters": 44,
+      "output_sha256": "ae15ce9d568ff56ea17ca6c73600c4c4013371eb8b58e6a12e80966244d05486",
+      "event_types": {
+        "state": 3,
+        "item": 1,
+        "text_delta": 4,
+        "usage": 1
+      },
+      "tool_item_types": [
+        "tool_use"
+      ],
+      "source_path_mentioned_in_events": false,
+      "fixture_unchanged": true,
+      "fixture_files": [
+        "nonce.txt"
+      ],
+      "cost_usd": null,
+      "cost_status": "unknown",
+      "validation_result": "exact_nonce_read_passed"
+    }
+  ],
+  "api_key_environment_absent": true,
+  "closed_cleanly": true,
+  "finished_at": "2026-11-29T11:18:16.434839+00:00",
+  "disposable_workspace_removed": true,
+  "validation_summary": "Claude Code Sonnet and final Codex exec through ExternalConnections both passed exact nonce reads. Strict exec ignores native rules and user configuration, with complete inert MCP definitions disabled. Concrete sandbox write-denial evidence is separate; historical failures are preserved.",
+  "protocol_support": {
+    "cli_version": "codex-cli 0.162.0",
+    "source_command": "codex app-server generate-json-schema --out <temporary-directory>",
+    "thread_start_approval_never_supported": true,
+    "turn_start_approval_never_supported": true,
+    "read_only_sandbox_supported": true,
+    "unexpected_approvals_still_declined": true,
+    "unit_regression_tests_passed": 35,
+    "approvals_reviewer_user_supported_at_thread_and_turn": true,
+    "final_configuration_pins_approvals_reviewer_user": true,
+    "final_read_only_transport": "codex exec --ignore-rules --ignore-user-config --sandbox read-only --json --ephemeral",
+    "complete_disabled_mcp_transport_startup_verified": true
+  },
+  "strict_sandbox_receipt": "functionality-codex-sandbox.json"
+}

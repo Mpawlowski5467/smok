@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "checked_at": "2026-11-28T18:53:58.440618+00:00",
+  "scope": "Read-only official CLI version, authentication kind, model catalog and effective configuration; no native task or login started.",
+  "inference_requests": 0,
+  "native_task_requests": 0,
+  "account_identifiers_recorded": false,
+  "model_identifiers_recorded": false,
+  "credentials_read_by_smok": false,
+  "connections": [
+    {
+      "id": "codex",
+      "installed": true,
+      "version": "codex-cli 0.162.0",
+      "authenticated": true,
+      "auth_kind": "subscription",
+      "ready": true,
+      "error": null
+    },
+    {
+      "id": "claude-code",
+      "installed": true,
+      "version": "2.1.295 (Claude Code)",
+      "authenticated": true,
+      "auth_kind": "subscription",
+      "ready": true,
+      "error": null
+    }
+  ],
+  "codex_models": {
+    "count": 12,
+    "requested_provider": "openai",
+    "source": "native",
+    "generation_access_verified": false,
+    "explicit_selection_required": true,
+    "note": "Reported by the native OpenAI provider catalog; account access has not been tested with a generation request."
+  },
+  "codex_controls": {
+    "effective_configuration_verified": true,
+    "inherited_mcp_servers_disabled": 3,
+    "required_overrides": {
+      "model_provider": "openai",
+      "features.apps": false,
+      "features.browser_use": false,
+      "features.browser_use_external": false,
+      "features.in_app_browser": false,
+      "features.computer_use": false,
+      "features.plugins": false,
+      "features.remote_plugin": false,
+      "features.hooks": false,
+      "features.codex_hooks": false,
+      "features.multi_agent": false,
+      "features.goals": false,
+      "features.shell_snapshot": false,
+      "features.skill_mcp_dependency_install": false,
+      "web_search": "disabled",
+      "notify": [],
+      "sandbox_workspace_write.network_access": false
+    },
+    "thread_start_requested": false,
+    "sandbox_execution_verified": false
+  },
+  "claude_controls": {
+    "required_flags_supported_by_installed_help": true,
+    "task_execution_verified": false,
+    "managed_policy_can_take_precedence": true,
+    "note": "Status uses safe-mode, restricted, empty setting sources, strict empty MCP config and disableAllHooks. No generation or tool execution was attempted."
+  }
+}

@@ -156,7 +156,10 @@ def reseal(report):
 def test_cross_model_same_variant_is_paired_and_exported_to_correct_model(tmp_path):
     result = compare(matrix())
     assert result["schema_version"] == 2 and result["comparison"] == "models"
-    assert result["counts"] == {"both_pass": 8} and result["verdict"] == "candidate_supported"
+    # Four tasks cannot reach significance in a paired test, however large the time gap.
+    assert result["counts"] == {"both_pass": 8} and result["verdict"] == "insufficient_evidence"
+    assert result["statistics"]["shared_pass_latency"]["candidate_ahead"] == 4
+    assert not result["statistics"]["enough_tasks"]
     assert result["changed_controls"] == {}
     assert "local/second" in qualify.markdown(result)
     for selected, name in (("baseline", "local/first"), ("candidate", "local/second")):

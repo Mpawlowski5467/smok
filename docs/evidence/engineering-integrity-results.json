@@ -1,0 +1,64 @@
+{
+  "checked_utc": "2026-11-28T14:39:38.139656+00:00",
+  "passed": true,
+  "frozen_archive_sha256": "743aab3232ba87113af8d415aea06096b585ece1baf9e72046164771c1bb28fe",
+  "frozen_files_verified": 144,
+  "runtime_source_fingerprint": "8d9567c725cbb4b2d39be65c7647ef915f878f8e7f58953aae10a6af1ed2ad42",
+  "snapshot_unchanged": true,
+  "protocol_unchanged": true,
+  "profiles_unchanged": true,
+  "model_server_metadata_unchanged": true,
+  "model_metadata": {
+    "server_version": {
+      "version": "0.40.16"
+    },
+    "models": {
+      "qwen3.6:27b-mlx": {
+        "digest": "d49fd9e0da45e486918c87318b866e5924e37ad5841db58763900297d9616ee7",
+        "size": 18785066095,
+        "details": {
+          "parent_model": "",
+          "format": "safetensors",
+          "family": "",
+          "families": null,
+          "parameter_size": "",
+          "quantization_level": "nvfp4",
+          "runner": "mlx"
+        },
+        "capabilities": [
+          "completion",
+          "vision",
+          "tools",
+          "thinking"
+        ],
+        "parameters": "temperature                    1\ntop_k                          20\ntop_p                          0.95\nmin_p                          0\npresence_penalty               0\nrepeat_penalty                 1"
+      },
+      "gemma4:26b": {
+        "digest": "48eb98ec778c163d87f69d735fcdd79e345063af9af4685613fd018ae5debf5e",
+        "size": 16146867483,
+        "details": {
+          "parent_model": "",
+          "format": "safetensors",
+          "family": "",
+          "families": null,
+          "parameter_size": "",
+          "quantization_level": "",
+          "runner": "mlx"
+        },
+        "capabilities": [
+          "completion",
+          "vision",
+          "tools",
+          "thinking"
+        ],
+        "parameters": "temperature                    1\ntop_k                          64\ntop_p                          0.95"
+      }
+    }
+  },
+  "current_checkout_changes_from_snapshot": [
+    "evals/checks/rectangular-rotation.py"
+  ],
+  "change_explanation": "Only the post-run rotation grader correction; see engineering-contract-audit.json. All model trials used the unmodified frozen snapshot.",
+  "native_executables_unchanged": true,
+  "new_generation_requests": 0
+}

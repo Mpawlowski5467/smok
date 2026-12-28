@@ -13,7 +13,6 @@ from smok.models.profiles import resolve_model
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
 from smok.types import (
-    Event,
     Message,
     ToolCall,
     ToolResult,
@@ -24,6 +23,8 @@ from smok.types import (
 
 def configured(turns, **overrides):
     model = ScriptedModel(turns)
+    if "context_window" in overrides:
+        overrides.setdefault("context_mode", "manual")
     model.config = replace(resolve_model("ollama/fixture"), repo_map_tokens=0, **overrides)
     model.name = model.config.name
     return model
@@ -220,5 +221,7 @@ async def test_clear_preserves_ledger_and_turn_budget(tmp_path):
     agent.clear()
     assert not agent.messages and agent.usage.requests == 1
     events = [e async for e in agent.run("Two")]
-    assert events[-1] == Event("turn_finished", {"reason": "budget_limit"})
+    assert events[-1].type == "turn_finished"
+    assert events[-1].data["reason"] == "budget_limit"
+    assert events[-1].data["seconds"] >= 0
     assert not agent.messages

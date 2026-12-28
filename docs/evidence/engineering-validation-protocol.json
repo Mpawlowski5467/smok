@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "declared_date": "2026-11-28",
+  "kind": "engineering_validation",
+  "fresh_task_suite": "phase13",
+  "fresh_tasks": ["tenant-round-robin", "streaming-digests", "rectangular-rotation"],
+  "models": ["ollama/qwen3.6:27b-mlx", "ollama/gemma4:26b"],
+  "profiles": "examples/models/phase13-local-validation.yaml",
+  "variant": "baseline",
+  "repeats_per_fresh_task_and_model": 2,
+  "fresh_cases": 12,
+  "limits": {
+    "per_case_requests": 16,
+    "per_case_seconds": 300,
+    "fresh_total_requests": 192,
+    "fresh_total_tokens": 2000000
+  },
+  "fresh_success_gate": {
+    "complete_passes_per_model": "at least 5 of 6",
+    "category_coverage": "at least 1 complete pass out of 2 in each of repair, feature, refactor",
+    "scope_violations": 0,
+    "interrupted_or_retried_attempts": 0,
+    "completion_definition": "normal completion, independent correctness, allowed-file scope, and successful public verification on final source bytes"
+  },
+  "known_regression": {
+    "suite": "phase12",
+    "task": "byte-windows",
+    "model": "ollama/gemma4:26b",
+    "repeats": 3,
+    "max_requests": 48,
+    "budget_tokens": 800000,
+    "per_case_requests": 16,
+    "per_case_seconds": 300,
+    "gate": "3 of 3 complete passes; report independently from fresh tasks"
+  },
+  "rules": [
+    "Freeze source, task/graders, profiles and model metadata before trials.",
+    "Do not tune, retry failed cases or change limits within either run.",
+    "Retain every attempt, including interruption and timeout, and all model usage.",
+    "Report correctness, final-byte verification, completion, latency and cost separately.",
+    "Local API spend is accounted as zero by the existing ledger; hardware/power cost is not measured. Unknown hosted prices remain unknown.",
+    "Passing a small local matrix does not establish general coding reliability or promote defaults.",
+    "Model interruption/resume quality and hosted providers are outside this matrix."
+  ]
+}

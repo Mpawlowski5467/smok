@@ -5,12 +5,13 @@ import contextlib
 import json
 import os
 import shutil
-import signal
 import sys
 from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from smok.process import terminate_process_group
+from smok.secrets import child_environment
 from smok.settings import LanguageServer
 from smok.tools.files import ToolError, Workspace
 
@@ -55,6 +56,7 @@ class LSPClient:
         self.process = await asyncio.create_subprocess_exec(
             *command,
             cwd=self.workspace.root,
+            env=child_environment(),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -309,9 +311,9 @@ class LSPClient:
             with contextlib.suppress(ToolError):
                 await self.request("shutdown", None, seconds=2)
                 await self.notify("exit", None)
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(self.process.pid, signal.SIGKILL)
-            await self.process.wait()
+        if self.process is not None:
+            await terminate_process_group(self.process)
+            self.process = None
         for task in self.tasks:
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)

@@ -1,0 +1,29 @@
+{
+  "smok_version": "0.12.2",
+  "passed": true,
+  "generation_requests": 0,
+  "checks": [
+    "bundle version",
+    "bundled server version",
+    "complete bundle signature",
+    "source license and notice byte parity",
+    "loopback readiness",
+    "authentication",
+    "workspace bootstrap",
+    "API connection catalog without native process or inference",
+    "provider authorization metadata and guarded local setup",
+    "offline setup diagnostics without a session",
+    "compiled asset byte parity",
+    "all lazy-loaded model picker and interface assets byte parity",
+    "deadline validation, save, resume, and clear",
+    "durable workbench task and reviewed packet without inference",
+    "packaged failure rehearsal, approval and isolated command evidence",
+    "graceful shutdown",
+    "listener closed",
+    "session writer lock released"
+  ],
+  "executables": {
+    "smok-server": "771ac4bb7494f2649e6520df2c7c2cc291426e86ad5f8c83b0b513d728e9114e",
+    "smok-desktop": "86a5d9744c4501017b7fbd95aa7a9cb7e91cd3994c5d5c1d9c774820e67789cf"
+  }
+}

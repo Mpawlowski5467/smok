@@ -31,6 +31,10 @@
       "signingIdentity": "-",
       "hardenedRuntime": false,
       "infoPlist": "Info.plist"
+    },
+    "resources": {
+      "../../LICENSE": "LICENSE",
+      "../../NOTICE": "NOTICE"
     }
   }
 }

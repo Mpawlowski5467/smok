@@ -70,8 +70,14 @@ async def test_countdown_only_changes_request_tail_and_is_counted_once(tmp_path,
     assert messages_to_data(agent.messages) == before
     assert "TURN TIME BUDGET" not in json.dumps(agent.state())
     assert model.histories[0][:-1] == model.histories[1][:-1] == agent.messages[:-1]
-    assert model.histories[0][-1].content[:-1] == agent.messages[-1].content
-    assert model.histories[1][-1].content[:-1] == agent.messages[-1].content
+    # The repository outline and the countdown follow the saved conversation; neither
+    # is part of the system prefix, so a changed outline cannot discard cached history.
+    assert "Stable repository context" not in model.systems[0]
+    outline = model.histories[0][-1].content[-2]
+    assert isinstance(outline, RuntimeHint) and "Stable repository context" in outline.text
+    assert model.histories[1][-1].content[-2] == outline
+    assert model.histories[0][-1].content[:-2] == agent.messages[-1].content
+    assert model.histories[1][-1].content[:-2] == agent.messages[-1].content
     first, second = [history[-1].content[-1] for history in model.histories]
     assert isinstance(first, RuntimeHint) and first != second
     assert "30 seconds" in first.text and "10 seconds" in second.text
@@ -86,7 +92,8 @@ async def test_countdown_only_changes_request_tail_and_is_counted_once(tmp_path,
     assert serialized[0][-2]["role"] == "tool" and serialized[0][-1]["role"] == "user"
     for report, history in zip(reports, model.histories, strict=True):
         breakdown = report["breakdown_estimated_tokens"]
-        assert breakdown["time_budget"] == message_tokens(history) - message_tokens(agent.messages)
+        tail = message_tokens(history) - message_tokens(agent.messages)
+        assert breakdown["time_budget"] == tail - message_tokens([Message("user", [outline])]) + 4
         if count_tokens:
             assert report["input_tokens"] == 100 and report["source"] == "provider_count"
         else:
@@ -229,7 +236,10 @@ async def test_no_check_tool_keeps_immediate_review(tmp_path):
     tools.allowed_tools = {"write_file"}
     agent = Agent(model, tools, approver=allow)
     events = [event async for event in agent.run("Implement")]
-    assert events[-1].data == {"reason": "complete", "iterations": 2}
+    assert {key: events[-1].data[key] for key in ("reason", "iterations")} == {
+        "reason": "complete",
+        "iterations": 2,
+    }
     assert model.histories[1][-1].content[0].text.startswith("Review this diff")
     assert sum(e.type == "self_check_started" for e in events) == 1
 
@@ -254,7 +264,10 @@ async def test_compacted_turn_can_reread_and_edit_without_restoring_stale_grants
     events = [e async for e in agent.run("Continue")]
     assert COMPACTION_NOTICE in str(agent.model.histories[1])
     assert file.read_text() == "api = 2"
-    assert events[-1].data == {"reason": "complete", "iterations": 3}
+    assert {key: events[-1].data[key] for key in ("reason", "iterations")} == {
+        "reason": "complete",
+        "iterations": 3,
+    }
     assert not any(e.type == "tool_result" and e.data["is_error"] for e in events)
 
 
@@ -295,7 +308,10 @@ async def test_truncation_retry_discards_pending_tools_and_retains_completed_edi
     )
     agent = Agent(model, ToolRegistry(Workspace(tmp_path)), approver=allow, self_check=False)
     events = [e async for e in agent.run("Implement")]
-    assert events[-1].data == {"reason": "complete", "iterations": 3}
+    assert {key: events[-1].data[key] for key in ("reason", "iterations")} == {
+        "reason": "complete",
+        "iterations": 3,
+    }
     assert (tmp_path / "kept").read_text() == "complete"
     assert not (tmp_path / "discarded").exists()
     assert agent.tools.revision == 1 and agent.budget.requests == 3
@@ -347,7 +363,10 @@ async def test_impossible_compaction_skips_summary_call_without_relaxing_context
     used = agent.context_report()["input_tokens"]
     model.config = replace(model.config, context_window=used + 712)
     events = [e async for e in agent.run("Continue")]
-    assert events[-1].data == {"reason": "complete", "iterations": 1}
+    assert {key: events[-1].data[key] for key in ("reason", "iterations")} == {
+        "reason": "complete",
+        "iterations": 1,
+    }
     assert any(e.type == "compaction_skipped" for e in events)
     assert not any(e.type == "compaction_started" for e in events)
     assert agent.budget.requests == 1 and agent.context.summary is None

@@ -4,6 +4,10 @@ Model: **ollama/qwen3.6:27b-mlx** · candidate: **no-thinking** · split: **hold
 
 Verdict: **candidate_supported**. Candidate gains complete passes without an observed paired regression.
 
+This is the verdict recorded when the report was generated. Under the rule adopted on
+30 November 2026 (at least six distinct tasks and a significant exact paired sign
+test), this four-task sample would be reported as `insufficient_evidence`.
+
 Coverage: 8/8 pairs across 4 tasks. Run status: complete.
 
 | Profile | Pass | Correct | Verified | Completed | Requests | Tokens | Elapsed |

@@ -43,8 +43,11 @@ async def test_saved_keys_used_privately_without_changing_environment(tmp_path, 
 
     def handler(request):
         requests.append(request)
-        assert request.method == "GET" and request.url.path == "/v1/models"
+        assert request.method == "GET"
         assert request.headers["authorization"] == "Bearer saved-secret"
+        if request.url.path == "/api/v1/models":
+            return httpx.Response(200, json={"models": []})
+        assert request.url.path == "/v1/models"
         return httpx.Response(200, json={"data": [{"id": "setup-test"}]})
 
     report = await diagnose(
@@ -55,7 +58,7 @@ async def test_saved_keys_used_privately_without_changing_environment(tmp_path, 
         probe=True,
         transport=httpx.MockTransport(handler),
     )
-    assert len(requests) == 1 and report["generation_requests"] == 0
+    assert len(requests) == 2 and report["generation_requests"] == 0
     assert by_id(report, "connection")["status"] == "ok"
     assert os.environ["SMOK_API_KEY"] == "environment-secret"
     assert all(
@@ -103,12 +106,17 @@ async def test_probe_reports_catalog_and_auth_failures_without_generation(status
 
     def handler(request):
         calls.append(request)
+        if request.url.path == "/api/v1/models":
+            return httpx.Response(200, json={"models": []})
         return httpx.Response(status, json=body)
 
     result = await probe_model(
         resolve_model("local/test"), None, transport=httpx.MockTransport(handler)
     )
-    assert result["status"] == expected and len(calls) == 1
+    expected_calls = 2 if status == 200 and isinstance(body.get("data"), list) else 1
+    assert result["status"] == expected and len(calls) == expected_calls
+    assert all(request.method == "GET" for request in calls)
+    assert {request.url.path for request in calls} <= {"/v1/models", "/api/v1/models"}
     assert calls[0].method == "GET" and calls[0].url.path == "/v1/models"
     assert "never-reflect-response" not in json.dumps(result)
 
@@ -151,7 +159,9 @@ async def test_unsupported_discovery_and_incomplete_hosted_catalog_are_not_verif
         pytest.fail("Unsupported adapter must not make a request")
 
     result = await probe_model(
-        resolve_model("anthropic/test"), "key", transport=httpx.MockTransport(unexpected)
+        replace(resolve_model("local/test"), adapter="unsupported"),
+        "key",
+        transport=httpx.MockTransport(unexpected),
     )
     assert result["status"] == "warning"
     config = replace(resolve_model("local/test"), local=False)
@@ -175,6 +185,7 @@ async def test_doctor_json_and_failure_exit_without_a_session(tmp_path, monkeypa
     "flags",
     [
         ["--probe-model"],
+        ["--smoke-model"],
         ["--doctor", "-p", "do something"],
         ["--doctor", "--continue"],
         ["--doctor", "--gui"],
@@ -184,6 +195,22 @@ async def test_doctor_json_and_failure_exit_without_a_session(tmp_path, monkeypa
 async def test_doctor_rejects_conflicting_actions(flags):
     with pytest.raises(ValueError):
         await run_cli(parser().parse_args(flags))
+
+
+async def test_cli_smoke_check_is_explicit_and_uses_disposable_workspace(
+    tmp_path, monkeypatch, capsys
+):
+    from test_gui_review import SetupModel
+
+    monkeypatch.setattr("smok.cli.create_adapter", SetupModel)
+    args = parser().parse_args(
+        ["--doctor", "--smoke-model", "--json", "-C", str(tmp_path), "-m", "local/test"]
+    )
+    assert await run_cli(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["generation_requested"] and result["generation_requests"] == 2
+    assert by_id(result, "tool_use")["status"] == "ok"
+    assert not list(tmp_path.iterdir())
 
 
 def test_gui_diagnostics_require_auth_and_do_not_create_sessions(tmp_path):

@@ -1,13 +1,25 @@
 import asyncio
+import base64
+import io
 import json
+import random
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from PIL import Image as PillowImage
 from test_loop import DONE, STOP, call
 from test_phase3_sessions import configured
 
-from smok.context import COMPACTION_NOTICE, SUMMARY_PREFIX, SUMMARY_PROMPT, Context, groups
+from smok.context import (
+    COMPACTION_NOTICE,
+    SUMMARY_PREFIX,
+    SUMMARY_PROMPT,
+    Context,
+    groups,
+    message_tokens,
+)
+from smok.images import Image
 from smok.journal import Journal
 from smok.loop import Agent
 from smok.models.base import ModelError
@@ -93,7 +105,10 @@ async def test_automatic_compaction_then_continuation_within_call_cap(tmp_path):
     )
     events = [e async for e in agent.run("Finish the requested repair")]
     assert any(e.type == "compaction_finished" for e in events)
-    assert events[-1].data == {"reason": "complete", "iterations": 2}
+    assert {key: events[-1].data[key] for key in ("reason", "iterations")} == {
+        "reason": "complete",
+        "iterations": 2,
+    }
     assert agent.model.histories[-1][0].content[0].text.startswith(SUMMARY_PREFIX)
 
 
@@ -230,3 +245,37 @@ async def test_twenty_turns_survive_repeated_compaction_and_resume(tmp_path):
     assert agent.usage.requests == sum(calls.values())
     assert agent.context_report()["fraction_with_output"] < 1
     journal.close()
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+async def test_compaction_rejects_growth_when_recent_image_is_retained(tmp_path, automatic):
+    stream = io.BytesIO()
+    PillowImage.frombytes("RGB", (64, 64), random.Random(0).randbytes(64 * 64 * 3)).save(
+        stream, format="PNG"
+    )
+    image = Image("image/png", base64.b64encode(stream.getvalue()).decode())
+    summary = {**SUMMARY, "goal": "expanded " * 1000}
+    response = [
+        Event("text_delta", {"text": json.dumps(summary)}),
+        Event("stop", {"reason": "stop"}),
+    ]
+    agent = agent_with_history(tmp_path, [response], keep_recent=1)
+    agent.messages = [
+        Message("user", [Text("older context " * 100)]),
+        Message("user", [Text("latest image"), image]),
+    ]
+    before = list(agent.messages)
+    tokens = message_tokens(before)
+    with pytest.raises(ModelError, match="did not reduce context"):
+        _ = [event async for event in agent.compact(automatic=automatic)]
+    assert agent.messages == before and message_tokens(agent.messages) == tokens
+
+
+async def test_compaction_reports_the_same_image_aware_metric_as_context(tmp_path):
+    agent = agent_with_history(tmp_path, [SUMMARIZED], keep_recent=1)
+    before = message_tokens(agent.messages, agent.config.chars_per_token)
+    events = [event async for event in agent.compact()]
+    assert events[-1].data["before_estimated_tokens"] == before
+    assert events[-1].data["after_estimated_tokens"] == message_tokens(
+        agent.messages, agent.config.chars_per_token
+    )

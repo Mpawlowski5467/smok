@@ -11,6 +11,24 @@ dist/
 !.env.example
 .smok/
 evals/results/
+# Raw evidence stays local: screenshots, traces, superseded runs and logs with machine
+# paths. Published: the context report and the files it links to. Keep these rules in
+# this file; the package build does not read nested .gitignore files.
+docs/audit-*/
+docs/context-limits-2026-11-29/*
+!docs/context-limits-2026-11-29/README.md
+!docs/context-limits-2026-11-29/*-context-probe.*
+!docs/context-limits-2026-11-29/local-model-validation.*
+!docs/context-limits-2026-11-29/native-adapter-tests.log
+!docs/context-limits-2026-11-29/native-context-tests.log
+!docs/context-limits-2026-11-29/native-bundle.json
+!docs/context-limits-2026-11-29/native-lifecycle.json
+!docs/context-limits-2026-11-29/native-ui.json
+!docs/context-limits-2026-11-29/native-protocol*
+!docs/context-limits-2026-11-29/validate-local-models.py
+!docs/context-limits-2026-11-29/final-python/
+!docs/context-limits-2026-11-29/final-web/
+docs/context-limits-2026-11-29/final-web/web-artifacts/
 
 web/node_modules/
 web/test-results/

@@ -1,0 +1,40 @@
+/* Small, finite movements keep controls responsive without moving the conversation. */
+.button,
+.project-switch,
+.session-row {
+  transition: background-color 140ms ease;
+}
+.dialog-overlay[data-state='open'] {
+  animation: smok-overlay-in 160ms ease-out;
+}
+.dialog-content[data-state='open'] {
+  animation: smok-surface-in 160ms ease-out;
+}
+@keyframes smok-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes smok-surface-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes smok-panel-in {
+  from {
+    opacity: 0;
+    translate: 8px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .project-switch,
+  .session-row {
+    transition: none;
+  }
+  .dialog-overlay[data-state='open'],
+  .dialog-content[data-state='open'] {
+    animation: none;
+  }
+}

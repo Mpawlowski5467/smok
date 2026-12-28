@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from smok.process import capture
+from smok.secrets import child_environment
 from smok.tools.files import ToolError, Workspace
 
 LIMIT = 2 * 1024 * 1024
@@ -37,6 +38,8 @@ async def git(root, *args, check=True, limit=LIMIT):
         root,
         seconds=20,
         limit=limit,
+        # A repository's clean filters still run for a diff of the working tree.
+        env=child_environment(),
     )
     if result.timed_out or check and result.code:
         raise ToolError("Git review failed: " + result.output.decode("utf-8", "replace")[:2000])

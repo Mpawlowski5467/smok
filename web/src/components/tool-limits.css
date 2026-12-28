@@ -1,0 +1,30 @@
+/* A quiet fact about the current model, just above the message box. */
+.tool-limits {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 6px;
+  padding-left: 14px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.tool-limits > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tool-limits b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.tool-limits > button {
+  flex-shrink: 0;
+}
+@media (max-width: 680px) {
+  .tool-limits {
+    flex-wrap: wrap;
+  }
+  .tool-limits > span {
+    flex-basis: 70%;
+  }
+}

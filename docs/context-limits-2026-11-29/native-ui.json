@@ -1,0 +1,41 @@
+{
+  "observed_date": "2026-11-30",
+  "method": "Native macOS accessibility tree and screenshot inspection through CUA",
+  "application": "desktop/src-tauri/target/release/bundle/macos/Smok.app",
+  "project": "smok",
+  "passed": true,
+  "checks": [
+    "Rebuilt app opened the existing project in its window",
+    "Existing empty local-model chat resumed without a new prompt",
+    "Working context displays exact token counts and Automatic budget",
+    "Local model capacity is separate from requested and working context",
+    "Unknown local allocation/configuration/output maximum are explicit",
+    "Most recent nonempty Opus task retained its conversation and historical protocol error",
+    "Resuming Opus applied its verified identity-bound runtime observation",
+    "Opus composer, tools, compaction and ordinary session controls are enabled"
+  ],
+  "local": {
+    "selector": "ollama/huihui_ai/Qwen3.6-abliterated:35b-a3b",
+    "model_capacity": 262144,
+    "model_source": "Ollama /api/show: qwen35moe.context_length",
+    "last_reported_allocation": null,
+    "runtime_configured": null,
+    "requested_context": 32768,
+    "working_budget": 32768,
+    "response_allowance": 4096
+  },
+  "opus_after_resume": {
+    "source_session": "20261129T223305Z-a91180cb",
+    "runtime_context": 1000000,
+    "runtime_source": "Claude Code result: contextWindow",
+    "working_budget": 1000000,
+    "model_output_maximum": 128000,
+    "response_allowance": 8192,
+    "estimated_input_tokens": 39368,
+    "displayed_fraction_with_output_percent": 5,
+    "mode": "auto"
+  },
+  "chat_prompts_submitted": 0,
+  "user_task_reexecuted": false,
+  "final_state": "Smok remains open on the resumed original Opus chat with context details expanded."
+}

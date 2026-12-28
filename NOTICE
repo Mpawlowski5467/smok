@@ -1,0 +1,25 @@
+Smok
+Copyright 2026 Smok contributors
+
+Smok's original source code and documentation are licensed under the Apache
+License, Version 2.0. The full license is in LICENSE.
+
+Scope and exclusions
+--------------------
+The supplied dragon artwork has unresolved authorship and licensing provenance.
+It is NOT included in Smok's Apache-2.0 license grant. This exclusion covers:
+
+- the four dragon PNG files in assets/;
+- copies in web/public/brand/ and src/smok/gui/static/brand/;
+- artwork-derived application icons in desktop/src-tauri/icons/; and
+- the dragon artwork as reproduced in documentation, screenshots, and bundles.
+
+Their presence in this repository or a locally built distribution does not grant
+permission to reuse or redistribute that artwork. See docs/brand.md for the
+current provenance and release limitation. This notice does not claim ownership
+of the supplied artwork or grant rights in the Smok name or marks.
+
+Third-party software and supplied third-party materials retain their own rights
+and applicable licenses. Smok's license does not relicense dependencies, provider
+services, or external agent CLIs. Public binary distribution also requires the
+applicable dependency notices and resolution of the artwork's provenance.

@@ -1,0 +1,89 @@
+{
+  "recorded_at": "2026-11-29T14:20:32.605097+00:00",
+  "scope": "Unreleased Workbench increment to 0.12.2",
+  "python": {
+    "command": "uv run --extra browser pytest -q",
+    "passed": 899,
+    "skipped": 2,
+    "seconds": 57.48
+  },
+  "browser_lab": {
+    "command": "SMOK_TEST_BROWSER=1 uv run --extra browser pytest -q tests/test_workbench_browser.py",
+    "passed": 10,
+    "seconds": 2.78,
+    "includes": [
+      "actual Chromium",
+      "normal and frozen browser cache",
+      "loopback network boundary",
+      "screenshot element map"
+    ]
+  },
+  "web_ui": {
+    "full_suite_passed": 20,
+    "full_suite_seconds": 48.1,
+    "final_workbench_suite_passed": 6,
+    "final_workbench_seconds": 16.0,
+    "note": "Six Workbench scenarios rerun after final Codex field validation; full suite preceded that final field validation."
+  },
+  "checks": [
+    "Ruff check",
+    "Ruff format:216 files",
+    "TypeScript",
+    "production frontend build",
+    "git diff --check"
+  ],
+  "native_reports": [
+    "workbench-native-bundle.json",
+    "workbench-native-scans.json",
+    "workbench-native-lifecycle.json"
+  ],
+  "native_ui": {
+    "workspace": "/Users/mpawlowski/Documents/Projects/smok",
+    "view": "Workbench/Plan",
+    "existing_chat_preserved": true,
+    "generation_started": false
+  },
+  "no_external_model_inference_for_this_validation": true,
+  "limitations": [
+    "Scope is prompt guidance",
+    "Undo is a textual preview",
+    "Freshness is scoped to recorded source and observed environment",
+    "Consumer checks use explicitly registered subdirectories",
+    "Browser app startup and exported test execution remain explicit",
+    "Native handoff protocol tests use fixtures; prior native connection evidence is historical",
+    "Local ad-hoc signature; not notarized or published"
+  ],
+  "source_and_asset_sha256": {
+    "pyproject.toml": "95fe428c08a0bce88067552d13e2d5484d6170c5afccd39f545752678e772f1f",
+    "src/smok/gui/server.py": "0936508783e02b974494a39a8444313d5bc9a6ce5ab419c0c6d92ca229c9200c",
+    "src/smok/gui/service.py": "ff2f51bbd9bc11efa75cc2d2508065381dd8560fb9ff18b5a681d19da5a14688",
+    "src/smok/gui/static/assets/Connections-OIX7GqFZ.js": "d9c97b5764d35e904be27e20706adf68b764c0fe2115e9e56e0f61ac2274f299",
+    "src/smok/gui/static/assets/Settings-BP6oFzoe.js": "0691ce903491365407069da5abb5b53c9a3a8a45f1a146e48c0288be9a109d60",
+    "src/smok/gui/static/assets/Setup-CMJM6fJm.js": "7a26ba34d28b6e811e9f5abb1ce40d48c08ba7300e899684dbe1654581037eb6",
+    "src/smok/gui/static/assets/Share-CdrAlF65.js": "bb3a147b7d3e9a958a292611cd10a049eacc09bc0074569e348919ecf08eff14",
+    "src/smok/gui/static/assets/Verification-DySeVuUT.js": "46c8db520268d21a4c1b702f6eed7bdae11444d9ad3ace1c8605bfb51011ba17",
+    "src/smok/gui/static/assets/Workbench-CQGHB7Rr.js": "72151abf76a2dc39edf3da7c8c5f310f46c776b7d9da7653d347d79118d53cd1",
+    "src/smok/gui/static/assets/Workflows-CXz_pWkX.js": "828554b54d4a7e63f0424e99672fb2fd4ebe8e54280c95dca78a4c25ab70b81b",
+    "src/smok/gui/static/assets/index-B8ArQqm1.js": "37052c9977fd16c7ff224e79a2659a32db6a02cbc504a75b33a2a0905d31078a",
+    "src/smok/gui/static/assets/index-NPZ4DgOR.css": "9a1775dab9033b2c4961f97225b7a9fb790f77e836e5206503701fe692aad5c4",
+    "src/smok/gui/static/assets/key-round-CxDZWCS0.js": "a361e4b97c072c21dc1075a44b127663292de55ddd5b738e68bae66a09bb3b02",
+    "src/smok/gui/static/assets/refresh-cw-CqmhqX_7.js": "3ae6f1a5e5e71e4b8cc59330b70c546d26fa4a4a2a54fac9c6867c8bdba729c2",
+    "src/smok/gui/static/assets/trash-2-CydDXR31.js": "637d3c648df69df6fd39674176a3d1e27537e2d7592d252bc1d7b985e128158c",
+    "src/smok/gui/static/index.html": "d351711bca422dc39075d35e073815f6f4cbea0687011fc79b27afed4e85cad4",
+    "src/smok/gui/verification.py": "41c00d23314d0cd89fb3535fc308a977915c88a0eea7ade7cc5cff8408f26f0b",
+    "src/smok/gui/workbench.py": "0fcfeae62e22ccd0ea1aa609dc0911de80090ee620a9e8fb1f145d77a04c2bb0",
+    "src/smok/loop.py": "870a6e615f1f0fc0895c21fa8d1e3f69fdbb7fbd879f163bbcb25b7d21f2b019",
+    "src/smok/tools/registry.py": "44986116d95a06a7cf29e350d5ea65ac88821d3c4709981215e154efe3610995",
+    "src/smok/workbench/__init__.py": "5bd2acea0aac962e4dc54ea0588357705882aacb683a8d6de3461e0e615ed82c",
+    "src/smok/workbench/browser.py": "c5e7b64ed04f4b8e3996a766edc3bb0fb5228fdd61a37dd9ea8b21e744062324",
+    "src/smok/workbench/lab.py": "d9a6ace85563d95c91465d6401839ea62721d3ef1c05a7a5c344bf77f83351bd",
+    "src/smok/workbench/packets.py": "eb6b5586728487d4ed0afd9f454211c659f9320f6b870a0c501c37f6c31e8c3a",
+    "src/smok/workbench/store.py": "f5eafe49822c077f98bed220c108576c85a130cccb082ad35288b311cf2ba651",
+    "src/smok/workbench/tools.py": "609438d8a4666c2b63f54bce56e45410e8afbb60369374e0cf419a22982f99e7",
+    "uv.lock": "49e014d044d3703dba8aed8eda1590e1948f428944bd9cf2fbf9911d12b581a1",
+    "web/src/App.tsx": "60feca580df3dd11bba9dafcf175f247102e4c1014951253bec699c9a7f2515f",
+    "web/src/components/Workbench.tsx": "8c7170776f0f66640c80fc189d68b200675cd5da62848e96841d5fdded7c1a83",
+    "web/src/index.css": "cb78a4b29ca28a90e3f41b06a428dcc732f4534b11a1510e823ed287f134da9a",
+    "web/src/lib/api.ts": "ccd6a8e9c05f079bc985b74621c0c8d4b1ef42e6baaa16b67ebb9add585b4275"
+  }
+}

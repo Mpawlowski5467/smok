@@ -1,0 +1,16 @@
+{
+  "smok_version": "0.12.2",
+  "passed": true,
+  "server_sha256": "38c03cdcb0a6faccf08ccb5b76c968ec9b7d27bcde00014ac30c39dc137c43c4",
+  "fixture_requests": 6,
+  "external_inference_requests": 0,
+  "checks": [
+    "36 long Python/JavaScript/TypeScript files",
+    "6 real packaged chat turns",
+    "line references above 256",
+    "cache invalidation after edits",
+    "current outlines in every request",
+    "server healthy after repeated scans",
+    "clean shutdown without logged errors"
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "smok_version": "0.12.2",
+  "workspace": "<disposable workspace>",
+  "model": "ollama/gemma4:26b",
+  "ok": true,
+  "probe_requested": false,
+  "generation_requests": 2,
+  "checks": [
+    {
+      "id": "python",
+      "label": "Python runtime",
+      "status": "ok",
+      "detail": "Python 3.12.14",
+      "remedy": ""
+    },
+    {
+      "id": "git",
+      "label": "Git",
+      "status": "ok",
+      "detail": "Executable is on PATH.",
+      "remedy": ""
+    },
+    {
+      "id": "rg",
+      "label": "Ripgrep",
+      "status": "ok",
+      "detail": "Executable is on PATH.",
+      "remedy": ""
+    },
+    {
+      "id": "frontend",
+      "label": "Desktop and browser interface",
+      "status": "ok",
+      "detail": "Compiled assets are present.",
+      "remedy": ""
+    },
+    {
+      "id": "workspace",
+      "label": "Workspace",
+      "status": "ok",
+      "detail": "Permissions allow project metadata; no write was attempted.",
+      "remedy": ""
+    },
+    {
+      "id": "settings",
+      "label": "Project settings",
+      "status": "ok",
+      "detail": "Permissions: ask. Shell backend: host.",
+      "remedy": ""
+    },
+    {
+      "id": "model",
+      "label": "Model profile",
+      "status": "ok",
+      "detail": "ollama/gemma4:26b",
+      "remedy": ""
+    },
+    {
+      "id": "credentials",
+      "label": "API credentials",
+      "status": "ok",
+      "detail": "This profile does not require a key.",
+      "remedy": ""
+    },
+    {
+      "id": "connection",
+      "label": "Model connection",
+      "status": "skipped",
+      "detail": "Connection was not checked. No network request was sent.",
+      "remedy": "Use Check model connection or --doctor --probe-model to request a model list."
+    },
+    {
+      "id": "generation",
+      "label": "Model generation",
+      "status": "ok",
+      "detail": "The model completed a bounded generation request.",
+      "remedy": ""
+    },
+    {
+      "id": "tool_use",
+      "label": "Tool use",
+      "status": "ok",
+      "detail": "The model read a disposable fixture and returned its random token.",
+      "remedy": ""
+    }
+  ],
+  "limits": {
+    "requests": 3,
+    "tokens": 16000,
+    "output_tokens_per_request": 512,
+    "seconds": 45
+  },
+  "usage": {
+    "requests": 2,
+    "input_tokens": 1080,
+    "output_tokens": 50,
+    "estimated_requests": 0,
+    "cache_read_input_tokens": 394,
+    "cache_creation_input_tokens": 0,
+    "known_cost_usd": 0.0,
+    "unpriced_requests": 0,
+    "models": {
+      "ollama/gemma4:26b": {
+        "requests": 2,
+        "input_tokens": 1080,
+        "output_tokens": 50
+      }
+    }
+  },
+  "generation_requested": true
+}

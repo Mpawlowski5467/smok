@@ -1,67 +1,53 @@
 import { useState } from 'react';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
+import { GitSetup, useGitSetup } from './work/GitSetup';
 import type { Data } from '@/lib/api';
+import { tools, type ToolChoice } from '@/lib/tools';
 export function Workflows({
   view,
-  models,
+  start,
   onClose,
   run,
 }: {
   view: Data;
-  models: Data[];
+  /** What was picked in the message box or in search. */
+  start?: ToolChoice;
   onClose: () => void;
   run: (a: string, d: Data) => void;
 }) {
-  const [action, setAction] = useState('review'),
+  const [action, setAction] = useState(start?.action || 'review'),
     [text, setText] = useState(''),
     [role, setRole] = useState('explore'),
-    [selected, setSelected] = useState<string[]>([]),
     [check, setCheck] = useState(''),
-    [name, setName] = useState(''),
+    [name, setName] = useState(start?.name || ''),
     [base, setBase] = useState(''),
-    [candidate, setCandidate] = useState(1),
     [values, setValues] = useState<Data>({});
+  const needsGit = action === 'delegate' && role === 'edit';
+  const git = useGitSetup(needsGit);
   const submit = () => {
+    if (!git.ready) return;
     let data: Data = {};
     if (action === 'review') data = { base };
-    if (action === 'oracle') data = { question: text };
     if (action === 'delegate') data = { tasks: [{ role, task: text }] };
-    if (action === 'council') data = { task: text, models: selected, check };
     if (action === 'start_process') data = { command: text };
     if (action === 'mcp') data = { name };
     if (['skill', 'recipe', 'command'].includes(action)) data = { name, arguments: text, values };
     if (action === 'replay') data = { session: name, base, check };
-    if (action === 'accept') data = { run: name, candidate };
     run(action, data);
     onClose();
   };
-  const options = [
-    ['review', 'Review changes'],
-    ['reload', 'Reload extensions'],
-    ['compact', 'Compact context'],
-    ['handoff', 'Export handoff'],
-    ['oracle', 'Ask an oracle'],
-    ['delegate', 'Delegate a task'],
-    ['council', 'Model council'],
-    ['accept', 'Accept council candidate'],
-    ['replay', 'Replay a session'],
-    ['start_process', 'Start background command'],
-    ['mcp', 'Connect MCP server'],
-    ['skill', 'Run skill'],
-    ['recipe', 'Run recipe'],
-    ['command', 'Run custom command'],
-  ];
   return (
     <Dialog
       open
       onOpenChange={onClose}
-      title="Workspace tools"
-      description="Run the same workflows available in the CLI."
+      title="Tools"
+      description="The same tools as the smok command has."
     >
       <div className="settings-body">
+        {needsGit && <GitSetup git={git} />}
         <label>
-          Workflow
+          Tool
           <select
             value={action}
             onChange={(e) => {
@@ -70,16 +56,14 @@ export function Workflows({
               setValues({});
             }}
           >
-            {options.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
+            {tools.map((tool) => (
+              <option key={tool.action} value={tool.action}>
+                {tool.title}
               </option>
             ))}
           </select>
         </label>
-        {['oracle', 'delegate', 'council', 'start_process', 'skill', 'recipe', 'command'].includes(
-          action,
-        ) && (
+        {['delegate', 'start_process', 'skill', 'recipe', 'command'].includes(action) && (
           <label>
             {action === 'start_process'
               ? 'Command'
@@ -105,48 +89,15 @@ export function Workflows({
             <input value={base} onChange={(e) => setBase(e.target.value)} />
           </label>
         )}
-        {['replay', 'accept'].includes(action) && (
+        {action === 'replay' && (
           <label>
-            {action === 'replay' ? 'Session ID' : 'Council run ID'}
+            Task ID
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
         )}
-        {action === 'accept' && (
+        {action === 'replay' && (
           <label>
-            Candidate (1–3)
-            <input
-              type="number"
-              min="1"
-              max="3"
-              value={candidate}
-              onChange={(e) => setCandidate(+e.target.value)}
-            />
-          </label>
-        )}
-        {action === 'council' && (
-          <fieldset>
-            <legend>Select 2–3 model profiles</legend>
-            {models.map((m) => (
-              <label key={m.name} className="check">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(m.name)}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked
-                        ? [...selected, m.name]
-                        : selected.filter((v) => v !== m.name),
-                    )
-                  }
-                />
-                {m.name}
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {['replay', 'council'].includes(action) && (
-          <label>
-            Check command {action === 'council' ? '(required)' : '(optional)'}
+            Check command (optional)
             <input
               value={check}
               onChange={(e) => setCheck(e.target.value)}
@@ -170,7 +121,7 @@ export function Workflows({
         {['skill', 'recipe', 'command'].includes(action) && (
           <>
             <label>
-              Extension
+              Which one
               <select
                 value={name}
                 onChange={(e) => {
@@ -178,7 +129,7 @@ export function Workflows({
                   setValues({});
                 }}
               >
-                <option value="">Choose an extension</option>
+                <option value="">Choose one</option>
                 {(
                   view.extensions?.[
                     action === 'skill' ? 'skills' : action === 'recipe' ? 'recipes' : 'commands'
@@ -210,27 +161,27 @@ export function Workflows({
         )}
         {action === 'compact' && (
           <p className="muted">
-            Summarizes older complete exchanges, keeping recent messages and your pins. Uses one
-            model request.
+            Sums up the older messages and keeps the recent ones and your pinned files. It asks the
+            model once.
           </p>
         )}
         {action === 'handoff' && (
           <p className="muted">
-            Creates an editable session summary in the workspace metadata folder.
+            Writes a summary of this task that you can edit, in the project’s .smok folder.
           </p>
         )}
-        {action === 'accept' && (
-          <p className="muted">
-            Applies the selected candidate only if the source workspace still matches the council
-            baseline.
-          </p>
-        )}
+        <p className="muted">
+          Comparing models, second opinions, experiments and handing off to another app are under
+          the + beside the message.
+        </p>
       </div>
       <div className="dialog-footer">
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button onClick={submit}>Run workflow</Button>
+        <Button disabled={!git.ready} onClick={submit}>
+          Start it
+        </Button>
       </div>
     </Dialog>
   );

@@ -6,6 +6,22 @@ after drafting a final response. The changes keep review and approval boundaries
 while avoiding that extra final-response cycle. Version 0.12.1 refines the sequence
 for multi-file work, as described below.
 
+## Required checks for a Build prompt
+
+The [CLI](cli.md#required-checks) and [composer](gui.md#writing-a-message)
+can require specific checks before the harness accepts an answer. The list travels
+with each task request, including after compaction and primary model escalation.
+Workers, hooks, background jobs and results from earlier prompts cannot satisfy it.
+The list leaves the active request when the turn ends.
+
+Smok holds back a candidate final answer while it checks the latest exact foreground
+attempt of each command. The source and environment fingerprints must agree before
+the command, after it and at the final response. A missing, failed or stale result
+can trigger one request for correction. The same turn deadline, model-call budget
+and permissions apply. An unresolved final answer ends with `checks_unmet`.
+An intervening error, timeout or exhausted budget retains its own stop reason.
+Ordinary prompts without required checks keep the usual review behavior.
+
 ## Review before finishing
 
 After related edits reach a shell check, Smok supplies the actual current diff and
@@ -126,7 +142,7 @@ uv run smok --model ollama/qwen3.6:27b-mlx --turn-timeout 180
 uv run smok --continue --turn-timeout 0
 ```
 
-In the GUI, open **Set run budget**, enter **Turn time limit in seconds**, and save.
+In the GUI, open **Review → Context → Set limits**, enter **Seconds for one message**, and save.
 Leave the field blank to clear it. The dialog loads the current limits when reopened.
 The timeout is saved with the session and works across CLI/GUI continuation.
 
@@ -172,14 +188,14 @@ It reuses selected tuning failures to investigate this fix; it is not a fresh ho
 study or a general performance benchmark.
 
 The 0.8.0 replay completed one of three previous timeouts; the
-[historical comparison](reliability-results.json) preserves the remaining interval
+[historical comparison](evidence/reliability-results.json) preserves the remaining interval
 and CSV failures. In 0.8.1, all six original-task replay turns completed within the
 same 180-second deadline. CSV passed all three independent checks. Expanded grading
 then exposed an interval boundary error in two repairs accepted by the old grader.
 
 After clarifying the public interval contract and strengthening its grader, three
 fresh interval attempts completed and passed in 76.84–96.42 seconds. The
-[follow-up evidence](reliability-followup-results.json) records these separately,
+[follow-up evidence](evidence/reliability-followup-results.json) records these separately,
 including the original outcomes and stricter rescoring. All nine follow-up turns
 completed without tool errors or denials. This resolves the observed timeout paths
 on these fixtures; it does not guarantee completion within any chosen deadline or

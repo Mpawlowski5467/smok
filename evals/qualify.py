@@ -6,7 +6,7 @@ import json
 import math
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
 from statistics import median
@@ -16,10 +16,32 @@ import yaml
 from smok.models.profiles import ModelConfig
 
 if __package__:
-    from .reporting import cell, table_row
+    from .reporting import (
+        HINT_LABELS,
+        PRIVATE_HOLDOUT,
+        PUBLIC_HOLDOUT,
+        attempt_summary,
+        case_statistics,
+        cell,
+        prompt_hints,
+        rate_text,
+        table_row,
+    )
+    from .stats import ALPHA, MIN_TASKS, RECOMMENDED_REPEATS, paired_sign_test
     from .suite import digest
 else:
-    from reporting import cell, table_row
+    from reporting import (
+        HINT_LABELS,
+        PRIVATE_HOLDOUT,
+        PUBLIC_HOLDOUT,
+        attempt_summary,
+        case_statistics,
+        cell,
+        prompt_hints,
+        rate_text,
+        table_row,
+    )
+    from stats import ALPHA, MIN_TASKS, RECOMMENDED_REPEATS, paired_sign_test
     from suite import digest
 
 # Export only tested runtime controls, never credentials, endpoint settings, or defaults.
@@ -157,7 +179,25 @@ def summarize(rows, planned):
         "requests": sum(r["usage"]["requests"] for r in rows),
         "tokens": sum(r["usage"]["input_tokens"] + r["usage"]["output_tokens"] for r in rows),
         "estimated_requests": sum(r["usage"]["estimated_requests"] for r in rows),
+        # Rates and intervals describe recorded cases only; missing cases are not failures.
+        **case_statistics(rows),
     }
+
+
+def shortfall(test, tasks, advantage):
+    """Say exactly why an observed advantage is not yet evidence."""
+    if tasks < MIN_TASKS:
+        return (
+            f"{tasks} distinct tasks is below the minimum of "
+            f"{MIN_TASKS}, the fewest for which an exact paired test can reach "
+            f"p < {ALPHA}. The observed {advantage} advantage is not established."
+        )
+    return (
+        f"The observed {advantage} advantage is not significant. "
+        f"Exact paired sign test over {test['tasks']} tasks: {test['candidate_ahead']} "
+        f"favour the candidate, {test['baseline_ahead']} the baseline, {test['tied']} tied; "
+        f"p = {test['p_value']:.4f}, required < {ALPHA}."
+    )
 
 
 def qualify(
@@ -269,6 +309,16 @@ def qualify(
     }
     task_repeats = Counter(task for task, _ in selected["baseline"])
     repeated = len(task_repeats) >= 3 and all(n >= 2 for n in task_repeats.values())
+    # Tasks are the unit of the paired tests: repeats of one task are not independent.
+    advantage = defaultdict(int)
+    for pair in pairs:
+        advantage[pair["task"]] += pair["candidate_passed"] - pair["baseline_passed"]
+    quality = paired_sign_test(dict(advantage))
+    saved = defaultdict(list)
+    for pair in paired_times:
+        saved[pair["task"]].append(pair["baseline_seconds"] - pair["candidate_seconds"])
+    speed = paired_sign_test({task: median(values) for task, values in saved.items()})
+    enough_tasks = len(task_repeats) >= MIN_TASKS
     regressions = any(
         p["outcome"] == "regression"
         or p["code_regression"]
@@ -294,19 +344,61 @@ def qualify(
             "Candidate loses completion, correctness, scope, or verification in at least one pair.",
         )
     elif counts.get("win", 0):
-        verdict, reason = (
-            "candidate_supported",
-            "Candidate gains complete passes without an observed paired regression.",
-        )
+        if enough_tasks and quality["significant"] and quality["favours"] == "candidate":
+            verdict, reason = (
+                "candidate_supported",
+                "Candidate gains complete passes without an observed paired regression, on "
+                f"significantly more tasks than chance (exact paired sign test, "
+                f"p = {quality['p_value']:.4f}).",
+            )
+        else:
+            verdict, reason = (
+                "insufficient_evidence",
+                shortfall(quality, len(task_repeats), "pass-rate"),
+            )
     elif latency["pairs"] >= 3 and latency["median_candidate_time_reduction_percent"] >= 10:
-        verdict, reason = (
-            "candidate_supported",
-            "No observed paired regression; median time is at least 10% lower on shared passes.",
-        )
+        if enough_tasks and speed["significant"] and speed["favours"] == "candidate":
+            verdict, reason = (
+                "candidate_supported",
+                "No observed paired regression; median time is at least 10% lower on shared "
+                "passes and the candidate is faster on significantly more tasks than chance "
+                f"(exact paired sign test, p = {speed['p_value']:.4f}).",
+            )
+        else:
+            verdict, reason = (
+                "insufficient_evidence",
+                shortfall(speed, len(task_repeats), "latency"),
+            )
     else:
         verdict, reason = (
             "no_clear_preference",
             "This sample does not show a clear candidate advantage.",
+        )
+    attempts = attempt_summary(
+        report, {identifier for cases in selected.values() for identifier in cases.values()}
+    )
+    if verdict == "candidate_supported" and (
+        attempts["interrupted"] or attempts["unfinished"] or attempts["retries"]
+    ):
+        verdict, reason = (
+            "exploratory_interrupted",
+            "The apparent advantage includes interrupted or retried cases. "
+            "Run a fresh fixed matrix before selecting this profile.",
+        )
+    holdout = (report["spec"].get("holdout") or {}).get("source")
+    split_label = (
+        split if split != "holdout" else PRIVATE_HOLDOUT if holdout == "private" else PUBLIC_HOLDOUT
+    )
+    warnings = []
+    if min(task_repeats.values()) < RECOMMENDED_REPEATS:
+        warnings.append(
+            f"Only {min(task_repeats.values())} repeat(s) per task (fewer than "
+            f"{RECOMMENDED_REPEATS}): results are exploratory and flakiness is poorly measured."
+        )
+    if split_label == PUBLIC_HOLDOUT:
+        warnings.append(
+            "The in-repo holdout is public and has been reused across many runs; "
+            "treat it as a regression set, not as unseen evidence."
         )
     return {
         "schema_version": 2 if cross_model else 1,
@@ -327,11 +419,24 @@ def qualify(
             set(changed) - set(PROFILE_FIELDS) - {"name", "model", "adapter"}
         ),
         "run_status": report["status"],
+        "attempts": attempts,
+        "all_attempt_run_budget": report.get("budget"),
         "source_fingerprint": report["source_fingerprint"],
         "run_fingerprint": report["fingerprint"],
         "smok_version": report["smok_version"],
         "suite": report["spec"]["suite"],
         "split": split,
+        "split_label": split_label,
+        "prompt_hints": prompt_hints(report),
+        "warnings": warnings,
+        "statistics": {
+            "alpha": ALPHA,
+            "min_tasks": MIN_TASKS,
+            "recommended_repeats": RECOMMENDED_REPEATS,
+            "enough_tasks": enough_tasks,
+            "pass": quality,
+            "shared_pass_latency": speed,
+        },
         "limits": report["spec"]["limits"],
         "task_fingerprints": {task: report["spec"]["tasks"][task] for task in task_repeats},
         "profiles": {v: {k: controls[v][k] for k in PROFILE_FIELDS} for v in variants},
@@ -357,8 +462,11 @@ def qualify(
             "together; they do not isolate the effect of model weights."
             if cross_model
             else "Variant results compare settings within the selected model.",
-            "The verdict describes this recorded sample, "
-            "not general model quality or statistical significance.",
+            f"A supported verdict needs at least {MIN_TASKS} distinct tasks and an exact paired "
+            f"sign test over tasks with p < {ALPHA}; an observed advantage below those "
+            "thresholds is insufficient_evidence. Significance on this suite is still not a "
+            "claim about general model quality, and the test is not corrected for repeated "
+            "comparisons.",
             "Freshness is an evaluation protocol, not something this report "
             "can infer. Inspected tasks become known regressions.",
             "Elapsed times include client work and cleanup. Only pairs passing "
@@ -382,18 +490,30 @@ def markdown(result):
         if result.get("comparison") == "models"
         else f"Model: **{cell(result['model'])}** · candidate: **{cell(result['candidate'])}**"
     )
+    hints = result.get("prompt_hints", "full")
     lines = [
         "# Smok profile qualification",
         "",
-        description + f" · split: **{result['split']}**",
+        description + f" · split: **{result.get('split_label', result['split'])}**",
         "",
         f"Verdict: **{result['verdict']}**. {result['reason']}",
         "",
         f"Coverage: {result['paired_cases']}/{result['planned_pairs']} pairs across "
-        f"{result['distinct_tasks']} tasks. Run status: {result['run_status']}.",
+        f"{result['distinct_tasks']} tasks. Run status: {result['run_status']}. "
+        f"Prompt variant: {HINT_LABELS.get(hints, hints)}.",
         "",
-        "| Profile | Pass | Correct | Verified | Completed | Requests | Tokens | Elapsed |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    if result.get("warnings"):
+        lines += [line for text in result["warnings"] for line in (f"> **Warning:** {text}", "")]
+    lines += [
+        f"Interrupted attempts: {result.get('attempts', {}).get('interrupted', 0)}; "
+        f"retries: {result.get('attempts', {}).get('retries', 0)}. "
+        "Per-profile totals below cover recorded cases; the JSON all_attempt_run_budget "
+        "retains whole-run consumption, including interruptions.",
+        "",
+        "| Profile | Pass | Pass rate (Wilson 95%) | Capability | Process | Flaky tasks "
+        "| Correct | Verified | Completed | Requests | Tokens | Elapsed |",
+        "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for variant, row in result["summary"].items():
         lines.append(
@@ -401,6 +521,10 @@ def markdown(result):
                 [
                     variant,
                     f"{row['passed']}/{row['planned']}",
+                    rate_text(row.get("pass_rate"), row.get("pass_rate_ci95")),
+                    rate_text(row.get("capability_rate"), row.get("capability_ci95")),
+                    rate_text(row.get("process_rate"), row.get("process_ci95")),
+                    ", ".join(row.get("flaky_tasks", [])) or "none",
                     row["correct"],
                     row["verified"],
                     row["completed"],
@@ -410,6 +534,28 @@ def markdown(result):
                 ]
             )
         )
+    statistics = result.get("statistics")
+    if statistics:
+        lines += [
+            "",
+            "## Statistical evidence",
+            "",
+            f"A supported verdict requires at least {statistics['min_tasks']} distinct tasks "
+            f"and p < {statistics['alpha']} in an exact two-sided sign test over per-task "
+            "outcomes (the exact McNemar test when each task has one repeat). Repeats of one "
+            "task are combined before testing because they are not independent samples.",
+            "",
+        ]
+        for label, test in (
+            ("Complete passes", statistics["pass"]),
+            ("Time on shared passes", statistics["shared_pass_latency"]),
+        ):
+            lines.append(
+                f"- {label}: {test['tasks']} tasks; {test['candidate_ahead']} favour the "
+                f"candidate, {test['baseline_ahead']} the baseline, {test['tied']} tied; "
+                f"p = {test['p_value']:.4f} "
+                f"({'significant' if test['significant'] else 'not significant'})."
+            )
     lines += [
         "",
         "## Paired outcomes",
