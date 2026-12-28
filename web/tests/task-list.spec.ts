@@ -230,6 +230,9 @@ test('a check that never ran is offered to run, not to run again', async ({ page
   await expect(buttons).toHaveText('Run the checks again');
   await ends(check('pytest -q', 'failed'));
   await expect(buttons).toHaveText('Run the check again');
+  // It passed before the message ran out of steps, so there is nothing to run.
+  await ends(check('pytest -q', 'passed'));
+  await expect(buttons).toHaveCount(0);
 });
 
 test('a change that was never written is named in the result', async ({ page }) => {
@@ -390,3 +393,33 @@ for (const colorScheme of ['light', 'dark'] as const)
     const search = await openSearch(page);
     await expect(search).toBeVisible();
   });
+
+test('a task that ends after you turned its change down is not done', async ({ page }) => {
+  const session = await liveSession(page);
+  const say = await results(page, session.id);
+  const result = page.locator('.result-card');
+  say({ turned_down: ['README.md'] });
+  session.start('Take the line out of the README.');
+  await expect(state(page)).toHaveText('Working');
+  session.emit('text_delta', { text: 'I took the line out.' });
+  session.finish();
+  await expect(state(page)).toHaveText('Change turned down');
+  await expect(
+    group(page, 'Not finished').locator(`[data-session-id="${session.id}"]`),
+  ).toContainText('Change turned down');
+  await expect(result).toContainText('You turned the change down');
+  await expect(result).toContainText(
+    'You turned down the last change to README.md, so it was not made.',
+  );
+  await expect(result.getByRole('button')).toHaveCount(0);
+
+  // Beside other changes that were made it is no news, and the check decides.
+  const passed = [{ command: 'pytest -q', status: 'passed' }];
+  say({ changed_files: ['a.py'], turned_down: ['README.md'], required_checks: passed });
+  session.start('Then change only a.py.');
+  await expect(state(page)).toHaveText('Working');
+  session.emit('text_delta', { text: 'Done.' });
+  session.finish();
+  await expect(state(page)).toHaveText('Checked');
+  await expect(result).not.toContainText('turned down');
+});

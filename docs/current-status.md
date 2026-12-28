@@ -78,6 +78,26 @@ request was tested with a stand-in for `gh`; against GitHub itself, only finding
 existing one was tried. Not tried: a push over the network, a signing key that asks for a
 passphrase, Windows, and the desktop app. It works with github.com only.
 
+## Seven smaller faults from the fifth trial — 28 December 2026
+
+- A summary of older messages was made without a word, and said that `README.md` had been
+  updated although all ten edits to it had been refused. The conversation now shows the
+  summary, and the model is told what Smok recorded about each edit. The same 167 messages
+  were summarized again with `gemma4:26b`: with the old text six of six summaries reported
+  that change, with the new one none of six, and all six listed it as still to do. That is
+  one conversation and one model.
+- A task that ended after you turned its only change down said **Answered**. It now says
+  **Change turned down** and names the file.
+- A raised step limit fell back to the default when Smok was started again. It stays with
+  the task now, and so do the token and dollar limits with what was used.
+- Required checks were reported as not comparable when a message ended at a limit or with an
+  error, or was stopped. They are now compared with the files.
+- When Smok did not answer, the page said `TypeError: Failed to fetch`. It now says what
+  that means, and the notice goes when the connection is back.
+- A suggested commit message broke off inside a sentence. Its first line now ends where the
+  request has an end of its own, with the full request below it.
+- Task names no longer show backticks.
+
 ## Refused edits, cleared reads and the step limit — 27 December 2026
 
 Three faults from a trial of the app with `gemma4:26b`:

@@ -4,6 +4,7 @@ import {
   mergeEvent,
   prependEarlierEvents,
   reconcileEventSnapshot,
+  unreachable,
   type SmokEvent,
 } from './api';
 
@@ -270,14 +271,16 @@ describe('api', () => {
     );
   });
 
-  it('lets a network failure reach the caller', async () => {
+  it('says that Smok does not answer instead of what the browser calls it', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
         throw new TypeError('Failed to fetch');
       }),
     );
-    await expect(api('/bootstrap')).rejects.toThrow('Failed to fetch');
+    const failure = await api('/bootstrap').catch((error) => error);
+    expect(String(failure)).toBe('Error: ' + unreachable);
+    expect(String(failure.cause)).toBe('TypeError: Failed to fetch');
   });
 });
 

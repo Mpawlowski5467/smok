@@ -32,6 +32,14 @@ describe('turnActivity', () => {
     ).toMatchObject({ phase: 'stopped', detail: 'No second opinion arrived' });
   });
 
+  it('says that older messages are being summed up', () => {
+    const start = event('turn_started', { prompt: 'Go on' });
+    const summing = event('model_started', { purpose: 'compaction' });
+    expect(read([start, summing], true).label).toBe('Summing up the older messages');
+    const next = [event('compaction_finished'), event('model_started', { purpose: 'main' })];
+    expect(read([start, summing, ...next], true).label).toBe('Waiting for the model');
+  });
+
   it('names the step that runs', () => {
     const events = [
       event('turn_started', { prompt: 'Look around' }),

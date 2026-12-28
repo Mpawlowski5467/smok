@@ -84,7 +84,7 @@ the top of the conversation, and the list is grouped by what matters first:
 | --- | --- |
 | Needs you | **Waiting for you**, **Has a question for you**, **Versions to pick from** |
 | Working | **Working** |
-| Not finished | **Not finished**, **Stopped**, **Ended with an error**, **Check not passed** |
+| Not finished | **Not finished**, **Change turned down**, **Stopped**, **Ended with an error**, **Check not passed** |
 | Not started | **Not started** |
 | Done | **Checked**, **Answered**, **Done, not checked**, **Check out of date**, **Undone** |
 
@@ -101,10 +101,14 @@ the top of the conversation, and the list is grouped by what matters first:
   its changes are left. Tasks from before this was added show it from their next message.
 - The result also names files whose last change by the model was refused, so that it was
   never written, whatever the answer says. A message that tried to change files and changed
-  none is **Not finished**. Changes you turned down yourself are not listed; changes you
-  were asked about and didn't answer in time are.
+  none is **Not finished**. Changes you were asked about and didn't answer in time count
+  among these. When nothing was changed because you turned it down, the task says **Change
+  turned down** and the result names the files, since the model may say otherwise.
+- When a message ends before the work is done, at a limit, with an error or because you
+  stopped it, the result still says how each required check stood on the files as they are.
 - When a task reaches the limit of steps for one message, the conversation says so, names
-  the limit and offers **Raise the limit…**. It starts at 30 steps and goes up to 100. If
+  the limit and offers **Raise the limit…**. It starts at 30 steps and goes up to 100, and
+  the task keeps the limit you set, also after a restart. If
   the model was repeating itself, it says instead which step it tried and how often.
 - When the model makes the same call five times and nothing can come of it, such as an edit
   that does not match the file, Smok stops it and has it write its answer. It does so after
@@ -339,8 +343,10 @@ panel remains a separate workflow with its own permissions and transient output.
 
 **Set limits**, in **Review → Context**, also offers an optional **Seconds for one message**. It covers
 routing, approval waits, and active work. Expiry retains completed edits, checkpoints,
-and usage and marks the turn incomplete. The limit is saved with the session; reopen
-the dialog to change it or leave it blank to clear it. See [reliability](reliability.md).
+and usage and marks the turn incomplete. All limits in this dialog are saved with the
+task, together with what it used so far, so a restart neither lifts them nor starts the
+count again. Reopen the dialog to change one or leave it blank to clear it. See
+[reliability](reliability.md).
 
 Pin a relative file path to retain its fresh contents. Drop a pin or a complete
 history group to remove it from the model context. **Shorten the conversation** uses the core's
@@ -348,6 +354,9 @@ validated summary workflow. Vision bytes are not included in text summaries; an 
 marker tells the next turn to ask for the image again when necessary.
 Compaction clears earlier file-read records and adds a notice requiring fresh
 `read_file` calls before editing existing files. Saved summaries do not grant edits.
+A row in the conversation says when a summary took the place of older messages, and opens
+to show it. The model writes the summary; which files were changed by edits, and which
+edits were not made, comes from Smok's own record.
 
 **Go back to a checkpoint**, in **Review → Changes**, lists the earlier checkpoints.
 Each says when it was made and which files changed; checkpoints made before Smok kept

@@ -132,6 +132,9 @@ export function turnActivity(
   } else if (latest?.type === 'text_delta') {
     phase = 'writing';
     label = 'Writing the answer';
+  } else if (latest?.type === 'model_started' && latest.data.purpose === 'compaction') {
+    phase = 'working';
+    label = 'Summing up the older messages';
   } else if (latest?.type === 'model_retry') {
     label = 'Asking the model again';
     detail = String(latest.data.message || '');
