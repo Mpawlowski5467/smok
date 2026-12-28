@@ -333,3 +333,39 @@ def test_streaming_hash_compares_large_files_without_relaxing_copy_limits(tmp_pa
     monkeypatch.setattr(lab, "MAX_BYTES", path.stat().st_size)
     (root / "second").write_text("over total")
     assert "signature" not in file_signature(root)
+
+
+@pytest.mark.parametrize("later,status", [(None, "passed"), ("changed", "stale")])
+async def test_a_turn_that_runs_out_of_steps_still_compares_its_checks(tmp_path, later, status):
+    (tmp_path / "source").write_text("ok")
+    turns = [command("grep -q ok source")]
+    turns.append(command("printf ok-changed > source" if later else "true"))
+    coder = agent(tmp_path, turns, approver=allow, max_iterations=2)
+    events = await run(coder, "grep -q ok source", "test -f never-run")
+    # What passed on the files as they are still counts; the turn itself did not finish.
+    assert events[-1].data["reason"] == "iteration_limit"
+    assert statuses(events) == [[status, "missing"]]
+
+
+async def test_a_turn_that_runs_out_of_time_still_compares_its_checks(tmp_path):
+    waiting = asyncio.Event()
+
+    async def approve(request):
+        if "sleepy" in str(request):
+            waiting.set()
+            await asyncio.Event().wait()
+        return True
+
+    turns = [command("true"), command("echo sleepy")]
+    coder = agent(tmp_path, turns, approver=approve, turn_timeout=3)
+    events = await run(coder, "true")
+    assert waiting.is_set() and events[-1].data["reason"] == "time_limit"
+    assert statuses(events) == [["passed"]]
+
+
+async def test_a_turn_that_ends_with_an_error_still_compares_its_checks(tmp_path):
+    from smok.models.base import ModelError
+
+    coder = agent(tmp_path, [command("true"), [ModelError("gone")]], approver=allow)
+    events = await run(coder, "true")
+    assert events[-1].data["reason"] == "error" and statuses(events) == [["passed"]]

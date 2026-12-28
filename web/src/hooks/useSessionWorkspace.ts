@@ -38,7 +38,9 @@ export function useSessionWorkspace(
   onError: (error: unknown) => void,
   /** `finishedNormally` is true only when this page saw the turn complete. */
   onIdle: (scope: SessionScope, finishedNormally: boolean) => void,
-  onComplete?: (scope: SessionScope) => void,
+  onComplete: (scope: SessionScope) => void,
+  /** The open task is connected, for the first time or again. */
+  onConnected: () => void,
 ) {
   const [selected, setSelected] = useState('');
   const [view, setView] = useState<SessionView>();
@@ -86,7 +88,7 @@ export function useSessionWorkspace(
   }, []);
   const active = useRef<SessionScope>({ id: '', revision: 0 });
   const alive = useRef(true);
-  const callbacks = useRef({ onError, onIdle, onComplete });
+  const callbacks = useRef({ onError, onIdle, onComplete, onConnected });
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -154,7 +156,7 @@ export function useSessionWorkspace(
   // Latest values for long-lived handlers, published before any handler can run.
   useLayoutEffect(() => {
     navigation.current = { selected, drafts, queued: queue };
-    callbacks.current = { onError, onIdle, onComplete };
+    callbacks.current = { onError, onIdle, onComplete, onConnected };
     navigateRef.current = navigate;
   });
   const select = useCallback(
@@ -244,6 +246,7 @@ export function useSessionWorkspace(
         if (!valid()) return;
         retry = 500;
         setConnection('Connected');
+        callbacks.current.onConnected();
       };
       socket.onmessage = ({ data }) => {
         if (!valid()) return;
@@ -302,7 +305,7 @@ export function useSessionWorkspace(
             event.data.reason === 'complete' &&
             !event.data.worker
           )
-            callbacks.current.onComplete?.(scope);
+            callbacks.current.onComplete(scope);
           if (!known && event.type === 'approval_pending')
             applyView(scope, (v) =>
               v

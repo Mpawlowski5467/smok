@@ -58,6 +58,8 @@ export async function liveSession(page: Page) {
   return {
     id,
     emit,
+    /** Break the connection, as when Smok restarts. The page connects again by itself. */
+    drop: () => channels.get(id)!.socket.close(),
     /** Say this about the chat now, and in every reply from here on. */
     keep(data: Record<string, any>) {
       kept = { ...kept, ...data };

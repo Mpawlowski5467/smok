@@ -24,6 +24,7 @@ from smok.gui.history import (
     inactive_journal,
     journal_view,
     session_projection,
+    task_name,
 )
 from smok.gui.lookup import search_sessions
 from smok.gui.task_state import needs_signature, receipt_facts, task_state
@@ -52,7 +53,8 @@ from smok.types import Event, Message, Text, messages_to_data
 from smok.usage import RunBudget
 from smok.workbench import Workbench
 
-PREVIEW_FORMAT = 2  # Change it with what a saved preview of a task holds.
+MAX_STEPS = 100  # that the page lets a person set for one message
+PREVIEW_FORMAT = 3  # Change it with what a saved preview of a task holds.
 
 
 def same_services(current, updated):
@@ -101,10 +103,12 @@ class Session:
                 policy=PermissionPolicy(settings),
                 checkpoints=Checkpoints(root),
                 journal=self.journal,
-                budget=RunBudget(),
+                budget=RunBudget(for_task=True),
             )
             if saved:
                 self.agent.restore(saved)
+                # The terminal has no upper limit, and the page could not save such a number.
+                self.agent.max_iterations = min(self.agent.max_iterations, MAX_STEPS)
                 self.agent.context.refresh_pins()
             if resume:
                 history = journal_view(root, resume)
@@ -184,9 +188,9 @@ class Session:
         self.last_event += 1
         if self.title == "New session":
             if event.type == "turn_started":
-                self.title = event.data.get("prompt", "New session")[:90]
+                self.title = task_name(event.data.get("prompt"))
             elif event.type == "council_started":
-                self.title = asked(event.data.get("task"))[:90] or self.title
+                self.title = task_name(asked(event.data.get("task")))
         if event.type == "turn_finished":
             self.verification["completion"] = event.data.get("reason")
         elif event.type == "error":
@@ -1274,7 +1278,7 @@ class Service:
         write_json(state_path(root, "settings.json"), ProjectSettings(source.root).data)
         state = {**view["state"], "last_checkpoint": None}
         session = self.open(root=root, state=state)
-        session.title = f"Branch · {source.title}"
+        session.title = task_name(f"Branch · {source.title}")
         session.emit(
             Event(
                 "branch_created",

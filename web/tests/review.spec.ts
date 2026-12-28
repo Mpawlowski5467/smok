@@ -794,3 +794,50 @@ test('a file written during the work is named once', async ({ page }) => {
   await expect(panel(page)).toContainText('Written');
   await expect(panel(page).locator('code').filter({ hasText: 'app.py' })).toHaveCount(1);
 });
+
+test('a summary that replaces older messages can be read', async ({ page }, testInfo) => {
+  const session = await liveSession(page);
+  session.start('Go on with the parser.');
+  // One that Smok looked into by itself, and left alone, says nothing.
+  session.emit('compaction_skipped', { reason: 'Too small.', automatic: true });
+  session.emit('compaction_started', { automatic: true, messages: 40 });
+  session.emit('model_started', { model: 'local/gui-test', purpose: 'compaction' });
+  await expect(page.locator('main')).toContainText('Summing up the older messages');
+  session.emit('compaction_finished', {
+    before_estimated_tokens: 52000,
+    after_estimated_tokens: 2100,
+    messages_removed: 40,
+    file_edits: { changed: ['parser.py', 'cli.py'], refused: ['README.md'], turned_down: ['b.py'] },
+    summary: {
+      goal: 'Rewrite the parser.',
+      files_touched: ['parser.py'],
+      decisions: ['The parser in `parser.py` reads quoted names.'],
+      open_todos: ['Bring README.md up to date'],
+      notes: ['Program record of file edits: {"changed": []}\nNo other file.', 'All tests passed.'],
+    },
+  });
+  session.emit('text_delta', { text: 'Now the README.' });
+  session.finish();
+  const row = page.locator('.summary-notice');
+  await expect(page.locator('.event-notice')).toHaveCount(1);
+  await expect(row.locator('summary')).toContainText(
+    'Made room: from here on the model has a summary of the older messages (52K → 2,100 tokens).',
+  );
+  await expect(row.getByText('Rewrite the parser.')).toBeHidden();
+  await row.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(row.getByText('Rewrite the parser.')).toBeVisible();
+  await expect(row).toContainText('Changed by edits: parser.py and cli.py.');
+  await expect(row).toContainText('Edits not made: README.md. Turned down by you: b.py.');
+  await expect(row.getByRole('listitem')).toHaveText([
+    'The parser in parser.py reads quoted names.',
+    'Bring README.md up to date',
+    'All tests passed.',
+  ]);
+  await expect(row).not.toContainText('Program record');
+  await page.screenshot({ path: testInfo.outputPath('summary.png'), animations: 'disabled' });
+
+  // A person who asked for one is told that there was nothing to do.
+  session.emit('compaction_skipped', { reason: 'Nothing older.', automatic: false });
+  await expect(page.locator('main')).toContainText('There is nothing older to sum up yet.');
+});

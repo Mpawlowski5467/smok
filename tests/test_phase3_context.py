@@ -13,16 +13,22 @@ from test_phase3_sessions import configured
 
 from smok.context import (
     COMPACTION_NOTICE,
+    MAX_SUMMARY,
+    RECORD_PREFIX,
     SUMMARY_PREFIX,
     SUMMARY_PROMPT,
     Context,
+    edit_record,
     groups,
     message_tokens,
+    validate_summary,
+    with_record,
 )
 from smok.images import Image
 from smok.journal import Journal
 from smok.loop import Agent
 from smok.models.base import ModelError
+from smok.permissions import TurnedDown
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
 from smok.types import Event, Message, Text, ToolCall, ToolResult
@@ -173,7 +179,8 @@ async def test_handoff_exports_editable_summary_without_mutating_history(tmp_pat
     before = list(agent.messages)
     events = [e async for e in agent.handoff()]
     path = Path(events[-1].data["path"])
-    assert json.loads(await asyncio.to_thread(path.read_text)) == SUMMARY
+    exported = json.loads(await asyncio.to_thread(path.read_text))
+    assert exported == with_record(SUMMARY, edit_record(before))
     assert (await asyncio.to_thread(path.stat)).st_mode & 0o777 == 0o600
     assert agent.messages == before and agent.usage.requests == 1
     assert next(e for e in events if e.type == "model_started").data["purpose"] == "handoff"
@@ -279,3 +286,109 @@ async def test_compaction_reports_the_same_image_aware_metric_as_context(tmp_pat
     assert events[-1].data["after_estimated_tokens"] == message_tokens(
         agent.messages, agent.config.chars_per_token
     )
+
+
+def edits(*rows):
+    """One edit for each (path, refused), with its result."""
+    messages = []
+    for number, (path, refused) in enumerate(rows):
+        arguments = json.dumps({"path": path, "old_text": "a", "new_text": "b"})
+        messages.append(Message("assistant", [ToolCall(f"e{number}", "edit_file", arguments)]))
+        messages.append(Message("user", [ToolResult(f"e{number}", "result", is_error=refused)]))
+    return messages
+
+
+def record(**files):
+    return {"changed": [], "refused": [], "turned_down": [], **files}
+
+
+@pytest.mark.parametrize("reason", ["", "Put it in b.py."])
+async def test_a_change_the_person_turned_down_is_not_left_to_do(tmp_path, reason):
+    agent = agent_with_history(
+        tmp_path,
+        [[call("write_file", {"path": "a.py", "content": "x"}), STOP], DONE, SUMMARIZED],
+        keep_recent=1,
+    )
+
+    async def no(_):
+        return TurnedDown(reason)
+
+    agent.approver = no
+    _ = [e async for e in agent.run("Write it")]
+    events = [e async for e in agent.compact()]
+    assert events[-1].data["file_edits"] == record(turned_down=["a.py"])
+    assert "The user turned the edit down" in agent.model.histories[-1][0].content[-1].text
+    assert events[-1].data["summary"]["open_todos"] == SUMMARY["open_todos"]
+
+
+def test_the_record_of_edits_goes_by_results_and_not_by_what_was_asked_for():
+    messages = edits(
+        ("a.py", False), ("b.py", True), ("./c.py", True), ("c.py", False), ("a.py", True)
+    )
+    messages += [
+        Message("assistant", [ToolCall("x", "edit_file", "not json")]),
+        Message("user", [ToolResult("x", "invalid arguments", is_error=True)]),
+        Message("assistant", [ToolCall("r", "read_file", '{"path":"README.md"}')]),
+        Message("user", [ToolResult("r", "text")]),
+        Message("assistant", [Text("I also updated README.md.")]),
+    ]
+    # An edit that was refused after one that was made leaves the file changed.
+    assert edit_record(messages) == record(changed=["c.py", "a.py"], refused=["b.py"])
+    assert edit_record([]) == record()
+
+
+def test_the_record_of_an_earlier_summary_is_taken_over():
+    first = with_record(SUMMARY, edit_record(edits(("a.py", False), ("b.py", True))))
+    assert first["notes"][0].startswith(RECORD_PREFIX) and first["notes"][1:] == SUMMARY["notes"]
+    kept = [Message("user", [Text(SUMMARY_PREFIX + json.dumps(first))])]
+    saved = edit_record(kept + edits(("b.py", False), ("d.py", True)))
+    assert saved == record(changed=["a.py", "b.py"], refused=["d.py"])
+    # There is one record only, also where the model copied the old one into its notes.
+    again = with_record(first, saved)
+    assert sum(note.startswith(RECORD_PREFIX) for note in again["notes"]) == 1
+    for broken in ("no json", '{"notes": 3}', json.dumps({"notes": [RECORD_PREFIX + "{"]})):
+        assert edit_record([Message("user", [Text(SUMMARY_PREFIX + broken)])])["changed"] == []
+
+
+def test_the_record_never_makes_a_summary_too_large():
+    many = edit_record(edits(*((f"{n}/" + "é" * 300, n % 2 == 0) for n in range(60))))
+    assert sum(map(len, many.values())) == 40
+    full = {**SUMMARY, "notes": ["n" * 180] * 50}
+    small = record(changed=["a.py"], refused=["b.py"])
+    assert with_record({**SUMMARY, "open_todos": ["Change b.py"]}, small)["open_todos"] == [
+        "Change b.py"
+    ]
+    for value, saved in (
+        (full, small),
+        (SUMMARY, many),
+        ({**SUMMARY, "goal": "g" * 9000}, many),
+    ):
+        validate_summary(json.dumps(with_record(value, saved), ensure_ascii=False))
+    assert with_record(full, small)["notes"][0].startswith(RECORD_PREFIX)
+    assert len(json.dumps(with_record({**SUMMARY, "goal": "g" * 9700}, small))) <= MAX_SUMMARY
+
+
+async def test_a_summary_carries_the_programs_own_record_of_edits(tmp_path):
+    agent = agent_with_history(tmp_path, [SUMMARIZED], keep_recent=2)
+    agent.messages[1:1] = edits(("api.py", True), ("done.py", False))
+    events = [e async for e in agent.compact()]
+    saved = record(changed=["done.py"], refused=["api.py"])
+    told = agent.model.histories[0][0].content[-1].text
+    assert 'Changed by edits: "done.py".' in told and 'NOT changed: "api.py".' in told
+    assert events[-1].data["file_edits"] == saved
+    summary = json.loads(agent.messages[0].content[0].text.removeprefix(SUMMARY_PREFIX))
+    assert summary == events[-1].data["summary"] and json.dumps(saved) in summary["notes"][0]
+    # What an edit certainly did not do is left to look at, whatever the model says about it.
+    assert summary["open_todos"] == [
+        "Run tests",
+        "No edit to api.py was made: see whether it still has to change.",
+    ]
+
+
+async def test_a_skipped_summary_says_whether_the_person_asked_for_it(tmp_path):
+    agent = agent_with_history(tmp_path, [])
+    agent.messages = []
+    for automatic in (False, True):
+        events = [e async for e in agent.compact(automatic=automatic)]
+        assert events[-1].type == "compaction_skipped"
+        assert events[-1].data["automatic"] is automatic

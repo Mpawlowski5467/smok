@@ -46,6 +46,7 @@ def receipt_facts(root, identifier):
         "changed": bool(report["changed_files"]),
         "undone": report.get("action") == "undo",
         "unmade": bool(report.get("unmade")),
+        "turned_down": bool(report.get("turned_down")),
         "checks": checks,
     }
 
@@ -67,6 +68,9 @@ def finished_state(facts, signature):
     if facts["unmade"] and not facts["changed"]:
         # It tried to change something and changed nothing: no check can make that done.
         return "interrupted"
+    if facts["turned_down"] and not facts["changed"]:
+        # The person knows it, but the model may have ended with "I will now change it".
+        return "declined"
     if states == {"passed"}:
         return "checked"
     if "stale" in states and not states & {"missing", "unanswered"}:

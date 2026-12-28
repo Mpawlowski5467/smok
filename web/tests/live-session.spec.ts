@@ -92,3 +92,19 @@ test('steps that were still on their way when everything was sent again show onc
   session.emit('idle', {}, 12);
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });
+
+test('a request that gets no answer says so until Smok is back', async ({ page }) => {
+  const session = await liveSession(page);
+  await page.route('**/api/sessions/*/actions', (route) => route.abort());
+  await page.getByRole('textbox', { name: 'Message Smok' }).fill('Are you there?');
+  await page.keyboard.press('Enter');
+  const notice = page.getByText(
+    'Smok does not answer. If it is restarting, try again in a moment.',
+  );
+  await expect(notice).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('TypeError');
+  // The message is not lost, and the notice goes once the page is connected again.
+  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveValue('Are you there?');
+  await session.drop();
+  await expect(notice).toHaveCount(0);
+});

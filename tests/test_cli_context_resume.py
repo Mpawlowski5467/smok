@@ -338,3 +338,21 @@ async def test_malformed_saved_metadata_fails_before_adapter_creation(tmp_path, 
     with pytest.raises(ValueError, match="Invalid saved context metadata"):
         await run(tmp_path, ["--resume", session])
     assert models == []
+
+
+async def test_a_resumed_session_keeps_its_step_limit_unless_one_is_given(tmp_path, models, capsys):
+    session = saved_session(tmp_path, {})
+    path = tmp_path / ".smok" / "sessions" / f"{session}.jsonl"
+
+    def saved():
+        return Journal.read(path)[1]["max_iterations"]
+
+    assert await run(tmp_path, ["--resume", session, "--max-iterations", "7"]) == 0
+    assert saved() == 7
+    assert await run(tmp_path, ["--resume", session]) == 0
+    assert saved() == 7
+    assert await run(tmp_path, ["--resume", session, "--max-iterations", "30"]) == 0
+    assert saved() is None
+    capsys.readouterr()
+    with pytest.raises((SystemExit, ValueError)):
+        await run(tmp_path, ["--max-iterations", "0"])

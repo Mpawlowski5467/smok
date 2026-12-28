@@ -146,7 +146,9 @@ def standing_results(report):
 
 def standing_result(report):
     """The earlier result a task still stands at, where its last message made none itself."""
-    own = report["changed_files"] or report.get("required_checks") or report.get("unmade")
+    own = any(
+        report.get(key) for key in ("changed_files", "required_checks", "unmade", "turned_down")
+    )
     rows = report.get("standing")
     return rows[-1] if rows and (report.get("action") == "undo" or not own) else None
 
@@ -201,6 +203,7 @@ def _load_report(root, identifier):
         or not isinstance(report.get("workers", []), list)
         or not isinstance(report.get("standing", []), list)
         or not _names(report.get("unmade", []))
+        or not _names(report.get("turned_down", []))
         or not isinstance(report.get("detail"), str)
         or (report.get("completion") is not None and not isinstance(report["completion"], str))
         or (report.get("task_id") is not None and not isinstance(report["task_id"], str))
@@ -392,12 +395,13 @@ class VerificationRecorder:
         self.root, self.action, self.writes = Path(root), action, writes
         self.standing = standing_results(after) if after else []
         # File changes under way by call ID, then the latest try for each file that failed.
-        self.tries, self.turned_down, self.failed_tries = {}, set(), {}
+        # The person turned down those in the last one.
+        self.tries, self.turned_down, self.failed_tries, self.refused_tries = {}, set(), {}, {}
         checkpoints = Checkpoints(self.root)
         self.before = {row["id"]: row for row in checkpoints.list()}
         self.calls, self.checks, self.workers = {}, [], {}
         self.worker_checks = {}
-        self.required_checks = []
+        self.required_checks, self.checks_reported = [], False
 
     def observe(self, event):
         """Record bounded event data only; snapshot/diff I/O happens after the action."""
@@ -410,7 +414,7 @@ class VerificationRecorder:
                 {"command": command, "status": "unavailable"} for command in data["required_checks"]
             ]
         elif event.type == "required_checks" and not data.get("retrying"):
-            self.required_checks = data["checks"]
+            self.required_checks, self.checks_reported = data["checks"], True
         elif event.type == "worker_started":
             self.workers[data["id"]] = {
                 "id": data["id"],
@@ -476,7 +480,7 @@ class VerificationRecorder:
         """Remember a file change that was refused, unless a later one to that file worked.
 
         A model can say that it made a change which was never written. The person who turned
-        one down knows that it was not made, so that is left out. One that nobody answered in
+        one down knows that it was not made, so that is kept apart. One that nobody answered in
         time stays, because nobody may have seen it.
         """
         identifier = data.get("id")
@@ -499,11 +503,13 @@ class VerificationRecorder:
         elif kind == "tool_result" and identifier in self.tries:
             name, args = self.tries.pop(identifier)
             self.failed_tries.pop(name, None)
-            if data.get("is_error") and identifier not in self.turned_down:
-                self.failed_tries[name] = args
+            self.refused_tries.pop(name, None)
+            if data.get("is_error"):
+                refused = identifier in self.turned_down
+                (self.refused_tries if refused else self.failed_tries)[name] = args
 
-    def _unmade(self):
-        """Files whose last change failed and that don't have the wanted text either way."""
+    def _missing(self, tries):
+        """Files of these tries that don't have the wanted text either way."""
 
         def there(name, args):
             path = self.root / name
@@ -520,7 +526,28 @@ class VerificationRecorder:
                 return False
             return new in text if new else old not in text
 
-        return [name for name, args in self.failed_tries.items() if not there(name, args)]
+        return [name for name, args in tries.items() if not there(name, args)][:MAX_UNMADE]
+
+    @staticmethod
+    def _last_seen(command, checks):
+        """How a required check stood when the person stopped the message before its end."""
+        row = next(
+            (r for r in reversed(checks) if r["command"] == command and r["source"] == "shell"),
+            None,
+        )
+        if row is None:
+            return "missing"
+        evidence = row.get("file_evidence", {})
+        return (
+            "failed"
+            if not row["ok"]
+            else "stale"
+            if evidence.get("stable") is False
+            # Compared with the files as they are now wherever it is shown.
+            else "passed"
+            if valid_signature(evidence)
+            else "unavailable"
+        )
 
     @staticmethod
     def _check(row, workspace, source=None):
@@ -602,14 +629,21 @@ class VerificationRecorder:
                     break
                 retained.add(i)
             checks = [checks[i] for i in sorted(retained)]
+        if self.required_checks and not self.checks_reported:
+            own = [row for row in checks if row["workspace"] == str(self.root)]
+            self.required_checks = [
+                {**item, "status": self._last_seen(item["command"], own)}
+                for item in self.required_checks
+            ]
         standing = _still_standing(self.standing, checkpoints.history)
-        unmade = self._unmade()[:MAX_UNMADE]
+        unmade, refused = self._missing(self.failed_tries), self._missing(self.refused_tries)
         return refresh_attribution(
             self.root,
             {
                 **empty_report(completion=completion),
                 **({"standing": standing} if standing else {}),
                 **({"unmade": unmade} if unmade else {}),
+                **({"turned_down": refused} if refused else {}),
                 "action": self.action,
                 "workspace": str(self.root),
                 "checkpoint": ids[-1] if ids else None,
