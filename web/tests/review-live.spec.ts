@@ -114,3 +114,46 @@ test('what to do instead reaches the model, and the step says it was not allowed
   // The new checkpoint, which every message gets, holds no change.
   expect(view.checkpoints.at(-1).changes || []).toEqual([]);
 });
+
+test('one part of a change can be tried without it, and nothing is written', async ({ page }) => {
+  await page.goto('/#token=browser-test');
+  await expect(page.locator('.session-row.selected')).toBeVisible();
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Message Smok' })
+    .fill('Apply the three-part tidy to notes.txt.');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  const ask = page.getByRole('region', { name: 'Permission requested' });
+  await ask.getByRole('button', { name: 'Accept all 3 edits', exact: true }).click();
+  const review = page.getByRole('complementary', { name: 'Review', exact: true });
+  const changed = review.getByRole('heading', { name: '1 file changed since your last message' });
+  await expect(changed).toBeVisible();
+
+  await review.getByText('Undo just one part', { exact: true }).click();
+  const show = review.getByRole('button', { name: 'Show me the result', exact: true });
+  await expect(show).toBeDisabled();
+  // The newest change comes first. It has one file, which needs no choosing.
+  await review.getByLabel('Which change?', { exact: true }).selectOption({ index: 1 });
+  await expect(review.getByRole('checkbox', { name: 'notes.txt', exact: true })).toBeChecked();
+  await review
+    .getByLabel('Command to run on the result (optional)', { exact: true })
+    .fill('head -n 3 notes.txt');
+  await show.click();
+  await expect(ask).toContainText('head -n 3 notes.txt');
+  await ask.getByRole('button', { name: 'Run it', exact: true }).click();
+  const proposal = review.getByRole('region', { name: 'What would change', exact: true });
+  await expect(proposal).toContainText('Your files are as they were.');
+  await expect(proposal.locator('.edit-lines .added')).toHaveCount(3);
+  await expect(proposal.locator('.edit-lines .added').first()).toContainText('note 3');
+  await proposal.getByText('head -n 3 notes.txt', { exact: true }).click();
+  await expect(proposal).toContainText('Passed');
+  await expect(proposal.locator('pre').last()).toContainText('note 3');
+  expect(await review.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+  // It was only a proposal: what the message changed is still there, and can be undone as before.
+  await expect(changed).toBeVisible();
+  await review.getByRole('button', { name: 'Undo latest changes…', exact: true }).click();
+  await review.getByRole('button', { name: 'Undo latest changes', exact: true }).click();
+  await expect(review.getByRole('heading', { name: 'Changes undone' })).toBeVisible();
+  await expect(proposal).toContainText('Out of date.');
+});

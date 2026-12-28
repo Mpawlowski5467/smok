@@ -17,7 +17,7 @@ it('gives a kept check the longest time the server allows', async () => {
   } as unknown as WorkbenchSnapshot;
   const launch = vi.fn().mockResolvedValue(undefined);
   const work = { snapshot, issue: '', refresh: vi.fn(), change: vi.fn() };
-  const actions = { sessionId: 's', blocked: '', launch, openExperiment: vi.fn() };
+  const actions = { sessionId: 's', blocked: '', launch };
   await act(async () =>
     root.render(
       <WorkContext value={work}>

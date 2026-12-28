@@ -36,20 +36,12 @@ class Mutation(Body):
     revision: int = Field(strict=True, ge=0)
 
 
-# What the app calls each experiment, also in the list of tasks.
-EXPERIMENTS = {
-    "hypotheses": "Test two explanations",
-    "undo": "Undo just one part",
-    "compare": "Check an earlier version",
-    "browser": "Try it in a browser",
-    "promise": "Try out a check",
-    "consumers": "Check what depends on this",
-    "failure": "Rehearse a failure",
-}
+# What the list of tasks calls each of these.
+TITLES = {"undo": "Undo just one part", "promise": "Run a kept check"}
 
 
-class Experiment(Body):
-    kind: Literal["compare", "hypotheses", "promise", "undo", "consumers", "failure", "browser"]
+class Check(Body):
+    kind: Literal["promise", "undo"]
     data: dict = Field(default_factory=dict)
     session_id: str = Field(min_length=1, max_length=80)
 
@@ -77,8 +69,8 @@ def now():
 
 
 class Runtime:
-    def __init__(self, service, origin):
-        self.service, self.origin = service, origin
+    def __init__(self, service):
+        self.service = service
         self.runs, self.tasks = {}, {}
         directory = state_path(service.root, "workbench", "runs")
         tasks = {task["id"]: task for task in service.workbench.snapshot()["tasks"]}
@@ -129,7 +121,7 @@ class Runtime:
 
     def save(self, run):
         if len(json.dumps(run).encode()) > MAX_RESULT:
-            raise ValueError("Experiment result exceeds the durable evidence limit.")
+            raise ValueError("The result exceeds the limit of what can be saved.")
         write_json(self.path(run["id"]), run)
 
     def view(self, identifier):
@@ -252,8 +244,12 @@ class Runtime:
         }
         try:
             self.save(run)
-            session.verification = empty_report(completion="running", after=session.verification)
-            save_report(session.root, session.id, session.verification)
+            # A partial undo is only a proposal, so the last result of the task still stands.
+            if kind != "undo":
+                session.verification = empty_report(
+                    completion="running", after=session.verification
+                )
+                save_report(session.root, session.id, session.verification)
         except BaseException:
             self.service.workbench.finish(identifier, {"completion": "error"})
             raise
@@ -295,14 +291,13 @@ class Runtime:
                     receipt["verification"] = {
                         key: evidence.get(key) for key in ("fingerprint", "command", "paths")
                     }
-                session.verification = receipt
-                operations = (
+                operations = [
                     (
                         "task completion",
                         lambda: self.service.workbench.finish(run["task_id"], receipt),
                     ),
                     (
-                        "experiment index",
+                        "run index",
                         lambda: self.service.workbench.mutate(
                             "record_experiment",
                             {
@@ -315,8 +310,12 @@ class Runtime:
                             },
                         ),
                     ),
-                    ("session receipt", lambda: save_report(session.root, session.id, receipt)),
-                )
+                ]
+                if run["kind"] != "undo":
+                    session.verification = receipt
+                    operations.append(
+                        ("session receipt", lambda: save_report(session.root, session.id, receipt))
+                    )
                 for label, operation in operations:
                     try:
                         operation()
@@ -357,7 +356,7 @@ class Runtime:
                         if isinstance(exc, TimeoutError)
                         else str(exc)[:2000]
                         if isinstance(exc, (ValueError, OSError))
-                        else "The experiment failed. Check the local server log."
+                        else "The run failed. Check the local server log."
                     ),
                 )
             finally:
@@ -400,8 +399,8 @@ class Runtime:
                 )
 
 
-def attach_workbench(app: FastAPI, service, origin):
-    runtime = service.workbench_runtime = Runtime(service, origin)
+def attach_workbench(app: FastAPI, service):
+    runtime = service.workbench_runtime = Runtime(service)
 
     @app.get("/api/workbench")
     async def snapshot():
@@ -413,14 +412,14 @@ def attach_workbench(app: FastAPI, service, origin):
         return await runtime.snapshot()
 
     @app.post("/api/workbench/run", status_code=202)
-    async def experiment(body: Experiment):
+    async def check(body: Check):
         service.person_is_here()
         async with service.operation_lock:
             service.require_idle()
             service.require_no_background_jobs()
             session = service.owned(body.session_id)
             if session.agent.tools.mode == "plan":
-                raise ValueError("Switch to Build mode before running an experiment.")
+                raise ValueError("Switch to Build mode before running this.")
             data = dict(body.data)
             promise_id = data.pop("promise_id", None)
             if promise_id:
@@ -435,33 +434,16 @@ def attach_workbench(app: FastAPI, service, origin):
                     or data.get("command") != promise["check"]
                 ):
                     raise ValueError("Choose an approved project promise with its unchanged check.")
-            if body.kind == "consumers":
-                selected = data.get("consumers")
-                registered = {row["id"]: row for row in service.workbench.snapshot()["consumers"]}
-                if not isinstance(selected, list) or not 1 <= len(selected) <= 5:
-                    raise ValueError("Choose one to five registered consumers.")
-                verified = []
-                for row in selected:
-                    saved = registered.get(row.get("id")) if isinstance(row, dict) else None
-                    if not saved or any(
-                        row.get(key) != saved[key] for key in ("name", "path", "check")
-                    ):
-                        raise ValueError(
-                            "Consumer settings changed. Refresh and select them again."
-                        )
-                    verified.append(saved)
-                data["consumers"] = verified
-            validate_request(body.kind, data, blocked_origins=(origin,))
+            validate_request(body.kind, data)
             lab = Lab(
                 session.root,
                 session.agent.tools.settings,
                 permission_mode=session.agent.policy.mode,
-                blocked_origins=(origin,),
             )
             run = runtime.begin(
                 session,
                 body.kind,
-                title=EXPERIMENTS[body.kind],
+                title=TITLES[body.kind],
                 promise_id=promise_id,
                 command=data.get("command"),
             )

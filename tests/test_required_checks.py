@@ -263,7 +263,7 @@ def test_streaming_hash_compares_large_files_without_relaxing_copy_limits(tmp_pa
         output.seek(-1, 2)
         output.write(b"1")
     assert file_signature(root)["signature"] != first
-    with pytest.raises(ValueError, match="Experiment copy exceeds"):
+    with pytest.raises(ValueError, match="The copy exceeds"):
         lab._capture(root, target)
     assert not (target / "trace").exists()
     monkeypatch.setattr(lab, "MAX_BYTES", path.stat().st_size)

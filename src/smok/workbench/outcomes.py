@@ -7,9 +7,9 @@ UNSUCCESSFUL = {"denied", "unanswered", "timed_out", "failed", "cancelled", "inc
 def outcome(kind, result):
     """Classify a lab receipt without treating a returned object as success.
 
-    A nonzero exit can be a valid measured prediction or controlled failure.
-    Deliberately broken promise fixtures are sensitivity evidence, not the baseline.
     Only a promise with a stable source fingerprint can claim verification.
+    Results saved by kinds that Smok no longer runs are still read: there, a nonzero exit
+    can be a measured prediction, a rehearsed failure or a version broken on purpose.
     """
     if not isinstance(result, dict):
         return "inconclusive"

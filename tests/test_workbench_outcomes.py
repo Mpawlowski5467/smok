@@ -20,19 +20,6 @@ from smok.workbench.outcomes import outcome
         ("promise", {"command": "printf check"}, False, "denied"),
         ("promise", {"command": "exit 17"}, True, "failed"),
         ("promise", {"command": "sleep 3", "timeout_seconds": 1}, True, "timed_out"),
-        ("compare", {"command": "printf measured", "variants": [{}, {}]}, True, "measured"),
-        (
-            "hypotheses",
-            {
-                "command": "printf ambiguous",
-                "hypotheses": [
-                    {"title": "A", "expect": {"exit_code": 0}},
-                    {"title": "B", "expect": {"exit_code": 0}},
-                ],
-            },
-            True,
-            "inconclusive",
-        ),
         ("promise", {"command": "cat value.txt"}, True, "verified"),
     ],
 )
@@ -125,7 +112,7 @@ def test_failed_tool_cannot_make_task_complete_even_without_verification_checks(
     workbench.close()
 
 
-def test_expected_nonzero_measurements_are_not_general_verification():
+def test_saved_results_of_removed_experiments_are_not_general_verification():
     failure = {"status": "failed", "exit_code": 23}
     assert outcome("failure", {"status": "passed", "result": failure}) == "measured"
     assert outcome("compare", {"status": "measured", "runs": [failure]}) == "measured"

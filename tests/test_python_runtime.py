@@ -257,21 +257,7 @@ async def test_lab_copy_and_background_job_use_origin_project_environment(tmp_pa
     await runtime.enable(tmp_path)
     (tmp_path / "source.txt").write_text("fixture")
     code = "import sys; print(sys.prefix)"
-    result = await Lab(tmp_path).run(
-        "hypotheses",
-        {
-            "command": command(code),
-            "hypotheses": [
-                {
-                    "title": "Project Python",
-                    "expect": {"exit_code": 0, "contains": str(tmp_path / ".venv")},
-                },
-                {"title": "Wrong runtime", "expect": {"exit_code": 1}},
-            ],
-        },
-        allow,
-    )
-    assert result["status"] == "measured"
+    result = await Lab(tmp_path).run("promise", {"command": command(code)}, allow)
     assert result["result"]["ok"]
     assert str(tmp_path / ".venv") in result["result"]["output"]
     registry = ToolRegistry(Workspace(tmp_path))

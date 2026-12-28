@@ -154,7 +154,6 @@ export type WorkbenchSnapshot = {
     stale?: boolean;
     receipt?: Data;
   }[];
-  consumers: { id: string; name: string; path: string; check: string }[];
   annotations: { id: string; text: string; kind: string; task_id?: string; path?: string }[];
   outcomes: {
     id: string;

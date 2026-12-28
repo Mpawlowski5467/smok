@@ -10,7 +10,7 @@ from smok.gui.workbench import Runtime
 
 def setup(root):
     service = Service(root, model="local/gui-test", factory=Model)
-    runtime = service.workbench_runtime = Runtime(service, "http://127.0.0.1:8765")
+    runtime = service.workbench_runtime = Runtime(service)
     session = service.open()
     return service, runtime, session
 

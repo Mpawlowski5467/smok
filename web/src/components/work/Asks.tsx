@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import type { WorkbenchRun, WorkbenchSnapshot } from '@/lib/api';
-import { runName, runPage, runState, running, successful } from '@/lib/work';
+import { runName, runState, running, successful } from '@/lib/work';
 import type { Attention } from '@/hooks/useAttention';
 import { useStep, useWork } from '@/hooks/useProjectWork';
 import { Button } from '../ui/button';
-import type { WorkTarget } from './WorkPage';
 import '../review.css';
 import './work.css';
 
@@ -68,7 +67,7 @@ export function QuestionCard({
   );
 }
 
-/** Something of this chat that runs, or has just finished, on a page that isn't open. */
+/** Something of this chat that runs, or has just finished, in a place that isn't open. */
 export function RunNotice({
   run,
   name,
@@ -78,7 +77,7 @@ export function RunNotice({
   run: WorkbenchRun;
   /** What it was for, if that says more than what kind it is. */
   name?: string;
-  onOpen: (target: WorkTarget) => void;
+  onOpen: () => void;
   onHide: () => void;
 }) {
   const active = running(run);
@@ -88,11 +87,7 @@ export function RunNotice({
         <strong>{name || runName(run)}</strong> {runState(run.status)}
         {active ? '…' : successful(run.status) || run.status === 'measured' ? '' : '. Have a look.'}
       </span>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => onOpen({ page: runPage(run), id: run.id })}
-      >
+      <Button size="sm" variant="outline" onClick={onOpen}>
         {active ? 'Watch it' : 'See the result'}
       </Button>
       {!active && (

@@ -49,7 +49,6 @@ const snapshot: WorkbenchSnapshot = {
   tasks: [task],
   decisions: [],
   promises: [],
-  consumers: [],
   annotations: [],
   outcomes: [],
   experiments: [],

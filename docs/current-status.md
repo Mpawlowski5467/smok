@@ -37,6 +37,12 @@ merged by hand and the interface is built again.
   Claude Code** in Settings): the other app worked under its own rules, so Smok's approvals,
   checkpoints, budgets and required checks did not apply to it. Opening that app in the same
   folder does the same. Their models still work in every Smok task, with your sign-in.
+- **Run an experiment**: a page with seven kinds of trial, from testing two explanations to
+  clicking through your app in a browser. You can ask for such a trial in a normal message,
+  where approvals, checkpoints and checks apply. **Undo just one part** moved to **Review →
+  Changes**, and **Review → Checks** still runs the checks a project keeps. The optional
+  `browser` package is gone too; a browser over MCP still works. Results saved earlier stay
+  in `.smok/workbench`, without a page of their own.
 
 ## Notifications for waiting approvals — 27 December 2026
 

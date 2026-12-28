@@ -26,7 +26,6 @@ COLLECTIONS = (
     "tasks",
     "decisions",
     "promises",
-    "consumers",
     "annotations",
     "outcomes",
     "experiments",
@@ -395,21 +394,6 @@ class Workbench:
                     if type(data["approved"]) is not bool:
                         raise ValueError("Promise approval must be a checkbox value.")
                     item["approved"] = data["approved"]
-            elif operation in {"add_consumer", "update_consumer"}:
-                _fields(
-                    data,
-                    {"id", "name", "path", "check"},
-                    {"name", "path", "check"} if operation == "add_consumer" else {"id"},
-                )
-                item = (
-                    _append(state, "consumers", {})
-                    if operation == "add_consumer"
-                    else _item(state, "consumers", data["id"])
-                )
-                for key in ("name", "path", "check"):
-                    if key in data:
-                        item[key] = _text(data[key], "Consumer " + key)
-                allowed_path(self.root, item["path"], directory=True)
             elif operation == "add_annotation":
                 _fields(data, {"text", "kind", "task_id", "path"}, {"text"})
                 kind = data.get("kind", "note")
@@ -448,13 +432,13 @@ class Workbench:
                     not isinstance(data["result"], dict)
                     or len(json.dumps(data["result"])) > 250_000
                 ):
-                    raise ValueError("Experiment result must be a bounded object.")
+                    raise ValueError("The result must be a bounded object.")
                 _append(
                     state,
                     "experiments",
                     {
-                        "kind": _text(data["kind"], "Experiment kind", 80),
-                        "title": _text(data.get("title", data["kind"]), "Experiment title", 1000),
+                        "kind": _text(data["kind"], "Run kind", 80),
+                        "title": _text(data.get("title", data["kind"]), "Run title", 1000),
                         "result": copy.deepcopy(data["result"]),
                     },
                 )

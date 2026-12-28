@@ -1,14 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import { showPart } from './frame';
 
-type StartItem =
-  | 'Add an image'
-  | 'Mention a file'
-  | 'Compare two models'
-  | 'Get a second opinion'
-  | 'Run an experiment';
+type StartItem = 'Add an image' | 'Mention a file' | 'Compare two models' | 'Get a second opinion';
 
-/** The page over the conversation: a comparison, an experiment, the plans and so on. */
+/** The page over the conversation: a comparison, a second opinion, the plans and so on. */
 export const workPage = (page: Page) => page.locator('.work-page');
 
 /** Picks one entry of the + beside the message, and returns the page it opens, if any. */

@@ -161,7 +161,7 @@ def create_app(
 
     from smok.gui.workbench import attach_workbench
 
-    attach_workbench(app, service, origin)
+    attach_workbench(app, service)
 
     from smok.gui.git_steps import attach_git_steps
 

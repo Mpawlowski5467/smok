@@ -91,44 +91,6 @@ Accounts and keys**. Migration verifies stored values before clearing the local 
 file. After opting in, unavailable or locked OS storage causes an error; there is no
 plaintext fallback. Environment-only credentials remain supported.
 
-## Optional browser lab
-
-The browser experiment requires the optional Python Playwright package
-and its matching Chromium installation. In a source checkout:
-
-```sh
-uv sync --locked --dev --extra browser
-uv run --extra browser python -m playwright install chromium
-uv run --extra browser smok --gui -C /path/to/project
-```
-
-Chromium is a separate local download; normal Smok setup does not install it or
-start your project server. Start the local application, choose **+ → Run an experiment →
-Try it in a browser**, and enter its loopback URL and explicit actions. See the
-[browser journey limits](gui.md#browser-journeys).
-Packaged builds without Playwright cannot gain it by installing a package into an
-unrelated Python environment; use a source launch or a build that includes the
-`browser` extra. A native build that includes Playwright still needs its matching
-Chromium cache on the computer where it runs.
-
-For a native build with browser support, include the extra during both environment
-setup and packaging: `uv sync --locked --dev --group desktop --extra browser`, then
-`uv run --group desktop --extra browser python scripts/build_desktop.py`. Install
-the matching Chromium version with `uv run --extra browser python -m playwright
-install chromium` separately; the app bundle does not contain that browser cache.
-
-The optional live regression check uses disposable local HTTP fixtures and no
-model inference. It verifies actions, separate contexts, screenshots, output
-comparison, blocked cross-origin resources and redirects, and fixture cleanup:
-
-```sh
-SMOK_TEST_BROWSER=1 uv run --extra browser pytest -q tests/test_workbench_browser.py
-```
-
-Without `SMOK_TEST_BROWSER=1`, the live Chromium case is skipped; URL validation,
-permission and export tests still run. The download and live case are kept separate
-from ordinary deterministic checks.
-
 ## Verify a local build
 
 After running the Python and browser tests, build and inspect the distributions:
@@ -184,8 +146,8 @@ site packages; Smok preserves incompatible or incomplete environments and report
 why they cannot be selected. Install the project's dependencies into this environment
 as usual.
 
-After selection, host shell commands, hooks, background jobs, experiments,
-and workers use its `bin` directory first on PATH. Branches and disposable experiments
+After selection, host shell commands, hooks, background jobs, kept checks,
+and workers use its `bin` directory first on PATH. Branches and the disposable copies
 reuse the originating project's environment. Python's inherited `PYTHONHOME` and
 `PYTHONPATH` are omitted in this explicit mode. Docker and explicit language-server
 configuration keep their existing behavior. This is dependency isolation, not an OS

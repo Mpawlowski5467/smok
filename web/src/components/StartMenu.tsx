@@ -1,4 +1,4 @@
-import { AtSign, Columns2, FlaskConical, ImagePlus, MessagesSquare, Plus } from 'lucide-react';
+import { AtSign, Columns2, ImagePlus, MessagesSquare, Plus } from 'lucide-react';
 import { Menu } from './Menu';
 import type { WorkPageName } from './work/WorkPage';
 
@@ -55,13 +55,6 @@ export function StartMenu({
           title: 'Get a second opinion',
           note: 'Ask another model without changing files',
           run: () => onOpen('opinion'),
-        },
-        {
-          id: 'experiment',
-          icon: <FlaskConical size={18} />,
-          title: 'Run an experiment',
-          note: 'Test two explanations, or undo just one part',
-          run: () => onOpen('experiment'),
         },
       ]}
     />

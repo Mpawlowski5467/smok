@@ -95,7 +95,7 @@ function TaskRow({
         }
       >
         {Object.entries(taskStates)
-          // "Checked" is earned by a check that passed, and a few states only an experiment has.
+          // "Checked" is earned by a check that passed, and a few states only a run has.
           .filter(
             ([status]) =>
               status === task.status ||

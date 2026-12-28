@@ -1,4 +1,4 @@
-"""Durable, local project work and explicitly reviewed experiment evidence."""
+"""Durable, local project work and the evidence of its checks."""
 
 from smok.workbench.store import Workbench
 

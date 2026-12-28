@@ -81,11 +81,11 @@ import { useVerification } from './hooks/useVerification';
 import { useProjectWork, useRunNotice, WorkContext } from './hooks/useProjectWork';
 import { openTaskState, taskMark, taskNote, type TaskState } from './lib/task-state';
 import { allTools, type ToolChoice } from './lib/tools';
-import { running, runState } from './lib/work';
+import { running, runPlace, runState } from './lib/work';
 import type { ModelChoice } from './components/ModelPicker';
 import type { PaletteCommand } from './components/CommandPalette';
 import type { SettingsSection } from './components/SettingsPage';
-import { api, type Data, type SessionView } from './lib/api';
+import { api, type Data, type SessionView, type WorkbenchRun } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
 import { recordedChecks, requiredChecks } from './lib/required-checks';
 import { gaveAnswer, lastUserPrompt } from './lib/turns';
@@ -912,10 +912,12 @@ function WorkspaceApp() {
   /** Nothing has been asked in this task yet. */
   const fresh = !!view && !activeEvents && !comparisonShown && !view.busy;
   const laterRows = useMemo(() => laterSteps(events), [events]);
+  /** Changes when files were changed or taken back, which can be too quick to be seen as busy. */
+  const fileMoment = checkpointRows.map((item) => `${item.id}${item.undone ? 'u' : ''}`).join();
   const verification = useVerification(
     view && !selecting && (!fresh || reviewOpen) ? selected : '',
     !!view?.busy,
-    checkpointRows.map((item) => `${item.id}${item.undone ? 'u' : ''}`).join(),
+    fileMoment,
   );
   const trash = useTrash({
     onChanged: sessionChanged,
@@ -925,14 +927,14 @@ function WorkspaceApp() {
   const projectWork = useProjectWork(
     workspaceReady,
     !!workTarget || (reviewOpen && reviewTab === 'checks'),
-    `${selected}:${!!view?.busy}`,
+    `${selected}:${!!view?.busy}:${fileMoment}`,
   );
   const { snapshot, refresh: refreshWork } = projectWork;
   const {
     run: runNews,
     follow: followRun,
     dismiss: dismissRun,
-  } = useRunNotice(snapshot, selected, workTarget?.page);
+  } = useRunNotice(snapshot, selected, workTarget?.page, reviewOpen ? reviewTab : undefined);
   const launch = useCallback(
     async (path: string, data: Data) => {
       const scope = capture();
@@ -1097,7 +1099,6 @@ function WorkspaceApp() {
       },
       workCommand('compare', 'Compare two models', 'council candidates versions'),
       workCommand('opinion', 'Get a second opinion', 'oracle consult ask another model'),
-      workCommand('experiment', 'Run an experiment', 'lab hypothesis undo browser test'),
       workCommand('tasks', 'Plans and notes', 'open tasks decisions memory scope'),
       {
         id: 'review',
@@ -1289,9 +1290,15 @@ function WorkspaceApp() {
     if (tab === 'conversation' || settingsSection) closePage();
     setReviewChoice(tab === 'review' ? true : undefined);
   };
-  const showChanges = () => {
-    setReviewTab('changes');
+  const showReview = (tab: ReviewTab) => {
+    setReviewTab(tab);
     setReviewChoice(true);
+  };
+  const showChanges = () => showReview('changes');
+  const showRun = (run: WorkbenchRun) => {
+    const place = runPlace(run);
+    if (place === 'opinion') openWork({ page: place });
+    else showReview(place);
   };
   // Shown where the person is: above the message box, or on the page that is open.
   const asks = (
@@ -1561,7 +1568,7 @@ function WorkspaceApp() {
               <RunNotice
                 run={runNews}
                 name={snapshot?.promises.find((item) => item.id === runNews.promise_id)?.title}
-                onOpen={openWork}
+                onOpen={() => showRun(runNews)}
                 onHide={() => dismissRun(runNews.id)}
               />
             )}
@@ -1801,15 +1808,14 @@ function WorkspaceApp() {
             project={{
               sessionId: selected,
               blocked: !view?.owned
-                ? 'Continue this task here to run a check.'
+                ? 'Continue this task here first.'
                 : !idle
-                  ? 'Checks can run when nothing else is running in this task.'
+                  ? 'Wait until nothing else is running in this task.'
                   : !build
-                    ? 'Switch to Build to run a check.'
+                    ? 'Switch to Build first.'
                     : '',
               launch: (kind, data) =>
                 launch('/workbench/run', { kind, data, session_id: selected }),
-              openExperiment: (id) => openWork({ page: 'experiment', id }),
             }}
             context={
               <ReviewContext

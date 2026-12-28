@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_gui import ORIGIN, Model, login, setup, wait_for
 
+from smok.checkpoints import Checkpoints
 from smok.gui.workbench import Runtime
 from smok.state import state_path, write_json
 from smok.types import Event, Text
@@ -132,7 +133,7 @@ def test_promise_result_survives_restart_and_becomes_stale(workbench):
     assert result["status"] == "verified" and result["result"]["status"] == "passed"
     current = client.get("/api/workbench").json()
     # The list of tasks calls it what the app calls it.
-    assert [task["title"] for task in current["tasks"]] == ["Try out a check"]
+    assert [task["title"] for task in current["tasks"]] == ["Run a kept check"]
     assert current["promises"][0]["stale"] is False
     assert current["tasks"][-1]["status"] == "verified"
     dependency = service.workbench.mutate(
@@ -147,7 +148,7 @@ def test_promise_result_survives_restart_and_becomes_stale(workbench):
         service.workbench.start(session, "prompt", {"task_id": dependency["id"]})
     assert service.workbench.start(session, "prompt", {"task_id": result["task_id"]})
     service.workbench.finish(result["task_id"], {"completion": "cancelled"})
-    restored = Runtime(service, ORIGIN)
+    restored = Runtime(service)
     assert restored.view(started["id"])["result"] == result["result"]
     assert not restored.view(started["id"])["owned"]
 
@@ -166,7 +167,7 @@ class Consultation:
                 "tool_call", {"name": "run_shell", "arguments": '{"command":"touch leaked"}'}
             )
         else:
-            yield Event("text_delta", {"text": "Try a bounded experiment."})
+            yield Event("text_delta", {"text": "Try a bounded check."})
         yield Event("usage", {"input_tokens": 10, "output_tokens": 8})
         yield Event("stop", {"reason": "stop"})
 
@@ -235,33 +236,64 @@ def test_a_packet_for_one_task_leaves_the_others_out(workbench):
 def test_persisted_interruption_is_reviewable_without_replay(workbench):
     service, client, session = workbench
     runtime = service.workbench_runtime
-    run = runtime.begin(service.owned(session), "failure")
-    observer = Runtime(service, ORIGIN)
+    run = runtime.begin(service.owned(session), "promise")
+    observer = Runtime(service)
     assert observer.view(run["id"])["status"] == "running"
     service.workbench.close()
     service.workbench.recover()
     assert observer.view(run["id"])["status"] == "interrupted"
-    recovered = Runtime(service, ORIGIN)
+    recovered = Runtime(service)
     assert recovered.view(run["id"])["status"] == "interrupted"
     raw = json.loads(state_path(service.root, "workbench", "runs", run["id"] + ".json").read_text())
     assert raw["status"] == "interrupted"
     assert not recovered.tasks
 
 
-def test_experiments_respect_plan_and_registered_consumers(workbench):
+def test_a_partial_undo_is_a_proposal_that_leaves_the_last_result_alone(workbench):
+    service, client, session = workbench
+    checkpoints = Checkpoints(service.root)
+    checkpoints.begin()
+    (service.root / "value.txt").write_text("better\n")
+    checkpoints.finish()
+    before = service.owned(session).verification = {
+        **service.owned(session).verification,
+        "changed_files": ["value.txt"],
+        "completion": "complete",
+    }
+    data = {"checkpoint": 1, "paths": ["value.txt"]}
+    body = {"session_id": session, "kind": "undo", "data": data}
+    started = client.post("/api/workbench/run", json=body)
+    assert started.status_code == 202, started.text
+    run = wait_run(client, started.json()["id"])
+    assert run["status"] == "preview" and "+good" in run["result"]["patch"]
+    assert (service.root / "value.txt").read_text() == "better\n"
+    assert service.owned(session).verification == before
+    task = client.get("/api/workbench").json()["tasks"][-1]
+    assert (task["title"], task["status"]) == ("Undo just one part", "preview")
+
+
+def test_a_run_needs_build_mode_and_one_of_the_kinds_that_are_left(workbench):
     service, client, session = workbench
     service.owned(session).agent.set_mode("plan")
     body = {"session_id": session, "kind": "promise", "data": {"command": "cat value.txt"}}
     assert client.post("/api/workbench/run", json=body).status_code == 409
     service.owned(session).agent.set_mode("build")
-    body.update(
-        kind="consumers",
-        data={"consumers": [{"id": "unknown", "name": "project", "path": ".", "check": "true"}]},
-    )
-    assert client.post("/api/workbench/run", json=body).status_code == 409
-    body.update(kind="browser", data={"url": ORIGIN})
-    assert client.post("/api/workbench/run", json=body).status_code == 409
+    for kind in ("compare", "hypotheses", "consumers", "failure", "browser"):
+        answer = client.post("/api/workbench/run", json={**body, "kind": kind})
+        assert answer.status_code == 422
     assert not service.workbench_runtime.runs
+
+
+def test_a_saved_run_of_a_removed_experiment_stays_readable(workbench):
+    service, client, session = workbench
+    run = service.workbench_runtime.begin(service.owned(session), "hypotheses")
+    service.workbench.finish(run["task_id"], {"completion": "measured"})
+    result = {"status": "measured", "supported_prediction": 0}
+    path = state_path(service.root, "workbench", "runs", run["id"] + ".json")
+    write_json(path, {**run, "status": "measured", "result": result})
+    service.workbench_runtime = Runtime(service)
+    assert service.workbench_runtime.view(run["id"])["result"] == result
+    assert client.get("/api/workbench").status_code == 200
 
 
 def test_second_opinion_comes_from_the_chosen_model_only_this_time(tmp_path):

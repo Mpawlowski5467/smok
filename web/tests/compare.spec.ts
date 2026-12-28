@@ -337,11 +337,7 @@ for (const width of [1360, 1000, 800, 390])
       });
       expect(found, name).toEqual({ small: [], wide: 0, outside: 0, covered: 0 });
     };
-    for (const name of [
-      'Compare two models',
-      'Get a second opinion',
-      'Run an experiment',
-    ] as const) {
+    for (const name of ['Compare two models', 'Get a second opinion'] as const) {
       await startFrom(page, name);
       await check(name);
       if (width > 1200) {

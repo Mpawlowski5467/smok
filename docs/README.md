@@ -10,7 +10,7 @@
 | --- | --- |
 | [Setup and troubleshooting](setup.md) | First task, diagnostics, model discovery, common fixes, and local release checks. |
 | [Model connections](connections.md) | API providers, native Codex and Claude Code sign-in, model discovery, and billing boundaries. |
-| [Tasks, comparisons and experiments](workbench.md) | What used to be the Workbench: durable tasks and questions, comparing models, experiments, browser evidence and kept checks. |
+| [Tasks, comparisons and kept checks](workbench.md) | What used to be the Workbench: durable tasks and questions, comparing models, second opinions, partial undo and kept checks. |
 | [Provider capability evidence](provider-capabilities.md) | Implemented routes, tested behavior, and live validation still needed. |
 | [CLI and configuration](cli.md) | Commands, providers, permissions, context, budgets, sessions, tools, and undo. |
 | [Browser and desktop](gui.md) | Launching the app, approvals, models/keys, images, and native builds. |

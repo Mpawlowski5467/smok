@@ -153,7 +153,7 @@ export function Workflows({
           </p>
         )}
         <p className="muted">
-          Comparing models, second opinions and experiments are under the + beside the message.
+          Comparing models and second opinions are under the + beside the message.
         </p>
       </div>
       <div className="dialog-footer">

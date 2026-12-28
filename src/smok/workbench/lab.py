@@ -1,4 +1,4 @@
-"""Bounded, explicitly approved experiments in disposable workspace copies.
+"""Kept checks and partial undo, each run in a disposable copy of the workspace.
 
 Copies prevent accidental edits by the lab itself. Approved host commands retain
 the user's host permissions; use the existing Docker backend for shell isolation.
@@ -11,8 +11,6 @@ import json
 import os
 import platform
 import re
-import shlex
-import shutil
 import stat
 import subprocess
 import sys
@@ -25,7 +23,6 @@ from smok.permissions import PermissionPolicy, Unanswered
 from smok.python_runtime import command_environment, inherit_runtime, runtime_context
 from smok.secrets import secret_file
 from smok.settings import ProjectSettings
-from smok.state import state_path
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
 from smok.types import ToolCall
@@ -69,9 +66,9 @@ def _path(root, value):
         if item == root:
             break
         if item.is_symlink():
-            raise ValueError("Experiment paths must not contain symlinks.")
+            raise ValueError("Workspace paths must not contain symlinks.")
     if not path.resolve().is_relative_to(root.resolve()):
-        raise ValueError("Experiment path escapes the workspace.")
+        raise ValueError("Path escapes the workspace.")
     return path
 
 
@@ -95,9 +92,9 @@ def _git(root, args, data=None, *, check=True):
             timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ValueError("Experiment Git operation failed; check Git installation.") from exc
+        raise ValueError("A Git command failed; check your Git installation.") from exc
     if len(result.stdout) > 2 * MAX_PATCH:
-        raise ValueError("Experiment Git output exceeds its limit.")
+        raise ValueError("The output of Git exceeds its limit.")
     if check and result.returncode:
         raise ValueError(result.stderr.decode(errors="replace")[:2000] or "Git operation failed.")
     return result
@@ -143,7 +140,7 @@ def _files(root):
                     ]
                     names.update((path / name).relative_to(root).as_posix() for name in files)
                     if len(names) + len(pending) > MAX_FILES:
-                        raise ValueError("Experiment exceeds 5,000 files; narrow the workspace.")
+                        raise ValueError("The workspace exceeds 5,000 files; narrow it.")
                 continue
         # Git can omit an unreadable directory but still exit successfully.
         if result.stderr:
@@ -158,7 +155,7 @@ def _files(root):
                 continue
             names.add(name)
             if len(names) > MAX_FILES:
-                raise ValueError("Experiment exceeds 5,000 files; narrow the workspace.")
+                raise ValueError("The workspace exceeds 5,000 files; narrow it.")
             path = root / name
             if _excluded(name) or path.is_symlink() or not path.is_dir():
                 continue
@@ -198,10 +195,10 @@ def _read_regular(root, name, *, copy, total):
         with os.fdopen(descriptor, "rb") as stream:
             before = os.fstat(stream.fileno())
             if not stat.S_ISREG(before.st_mode):
-                raise ValueError("Experiment copies accept regular files only.")
+                raise ValueError("Only regular files can be copied.")
             if copy:
                 if before.st_size > MAX_COPY_FILE or total + before.st_size > MAX_COPY_BYTES:
-                    raise ValueError("Experiment copy exceeds 8 MiB per file or 64 MiB total.")
+                    raise ValueError("The copy exceeds 8 MiB per file or 64 MiB total.")
             elif before.st_size > MAX_FILE or total + before.st_size > MAX_BYTES:
                 raise ValueError("Source scan exceeds 64 MiB per file or 256 MiB total.")
             remaining = before.st_size
@@ -260,9 +257,7 @@ def _capture(root, destination=None, paths=None):
                 root, name, copy=destination is not None, total=total
             )
         except OSError as exc:
-            raise ValueError(
-                "Source changed or became unreadable during the experiment copy."
-            ) from exc
+            raise ValueError("Source changed or became unreadable while it was read.") from exc
         total += size
         manifest[name] = {"sha256": digest, "mode": mode}
         if destination is not None:
@@ -347,110 +342,25 @@ def _command(data):
     return command, timeout
 
 
-def validate_request(kind, data, *, blocked_origins=()):
+def validate_request(kind, data):
     """Reject malformed request data before creating a run or requesting approval."""
     if not isinstance(data, dict):
-        raise ValueError("Experiment data must be an object.")
-    if kind == "browser":
-        from smok.workbench.browser import validate
-
-        validate(data, blocked_origins)
-        return
-    if kind in {"compare", "hypotheses", "promise"}:
+        raise ValueError("The request data must be an object.")
+    if kind == "promise":
         _command(data)
     elif kind == "undo":
         if type(data.get("checkpoint")) is not int or data["checkpoint"] < 1:
             raise ValueError("Choose a positive checkpoint ID.")
         if data.get("command"):
             _command(data)
-    elif kind == "failure":
-        if data.get("scenario", "failed_command") not in {
-            "failed_command",
-            "interrupted_process",
-            "server_exit",
-        }:
-            raise ValueError("Choose failed_command, interrupted_process or server_exit.")
-    elif kind != "consumers":
-        raise ValueError("Unknown workbench experiment.")
-    if kind == "undo" or (kind == "promise" and "paths" in data):
+    else:
+        raise ValueError("Unknown workbench action.")
+    if kind == "undo" or "paths" in data:
         paths = data.get("paths")
         if not isinstance(paths, list) or not 1 <= len(paths) <= 100:
             raise ValueError("Choose 1–100 relative paths.")
         for path in paths:
             _relative(path)
-    patches = [data[key] for key in ("patch", "broken_patch") if key in data]
-    if kind == "compare":
-        variants = data.get("variants")
-        if not isinstance(variants, list) or not 2 <= len(variants) <= 3:
-            raise ValueError("Compare two or three explicit variants.")
-        for variant in variants:
-            if not isinstance(variant, dict):
-                raise ValueError("Each variant must be an object.")
-            if "label" in variant and (
-                not isinstance(variant["label"], str) or len(variant["label"]) > 200
-            ):
-                raise ValueError("Variant labels must be at most 200 characters.")
-            if "patch" in variant:
-                patches.append(variant["patch"])
-            source = variant.get("source", {"type": "current"})
-            if not isinstance(source, dict) or source.get("type", "current") not in {
-                "current",
-                "checkpoint",
-                "candidate",
-            }:
-                raise ValueError("Source must be current, checkpoint or council candidate.")
-            if source.get("type") == "checkpoint" and (
-                type(source.get("id")) is not int
-                or source["id"] < 1
-                or source.get("side", "after") not in {"before", "after"}
-            ):
-                raise ValueError("Choose a checkpoint ID and before/after snapshot.")
-            if source.get("type") == "candidate" and (
-                not isinstance(source.get("run"), str)
-                or not re.fullmatch(r"[a-f0-9]{12}", source["run"])
-                or not isinstance(source.get("candidate"), str)
-                or not re.fullmatch(r"[a-z0-9_-]{1,40}", source["candidate"])
-            ):
-                raise ValueError("Choose a valid council run and candidate name.")
-    if kind == "hypotheses":
-        hypotheses = data.get("hypotheses")
-        if not isinstance(hypotheses, list) or len(hypotheses) != 2:
-            raise ValueError("Provide exactly two hypotheses and their predictions.")
-        for item in hypotheses:
-            if (
-                not isinstance(item, dict)
-                or not isinstance(item.get("title"), str)
-                or not 1 <= len(item["title"]) <= 2000
-            ):
-                raise ValueError("Each hypothesis needs a title.")
-            expected = item.get("expect")
-            if (
-                not isinstance(expected, dict)
-                or type(expected.get("exit_code")) is not int
-                or set(expected) - {"exit_code", "contains"}
-            ):
-                raise ValueError("Each prediction needs exit_code and optional contains text.")
-            if "contains" in expected and (
-                not isinstance(expected["contains"], str)
-                or not 1 <= len(expected["contains"]) <= 2000
-            ):
-                raise ValueError("Predicted output must be 1–2,000 characters.")
-    if kind == "consumers":
-        consumers = data.get("consumers")
-        if not isinstance(consumers, list) or not 1 <= len(consumers) <= 5:
-            raise ValueError("Choose 1–5 explicitly registered consumers.")
-        if "patch" not in data:
-            raise ValueError("Consumer rehearsal needs a patch.")
-        for item in consumers:
-            if not isinstance(item, dict):
-                raise ValueError("Each registered consumer must be an object.")
-            _relative(item.get("path"))
-            _command(
-                {"command": item.get("check"), "timeout_seconds": data.get("timeout_seconds", 30)}
-            )
-    for patch in patches:
-        if not isinstance(patch, str) or not patch or len(patch) > MAX_PATCH or "\0" in patch:
-            raise ValueError("Provide a nonempty unified patch smaller than 500 KB.")
 
 
 def _diff(before, after, fromfile, tofile):
@@ -473,9 +383,7 @@ def _patch(root, text, *, reverse=False):
             continue
         parts = record.split(b"\t", 2)
         if len(parts) != 3 or not parts[2]:
-            raise ValueError(
-                "Renames and complex binary patches are not supported in this preview."
-            )
+            raise ValueError("Renames and complex binary patches are not supported.")
         name = os.fsdecode(parts[2])
         if _excluded(name):
             raise ValueError("Patch addresses an excluded or protected file.")
@@ -488,90 +396,30 @@ def _patch(root, text, *, reverse=False):
         if ".git" in folders:
             folders.remove(".git")
         if any((Path(directory) / name).is_symlink() for name in folders + files):
-            raise ValueError("Experiment patches cannot introduce symlinks.")
+            raise ValueError("A patch cannot introduce symlinks.")
 
 
 class Lab:
-    def __init__(self, root, settings=None, *, permission_mode=None, blocked_origins=()):
+    """Runs a kept check, or shows a partial undo, in a copy that is deleted afterwards."""
+
+    def __init__(self, root, settings=None, *, permission_mode=None):
         self.root = Path(root).resolve(strict=True)
         self.settings = settings or ProjectSettings(self.root)
         self.permission_mode = permission_mode
-        self.blocked_origins = tuple(blocked_origins)
 
     async def run(self, kind, data, approver=None):
-        validate_request(kind, data, blocked_origins=self.blocked_origins)
-        if kind not in {
-            "compare",
-            "hypotheses",
-            "promise",
-            "undo",
-            "consumers",
-            "failure",
-            "browser",
-        }:
-            raise ValueError("Unknown workbench experiment.")
-        if kind == "browser":
-            from smok.workbench.browser import run_browser
-
-            return await run_browser(
-                self.root,
-                self.settings,
-                data,
-                approver,
-                permission_mode=self.permission_mode,
-                blocked_origins=self.blocked_origins,
-            )
+        validate_request(kind, data)
         with tempfile.TemporaryDirectory(prefix="smok-lab-") as directory:
-            base = Path(directory)
-            result = await getattr(self, "_" + kind)(base, data, approver)
+            result = await getattr(self, "_" + kind)(Path(directory), data, approver)
         return {"kind": kind, "limitation": LIMITATION, **result}
 
-    def _copy(self, base, name, source=None):
-        target = base / name
+    def _copy(self, base):
+        target = base / "copy"
         target.mkdir()
-        source = source or {"type": "current"}
-        if not isinstance(source, dict):
-            raise ValueError("Experiment source must be an object.")
-        kind = source.get("type", "current")
-        skipped = []
-        if kind == "current":
-            _, skipped = _capture(self.root, target)
-        elif kind == "candidate":
-            run, candidate = source.get("run"), source.get("candidate")
-            if not isinstance(run, str) or not re.fullmatch(r"[a-f0-9]{12}", run):
-                raise ValueError("Invalid council run ID.")
-            if not isinstance(candidate, str) or not re.fullmatch(r"[a-z0-9_-]{1,40}", candidate):
-                raise ValueError("Invalid council candidate.")
-            owned = state_path(self.root, "team", "runs", run, candidate)
-            if owned.is_symlink() or not owned.is_dir():
-                raise ValueError("Council candidate is unavailable.")
-            _, skipped = _capture(owned, target)
-        elif kind == "checkpoint":
-            record, checkpoints = self._checkpoint(source.get("id"))
-            side = source.get("side", "after")
-            if side not in {"before", "after"} or side not in record:
-                raise ValueError("Checkpoint has no requested completed snapshot.")
-            total = 0
-            entries = record[side]["entries"]
-            if len(entries) > MAX_FILES:
-                raise ValueError("Checkpoint exceeds experiment file limit.")
-            for name, entry in entries.items():
-                if _excluded(name) or entry.get("kind") != "file":
-                    skipped.append(name)
-                    continue
-                raw = checkpoints._blob(entry)
-                total += len(raw)
-                if len(raw) > MAX_COPY_FILE or total > MAX_COPY_BYTES:
-                    raise ValueError("Checkpoint exceeds experiment byte limit.")
-                path = _path(target, name)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(raw)
-                path.chmod(entry["mode"] & 0o777)
-        else:
-            raise ValueError("Source must be current, checkpoint or council candidate.")
+        _capture(self.root, target)
         # A standalone repository stops Git plumbing from searching parent directories.
         _git(target, ["init", "--quiet"])
-        return target, skipped
+        return target
 
     def _checkpoint(self, identifier):
         if type(identifier) is not int or identifier < 1:
@@ -639,98 +487,10 @@ class Lab:
         finally:
             await registry.close()
 
-    async def _compare(self, base, data, approver):
-        command, timeout = _command(data)
-        variants = data.get("variants")
-        if not isinstance(variants, list) or not 2 <= len(variants) <= 3:
-            raise ValueError("Compare two or three explicit variants.")
-        runs = []
-        for index, variant in enumerate(variants):
-            if not isinstance(variant, dict):
-                raise ValueError("Each variant must be an object.")
-            label = variant.get("label", f"Variant {index + 1}")
-            if not isinstance(label, str) or len(label) > 200:
-                raise ValueError("Variant labels must be at most 200 characters.")
-            target, skipped = self._copy(base, f"variant-{index}", variant.get("source"))
-            if variant.get("patch"):
-                _patch(target, variant["patch"])
-            before, _ = _capture(target)
-            result = await self._check(target, command, timeout, approver)
-            after, _ = _capture(target)
-            runs.append(
-                {
-                    "label": label,
-                    "source": variant.get("source", {"type": "current"}),
-                    "source_sha256": _digest(before),
-                    "check_changed_source": before != after,
-                    "excluded": skipped[:100],
-                    **result,
-                }
-            )
-        comparable = all(
-            item["status"] not in {"denied", "unanswered"}
-            and item["exit_code"] is not None
-            and not item["output_truncated"]
-            for item in runs
-        )
-        same = comparable and len({(item["exit_code"], item["output"]) for item in runs}) == 1
-        return {
-            "status": "measured" if comparable else "inconclusive",
-            "runs": runs,
-            "same_observed_output": same,
-            "selected": None,
-        }
-
-    async def _hypotheses(self, base, data, approver):
-        command, timeout = _command(data)
-        hypotheses = data.get("hypotheses")
-        if not isinstance(hypotheses, list) or len(hypotheses) != 2:
-            raise ValueError("Provide exactly two hypotheses and their predicted observations.")
-        for item in hypotheses:
-            if (
-                not isinstance(item, dict)
-                or not isinstance(item.get("title"), str)
-                or not 1 <= len(item["title"]) <= 2000
-            ):
-                raise ValueError("Each hypothesis needs a title.")
-            expected = item.get("expect")
-            if (
-                not isinstance(expected, dict)
-                or type(expected.get("exit_code")) is not int
-                or set(expected) - {"exit_code", "contains"}
-            ):
-                raise ValueError("Each prediction needs exit_code and optional contains text.")
-            if "contains" in expected and (
-                not isinstance(expected["contains"], str)
-                or not 1 <= len(expected["contains"]) <= 2000
-            ):
-                raise ValueError("Predicted output must be 1–2,000 characters.")
-        target, _ = self._copy(base, "experiment")
-        result = await self._check(target, command, timeout, approver)
-        matches = []
-        decisive = result["exit_code"] is not None and not result["output_truncated"]
-        for index, item in enumerate(hypotheses):
-            expected = item["expect"]
-            matched = (
-                decisive
-                and result["exit_code"] == expected["exit_code"]
-                and expected.get("contains", "") in result["output"]
-            )
-            if matched:
-                matches.append(index)
-        return {
-            "status": "measured" if len(matches) == 1 else "inconclusive",
-            "result": result,
-            "hypotheses": hypotheses,
-            "supported_prediction": matches[0] if len(matches) == 1 else None,
-            "detail": "A matching prediction is evidence from this experiment, "
-            "not proof of the explanation.",
-        }
-
     async def _promise(self, base, data, approver):
         command, timeout = _command(data)
         evidence = fingerprint(self.root, command, self.settings, data.get("paths"))
-        target, _ = self._copy(base, "baseline")
+        target = self._copy(base)
         before, _ = _capture(target)
         result = await self._check(target, command, timeout, approver)
         after, _ = _capture(target)
@@ -741,24 +501,13 @@ class Lab:
             and copied_evidence == evidence["files"]
             and evidence["fingerprint"] == current["fingerprint"]
         )
-        broken = None
-        if data.get("broken_patch"):
-            broken_root, _ = self._copy(base, "broken")
-            _patch(broken_root, data["broken_patch"])
-            broken = await self._check(broken_root, command, timeout, approver)
-        detects = bool(result["ok"] and broken and broken["exit_code"] not in (None, 0))
+        passed = bool(result["ok"] and stable)
         return {
-            "status": "passed"
-            if result["ok"] and stable and (broken is None or detects)
-            else "unverified",
+            "status": "passed" if passed else "unverified",
             "result": result,
             "evidence": evidence,
             "source_unchanged": stable,
-            "broken_result": broken,
-            "detects_deliberate_break": detects if broken is not None else None,
-            "final_bytes_verified": bool(result["ok"] and stable),
-            "detail": "A deliberate failure may have unrelated causes; inspect its output "
-            "before accepting test sensitivity.",
+            "final_bytes_verified": passed,
         }
 
     async def _undo(self, base, data, approver):
@@ -769,22 +518,22 @@ class Lab:
         paths = [_relative(path) for path in paths]
         if any(path not in record.get("changes", []) for path in paths):
             raise ValueError("Every selected path must have changed in this checkpoint.")
-        target, _ = self._copy(base, "undo-preview")
+        target = self._copy(base)
         pieces = []
         for name in paths:
             old = record["before"]["entries"].get(name)
             new = record["after"]["entries"].get(name)
             if any(item and item.get("kind") != "file" for item in (old, new)):
-                raise ValueError("Purpose undo currently previews regular text files only.")
+                raise ValueError("Only regular text files can be undone in part.")
             if old and new and old["mode"] != new["mode"]:
-                raise ValueError("Purpose undo cannot combine text and mode changes.")
+                raise ValueError("A file whose permissions also changed cannot be undone in part.")
             try:
                 a = checkpoints._blob(old).decode() if old else ""
                 b = checkpoints._blob(new).decode() if new else ""
             except UnicodeError as exc:
-                raise ValueError("Purpose undo currently previews UTF-8 text files only.") from exc
+                raise ValueError("Only UTF-8 text files can be undone in part.") from exc
             if "\0" in a + b:
-                raise ValueError("Purpose undo cannot preview binary files.")
+                raise ValueError("Binary files cannot be undone in part.")
             pieces.append(
                 _diff(
                     a, b, f"a/{name}" if old else "/dev/null", f"b/{name}" if new else "/dev/null"
@@ -839,106 +588,4 @@ class Lab:
             "detail": "Textual reverse patch only. Later edits with conflicting context are "
             "refused; semantic dependencies require review. "
             "Explicit approval is required to apply.",
-        }
-
-    async def _consumers(self, base, data, approver):
-        consumers = data.get("consumers")
-        if not isinstance(consumers, list) or not 1 <= len(consumers) <= 5:
-            raise ValueError("Choose 1–5 explicitly registered consumers.")
-        runs = []
-        for index, item in enumerate(consumers):
-            if not isinstance(item, dict):
-                raise ValueError("Each registered consumer must be an object.")
-            source = _path(self.root, item.get("path"))
-            if not source.is_dir():
-                raise ValueError("Registered consumer directory is unavailable.")
-            command, timeout = _command(
-                {"command": item.get("check"), "timeout_seconds": data.get("timeout_seconds", 30)}
-            )
-            target = base / f"consumer-{index}"
-            target.mkdir()
-            _capture(source, target)
-            _git(target, ["init", "--quiet"])
-            baseline = await self._check(target, command, timeout, approver)
-            # A new copy prevents a baseline command's mutations contaminating the rehearsal.
-            changed = base / f"consumer-changed-{index}"
-            changed.mkdir()
-            _capture(source, changed)
-            _git(changed, ["init", "--quiet"])
-            try:
-                _patch(changed, data.get("patch"))
-            except ValueError as exc:
-                runs.append(
-                    {
-                        "id": item.get("id"),
-                        "name": item.get("name"),
-                        "status": "conflict",
-                        "baseline": baseline,
-                        "detail": str(exc),
-                    }
-                )
-                continue
-            result = await self._check(changed, command, timeout, approver)
-            runs.append(
-                {
-                    "id": item.get("id"),
-                    "name": item.get("name"),
-                    "status": "passed" if baseline["ok"] and result["ok"] else "failed",
-                    "baseline": baseline,
-                    "result": result,
-                }
-            )
-        return {
-            "status": "passed"
-            if all(item["status"] == "passed" for item in runs)
-            else "inconclusive",
-            "runs": runs,
-            "detail": "Patch paths are relative to each registered consumer. "
-            "No other projects are discovered or copied.",
-        }
-
-    async def _failure(self, base, data, approver):
-        scenario = data.get("scenario", "failed_command")
-        fixtures = {
-            "failed_command": ("print('controlled failure'); raise SystemExit(23)", 20),
-            "interrupted_process": ("import time; print('started', flush=True); time.sleep(60)", 1),
-            # A plain TCP server: HTTPServer resolves the host name while binding, which
-            # can take longer than the guard timeout on some machines.
-            "server_exit": (
-                "from socketserver import BaseRequestHandler, TCPServer\n"
-                "s = TCPServer(('127.0.0.1', 0), BaseRequestHandler)\n"
-                "print('server started', flush=True)\ns.server_close()\nraise SystemExit(17)",
-                20,
-            ),
-        }
-        if scenario not in fixtures:
-            raise ValueError("Choose failed_command, interrupted_process or server_exit.")
-        target = base / "owned-failure-fixture"
-        target.mkdir()
-        source, timeout = fixtures[scenario]
-        (target / "fixture.py").write_text(source)
-        if self.settings.sandbox.backend == "docker":
-            python = "python3"
-        elif getattr(sys, "frozen", False):
-            executable = shutil.which("python3") or shutil.which("python")
-            if not executable:
-                raise ValueError(
-                    "Failure rehearsal needs Python 3 on PATH when running the desktop bundle. "
-                    "Install Python 3 or choose the configured Docker backend."
-                )
-            python = shlex.quote(executable)
-        else:
-            python = shlex.quote(sys.executable)
-        result = await self._check(target, python + " fixture.py", timeout, approver)
-        observed = (
-            result.get("timed_out")
-            if scenario == "interrupted_process"
-            else result["exit_code"] == (23 if scenario == "failed_command" else 17)
-        )
-        return {
-            "status": "passed" if observed else "inconclusive",
-            "scenario": scenario,
-            "result": result,
-            "detail": "Only a disposable lab fixture was interrupted. This does not simulate "
-            "killing the Smok app or prove application recovery.",
         }

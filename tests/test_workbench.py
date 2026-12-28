@@ -204,28 +204,29 @@ def test_scope_decisions_and_explicitly_approved_promises(tmp_path):
 
 
 @pytest.mark.parametrize("path", ["../outside", "/tmp", ".smok", ".git", ".env", ".SSH"])
-def test_consumer_registration_rejects_traversal_and_protected_paths(tmp_path, path):
+def test_a_note_rejects_traversal_and_protected_paths(tmp_path, path):
     with pytest.raises(ValueError):
-        Workbench(tmp_path).mutate(
-            "add_consumer", {"name": "Consumer", "path": path, "check": "pytest"}
-        )
+        Workbench(tmp_path).mutate("add_annotation", {"text": "A note", "path": path})
 
 
-def test_consumer_registration_rechecks_paths_and_symlinks(tmp_path):
-    (tmp_path / "consumer").mkdir()
-    (tmp_path / "redirect").symlink_to(tmp_path / "consumer", target_is_directory=True)
-    workbench = Workbench(tmp_path)
-    item = workbench.mutate(
-        "add_consumer",
-        {
-            "name": "Consumer",
-            "path": "consumer",
-            "check": "pytest",
-        },
-    )["consumers"][0]
+def test_a_note_rejects_symlinks(tmp_path):
+    (tmp_path / "source").mkdir()
+    (tmp_path / "redirect").symlink_to(tmp_path / "source", target_is_directory=True)
     with pytest.raises(ValueError, match="Symlink"):
-        workbench.mutate("update_consumer", {"id": item["id"], "path": "redirect"})
-    assert workbench.snapshot()["consumers"][0]["path"] == "consumer"
+        Workbench(tmp_path).mutate("add_annotation", {"text": "A note", "path": "redirect"})
+
+
+def test_a_record_with_the_folders_of_the_removed_experiments_still_opens(tmp_path):
+    workbench = Workbench(tmp_path)
+    workbench.mutate("create_task", {"title": "Keep me"})
+    path = workbench._path()
+    old = json.loads(path.read_text())
+    old["consumers"] = [{"id": "a" * 32, "name": "Client", "path": "client", "check": "true"}]
+    path.write_text(json.dumps(old))
+    assert (
+        Workbench(tmp_path).mutate("create_task", {"title": "Another"})["tasks"][0]
+        == (old["tasks"][0])
+    )
 
 
 def test_handoff_uses_only_selected_safe_text_and_omits_history_and_tool_output(tmp_path):

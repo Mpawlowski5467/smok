@@ -60,7 +60,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y ripgrep
-      - run: uv sync --locked --dev --extra browser
+      - run: uv sync --locked --dev
       - run: npm ci --prefix web
       - run: npm --prefix web run build
       # The build writes into src/smok/gui/static (web/vite.config.ts) with hashed asset
@@ -78,8 +78,6 @@ jobs:
       - run: npm --prefix web run test:unit --if-present
       - run: cd web && npx playwright install --with-deps chromium
       - run: npm --prefix web test
-      - run: uv run --extra browser python -m playwright install --with-deps chromium
-      - run: SMOK_TEST_BROWSER=1 uv run --extra browser pytest tests/test_workbench_browser.py
       - run: uv build
       - run: uv run python scripts/check_release.py
 
@@ -95,10 +93,10 @@ jobs:
         with:
           node-version: "24"
       - run: command -v rg || brew install ripgrep
-      - run: uv sync --locked --dev --group desktop --extra credentials --extra browser
+      - run: uv sync --locked --dev --group desktop --extra credentials
       - run: npm ci --prefix web
       - run: npm ci --prefix desktop
-      - run: uv run --group desktop --extra credentials --extra browser python scripts/build_desktop.py
+      - run: uv run --group desktop --extra credentials python scripts/build_desktop.py
       - run: uv run python scripts/check_desktop.py
       - run: uv run python scripts/check_desktop_functionality.py
       - run: uv run python scripts/check_desktop_lifecycle.py

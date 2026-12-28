@@ -165,9 +165,8 @@ the top of the conversation, and the list is grouped by what matters first:
   task, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
   or disconnects. **Stop** cancels the active work and settles reserved usage.
 - **+** beside the message box adds an image or mentions a file, and opens the bigger ways
-  to get something done: compare two models, get a second opinion, or run an
-  experiment. Each opens a page over the conversation; see
-  [tasks, comparisons and experiments](workbench.md).
+  to get something done: compare two models, or get a second opinion. Each opens a page
+  over the conversation; see [tasks, comparisons and kept checks](workbench.md).
 - Typing `/` at the start of a message lists the tools: reviewing a change, helpers,
   skills, recipes, your own commands, MCP servers and background commands.
 - Typing `@` suggests workspace files (ignore rules apply) and inserts
@@ -366,6 +365,8 @@ over the conversation until you close it, and on a phone it is a tab. It has fou
   **Restore** and **In a copy**. The files are named before anything is undone. When your
   last message changed nothing, the button says **Undo an earlier change…** instead, and
   **Undo a newer change…** when another task has changed the project since.
+  **Undo just one part** shows what taking some files of one change back would look like,
+  with later work kept. It is a proposal: your files stay as they are.
 - **Checks** shows whether the required checks still hold for the files as they are
   now, the recorded commands, and your own list.
 - **Context** shows the working context, pinned files, model routing, usage and cost. It
@@ -536,37 +537,6 @@ Images are not silently forwarded to delegated text-only workers.
 
 Provider vision interpretation remains a manual runtime check. To speak a message, use
 your operating system's dictation; it types into the message box like any other text.
-
-## Browser journeys
-
-**Try it in a browser**, under **+ → Run an experiment**, runs an explicit sequence of `click`, `fill`,
-`press`, and `expect_text` actions against a local application you have already
-started. Select one loopback URL, or two URLs to exercise the same sequence in
-separate fresh browser contexts. Each action needs one unambiguous selector.
-Results include visible text, viewport screenshots, action results, a text diff for
-two pages, and an editable Python test using `BASE_URL`. Captures also include up to
-150 visible elements with selectors and bounds for screenshot annotations, plus
-bounded console and page errors. A page's `data-source` or `data-file` attribute is
-an unverified hint; it is not proof that a particular repository file rendered it.
-
-This first version executes a reviewed sequence; it does not passively record your
-normal browser, synchronize arbitrary manual interactions, or start application
-servers. A successful journey shows only the behavior it exercised. Generated tests
-need review and do not prove they detect regressions until checked against a broken
-variant. Optional installation steps are in [setup](setup.md#optional-browser-lab).
-
-Each run follows the session's approval policy. It uses no existing browser profile
-or cookies and rejects the active Smok server as a target. HTTP resources and
-redirects must stay on the selected origin; WebSockets and service workers are
-blocked. This can prevent applications that require external assets or streaming
-connections from working in the experiment. Password-field recording is rejected.
-Only capture applications whose visible project data you intend to retain in the
-local run evidence. Other private fields and screenshots are not automatically
-redacted.
-
-Journeys are limited to 20 actions, 120 seconds overall, a 1280×720 viewport and
-bounded output. Comparing two URLs repeats the sequence from a new context for
-each; it does not compare two revisions unless you start those revisions separately.
 
 ## Development and checks
 
