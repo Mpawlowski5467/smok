@@ -81,6 +81,12 @@ describe('resultState', () => {
     ['interrupted', { ...report(['passed']), unmade: ['a.py'] }],
     ['failed', { ...report(['failed']), unmade: ['a.py'] }],
     ['checked', { ...report(['passed'], ['b.py']), unmade: ['a.py'] }],
+    // The person said no, and nothing else came of it.
+    ['declined', { ...report([]), turned_down: ['a.py'] }],
+    ['declined', { ...report(['passed']), turned_down: ['a.py'] }],
+    ['failed', { ...report(['failed']), turned_down: ['a.py'] }],
+    ['interrupted', { ...report([]), unmade: ['a.py'], turned_down: ['b.py'] }],
+    ['checked', { ...report(['passed'], ['b.py']), turned_down: ['a.py'] }],
   ])('is %s', (state, value) => {
     expect(resultState(value)).toBe(state);
   });

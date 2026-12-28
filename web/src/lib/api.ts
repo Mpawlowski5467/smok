@@ -62,6 +62,8 @@ export type VerificationReport = {
   changed_files: string[];
   /** Files whose last change by the model was refused, so that it was never written. */
   unmade?: string[];
+  /** Files whose last change the person turned down. */
+  turned_down?: string[];
   /** Where an earlier message brought the task, when the last one changed nothing itself. */
   stands?: Pick<VerificationReport, 'action' | 'changed_files' | 'required_checks'>;
   /** What earlier messages of the task brought, oldest first. */
@@ -173,12 +175,20 @@ export type HandoffPacket = {
   digest: string;
   excluded?: { path: string; reason: string }[];
 };
+/** Shown while Smok restarts or is closed. It says nothing any more once it is back. */
+export const unreachable = 'Smok does not answer. If it is restarting, try again in a moment.';
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const response = await fetch('/api' + path, {
-    method,
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (cause) {
+    // Each browser has its own words for this, such as "TypeError: Failed to fetch".
+    throw new Error(unreachable, { cause });
+  }
   // An empty or non-JSON body (proxy page, crash) must not surface as a parser error.
   const result = await response.json().catch(() => null);
   if (result === null && response.ok && response.status !== 204)

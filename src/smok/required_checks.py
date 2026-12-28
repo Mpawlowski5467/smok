@@ -74,12 +74,6 @@ class RequiredChecks:
                 self.signatures[command] = saved["signature"]
             break
 
-    def interrupted(self):
-        # A provisional comparison is not a final observation on an interrupted turn.
-        for command in self.signatures:
-            self.status[command] = "unavailable"
-        return self.report()
-
     def report(self, *, retrying=False):
         return Event(
             "required_checks",

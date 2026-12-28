@@ -191,6 +191,11 @@ hashes, as do context resets, successful compaction, and session resume. Compact
 appends a notice requiring fresh reads before edits; failed summaries retain the
 original history and hashes. Automatic compaction skips its model call when even
 an empty valid summary and notice could not shrink the retained conversation.
+`context.edit_record` lists which files `write_file` and `edit_file` changed, and which they
+never did, from the results in the summarized messages and any earlier summary. The model
+reads it last, and the program adds it to the summary as a note, with an open to-do for each
+file whose edits all failed. Edits that the user turned down are listed apart and are not
+left to do. A model that summarizes may otherwise report a change that was only asked for.
 Eval runs reuse the same enforced
 `allowed_tools` intersection as workers, exposing only capabilities their approval
 callback can authorize; profile presets cannot widen that restriction.

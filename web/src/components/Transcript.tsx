@@ -543,6 +543,14 @@ const Row = memo(function Row({
         </div>
       </div>
     );
+  if (e.type === 'compaction_finished') return <Summary data={e.data} entrance={entrance} />;
+  if (e.type === 'compaction_skipped')
+    return (
+      <div role="status" className={'event-notice' + entrance}>
+        <Scissors size={14} />
+        <div>There is nothing older to sum up yet.</div>
+      </div>
+    );
   if (e.type in resultNames)
     return (
       <details className={'tool-call tool-motion' + entrance}>
@@ -558,6 +566,87 @@ const Row = memo(function Row({
     );
   return null;
 });
+
+/** What stands in backticks, as code. */
+const withCode = (text: string) =>
+  text
+    .split(/`([^`\n]+)`/)
+    .map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part));
+
+const summaryParts = [
+  ['decisions', 'What the model says was done and decided'],
+  ['open_todos', 'Still to do'],
+  ['notes', 'Notes'],
+] as const;
+
+/** From here on the model has this in place of the older messages, so it can be read. */
+function Summary({ data, entrance }: { data: Data; entrance: string }) {
+  const summary: Data = data.summary || {};
+  // The first note is a record for the model; the same is said in words here.
+  const lines = (key: string): string[] =>
+    (Array.isArray(summary[key]) ? summary[key] : []).filter(
+      (line: unknown) =>
+        typeof line === 'string' && !line.startsWith('Program record of file edits:'),
+    );
+  const {
+    changed = [],
+    refused = [],
+    turned_down = [],
+  }: Record<string, string[]> = data.file_edits || {};
+  return (
+    <details className={'event-notice summary-notice' + entrance}>
+      <summary>
+        <Scissors size={14} aria-hidden="true" />
+        <span>
+          Made room: from here on the model has a summary of the older messages (
+          {number(data.before_estimated_tokens)} → {number(data.after_estimated_tokens)} tokens).{' '}
+          <span className="summary-open">Read it</span>
+        </span>
+      </summary>
+      <div className="summary-text">
+        {typeof summary.goal === 'string' && summary.goal && <p>{withCode(summary.goal)}</p>}
+        {data.file_edits && (
+          <p>
+            <strong>Files, from Smok’s own record</strong>
+            <br />
+            {changed.length ? (
+              <>
+                Changed by edits: <Names names={changed} />.
+              </>
+            ) : (
+              'No edit changed a file.'
+            )}
+            {!!refused.length && (
+              <>
+                {' '}
+                Edits not made: <Names names={refused} />.
+              </>
+            )}
+            {!!turned_down.length && (
+              <>
+                {' '}
+                Turned down by you: <Names names={turned_down} />.
+              </>
+            )}
+          </p>
+        )}
+        {summaryParts.map(
+          ([key, title]) =>
+            !!lines(key).length && (
+              <div key={key}>
+                <strong>{title}</strong>
+                <ul>
+                  {lines(key).map((line, index) => (
+                    <li key={index}>{withCode(line)}</li>
+                  ))}
+                </ul>
+              </div>
+            ),
+        )}
+      </div>
+    </details>
+  );
+}
 
 /** What a person did about the changes: it stands among the messages or below the last one. */
 export function LaterStep({
@@ -642,6 +731,7 @@ const shown = new Set([
   'checkpoint_unavailable',
   'repo_map_unavailable',
   'context_pruned',
+  'compaction_finished',
   ...Object.keys(resultNames),
 ]);
 const draws = ({ type, data }: SmokEvent) =>
@@ -655,7 +745,9 @@ const draws = ({ type, data }: SmokEvent) =>
           ? Array.isArray(data.checks)
           : type === 'checkpoint_finished'
             ? !!data.unrestorable?.length
-            : shown.has(type);
+            : type === 'compaction_skipped'
+              ? data.automatic === false
+              : shown.has(type);
 
 /**
  * Steps that follow each other, told in one line that opens into all of them. The rows

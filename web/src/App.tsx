@@ -85,7 +85,7 @@ import { running, runPlace, runState } from './lib/work';
 import type { ModelChoice } from './components/ModelPicker';
 import type { PaletteCommand } from './components/CommandPalette';
 import type { SettingsSection } from './components/SettingsPage';
-import { api, type Data, type SessionView, type WorkbenchRun } from './lib/api';
+import { api, unreachable, type Data, type SessionView, type WorkbenchRun } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
 import { recordedChecks, requiredChecks } from './lib/required-checks';
 import { gaveAnswer, lastUserPrompt } from './lib/turns';
@@ -211,6 +211,8 @@ function WorkspaceApp() {
     report,
     (scope, finishedNormally) => whenIdle.current(scope, finishedNormally),
     () => void refreshModels(false),
+    // It answers again, so a notice that it does not would be wrong now.
+    () => setError((notice) => (notice === unreachable ? '' : notice)),
   );
   const {
     selected,

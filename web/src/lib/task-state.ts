@@ -13,6 +13,7 @@ export type TaskState =
   | 'unchecked'
   | 'stale'
   | 'failed'
+  | 'declined'
   | 'undone'
   | 'stopped'
   | 'interrupted'
@@ -29,6 +30,7 @@ export const taskWords: Record<TaskState, string> = {
   unchecked: 'Done, not checked',
   stale: 'Check out of date',
   failed: 'Check not passed',
+  declined: 'Change turned down',
   undone: 'Undone',
   stopped: 'Stopped',
   interrupted: 'Not finished',
@@ -57,7 +59,7 @@ export function taskNote(state: TaskState, versions = 0) {
 }
 
 /** Ended without getting to the end, or with a check that says the work is not right. */
-const unfinished: TaskState[] = ['interrupted', 'stopped', 'error', 'failed'];
+const unfinished: TaskState[] = ['interrupted', 'declined', 'stopped', 'error', 'failed'];
 const groups = [
   ['Needs you', (state: TaskState) => taskMark(state) === 'you'],
   ['Working', (state: TaskState) => state === 'working'],
@@ -93,13 +95,18 @@ const endings: Record<string, TaskState> = {
 
 /** What the saved result of one message says about the files as they are now. */
 export function resultState(
-  report: Pick<VerificationReport, 'action' | 'changed_files' | 'required_checks' | 'unmade'>,
+  report: Pick<
+    VerificationReport,
+    'action' | 'changed_files' | 'required_checks' | 'unmade' | 'turned_down'
+  >,
 ): TaskState {
   if (report.action === 'undo') return 'undone';
   const check = overallCheck(report.required_checks);
   // It tried to change something and changed nothing: no check can make that done.
-  if (check !== 'failed' && report.unmade?.length && !report.changed_files.length)
-    return 'interrupted';
+  if (check !== 'failed' && !report.changed_files.length) {
+    if (report.unmade?.length) return 'interrupted';
+    if (report.turned_down?.length) return 'declined';
+  }
   if (check === 'passed') return 'checked';
   if (check === 'failed' || check === 'stale') return check;
   return check !== 'none' || report.changed_files.length ? 'unchecked' : 'answered';

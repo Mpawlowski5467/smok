@@ -379,7 +379,11 @@ def parser():
         help="With --doctor, test generation and a file read in a disposable folder "
         "(up to 3 requests, 16000 tokens, 45 seconds; API charges may apply)",
     )
-    cli.add_argument("--max-iterations", type=int, default=STEP_LIMIT)
+    cli.add_argument(
+        "--max-iterations",
+        type=int,
+        help=f"Most model requests per message, {STEP_LIMIT} by default; saved with the session",
+    )
     cli.add_argument(
         "--turn-timeout",
         type=float,
@@ -564,7 +568,11 @@ async def run_cli(args):
         raise ValueError("--param and --arguments require --command, --skill, or --recipe.")
     if args.yes and (args.no_input or args.permissions):
         raise ValueError("Do not combine --yes with --no-input or --permissions.")
-    if args.max_iterations < 1 or args.undo and args.no_checkpoints:
+    if (
+        args.max_iterations is not None
+        and args.max_iterations < 1
+        or (args.undo and args.no_checkpoints)
+    ):
         raise ValueError("Invalid iteration limit or undo with checkpoints disabled.")
     resuming = args.resume or args.continue_session
     if args.no_log and resuming:
@@ -747,7 +755,7 @@ async def run_cli(args):
             create_adapter(config),
             tools,
             approver=deny if args.no_input or terminal.json_mode else terminal.approve,
-            max_iterations=args.max_iterations,
+            max_iterations=args.max_iterations or STEP_LIMIT,
             policy=policy,
             checkpoints=checkpoints,
             self_check=not args.no_self_check,
@@ -756,6 +764,8 @@ async def run_cli(args):
         )
         if saved:
             agent.restore(saved)
+            if args.max_iterations:
+                agent.max_iterations = args.max_iterations
             if args.mode:
                 agent.set_mode(args.mode)
             agent.context.refresh_pins()

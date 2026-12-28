@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from smok.connections.errors import NativeConnectionError
 from smok.gui.attention import attach_attention, choice, choice_path, for_page, tell_desktop
-from smok.gui.service import Service
+from smok.gui.service import MAX_STEPS, Service
 from smok.gui.verification import load_notes, save_notes
 from smok.team.worktrees import initialize_repository, repository_status
 from smok.tools.files import ToolError
@@ -73,7 +73,7 @@ class Controls(Body):
     permissions: Literal["ask", "auto-edit", "full-auto"] | None = None
     budget_tokens: int | None = Field(default=None, ge=1, le=100_000_000)
     budget_usd: float | None = Field(default=None, gt=0, le=10000, allow_inf_nan=False)
-    max_iterations: int | None = Field(default=None, ge=1, le=100)
+    max_iterations: int | None = Field(default=None, ge=1, le=MAX_STEPS)
     turn_timeout: float | None = Field(default=None, ge=1, le=86400, allow_inf_nan=False)
 
 

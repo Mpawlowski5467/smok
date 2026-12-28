@@ -1,11 +1,15 @@
 """A task's label tells where the whole task stands, and a result names what was never made."""
 
+import asyncio
+import threading
+
 import pytest
 from fastapi.testclient import TestClient
 from test_gui import ORIGIN, Model, login, setup, wait_for
 from test_loop import DONE, STOP, call
 
 from smok.gui.verification import VerificationRecorder, load_report, standing_results
+from smok.permissions import TurnedDown
 from smok.types import Event
 
 CHECK = "grep -q good a.txt"
@@ -199,7 +203,7 @@ def test_a_plan_that_tried_to_write_is_still_a_finished_plan(tmp_path):
     assert not (tmp_path / "a.txt").exists()
 
 
-def test_what_the_person_turned_down_and_what_a_helper_tried_are_left_out(tmp_path):
+def test_what_the_person_turned_down_is_apart_and_what_a_helper_tried_is_left_out(tmp_path):
     recorder = VerificationRecorder(tmp_path, "prompt")
     failed = {"id": "c1", "name": "write_file", "is_error": True}
     recorder.observe(call("write_file", {"path": "a.txt", "content": "x"}))
@@ -211,4 +215,76 @@ def test_what_the_person_turned_down_and_what_a_helper_tried_are_left_out(tmp_pa
         recorder.observe(Event("tool_result", {**failed, **extra}))
     recorder.observe(Event("tool_call", {"id": "c2", "name": "write_file", "arguments": "{"}))
     recorder.observe(Event("tool_result", {**failed, "id": "c2"}))
-    assert "unmade" not in recorder.finish([], "complete")
+    report = recorder.finish([], "complete")
+    assert "unmade" not in report and report["turned_down"] == ["a.txt"]
+
+
+def answer(recorder, identifier, **data):
+    recorder.observe(Event("permission_resolved", {"id": identifier, "approved": False, **data}))
+    recorder.observe(
+        Event("tool_result", {"id": identifier, "name": "write_file", "is_error": True})
+    )
+
+
+def test_only_the_last_try_for_a_file_counts_and_no_answer_is_not_a_refusal(tmp_path):
+    recorder = VerificationRecorder(tmp_path, "prompt")
+    for path in ("a.txt", "b.txt", "c.txt"):
+        recorder.observe(call("write_file", {"path": path, "content": "x"}, id=path))
+        answer(recorder, path)
+    # Then one of them was made, and nobody answered about another.
+    recorder.observe(call("write_file", {"path": "a.txt", "content": "x"}, id="a2"))
+    recorder.observe(Event("tool_result", {"id": "a2", "name": "write_file", "is_error": False}))
+    recorder.observe(call("write_file", {"path": "b.txt", "content": "x"}, id="b2"))
+    answer(recorder, "b2", unanswered=True)
+    report = recorder.finish([], "complete")
+    assert report["unmade"] == ["b.txt"] and report["turned_down"] == ["c.txt"]
+
+
+def test_a_message_that_ends_after_a_refusal_is_not_done(tmp_path):
+    turns = (turn(write("a.txt", "good\n"), shell(CHECK)), turn(write("b.txt", "x")), turn())
+    with Task(tmp_path, *turns) as task:
+        task.act(required_checks=[CHECK])
+        assert task.state == "checked"
+        session = task.service.owned(task.id)
+
+        async def refuse(_):
+            return TurnedDown("Not now")
+
+        approver = session.agent.approver
+        session.agent.approver = refuse
+        session.agent.policy.mode = "ask"
+        report = task.act()
+        assert report["turned_down"] == ["b.txt"] and "stands" not in report
+        assert report["changed_files"] == [] and task.state == "declined"
+        # A question afterwards goes back to what the changes before it showed.
+        session.agent.approver = approver
+        assert "turned_down" not in task.act() and task.state == "checked"
+
+
+@pytest.mark.parametrize("ran", ["passed", "changed", "failed", "missing"])
+def test_a_stopped_message_says_how_its_checks_stood(tmp_path, ran):
+    (tmp_path / "a.txt").write_text("bad\n" if ran == "failed" else "good\n")
+    before = [shell(CHECK)] if ran != "missing" else []
+    if ran == "changed":
+        before.append(write("b.txt", "more\n"))
+    with Task(tmp_path, turn(*before)[:-1], [[None]]) as task:
+        session = task.service.owned(task.id)
+
+        class Waits(type(session.agent.model)):
+            async def stream(self, system, messages, tools):
+                async for event in super().stream(system, messages, tools):
+                    if event is None:
+                        waiting.set()
+                        await asyncio.Event().wait()
+                    yield event
+
+        waiting = threading.Event()
+        session.agent.model.__class__ = Waits
+        body = {"action": "prompt", "data": {"prompt": "Go", "required_checks": [CHECK]}}
+        assert task.client.post(task.path + "/actions", json=body).status_code == 202
+        assert waiting.wait(8)
+        assert task.client.post(task.path + "/stop").status_code < 300
+        wait_for(task.client, task.id, lambda view: not view["busy"])
+        status = {"changed": "stale"}.get(ran, ran)
+        assert task.report()["required_checks"] == [{"command": CHECK, "status": status}]
+        assert task.state == "stopped"
