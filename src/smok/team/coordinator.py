@@ -82,8 +82,6 @@ class Team:
             raise ToolError("Plan mode blocks edit workers, including isolated edits.")
 
     def approval(self, name, args):
-        if name == "remote_batch":
-            return {"remote_jobs": [self.approval("remote_run", job) for job in args["jobs"]]}
         if name == "delegate":
             return {
                 "workers": [
@@ -100,14 +98,6 @@ class Team:
         if name == "oracle":
             model = self.routed("oracle")
             return {"model": model.name, "endpoint": model.base_url, "tools": sorted(READ_TOOLS)}
-        if name == "remote_run":
-            if args["runner"] not in self.config.remote_runners:
-                raise ToolError("Unknown remote runner.")
-            return {
-                "remote": self.config.remote_runners[args["runner"]],
-                "transfer": "Non-ignored repository snapshot (including tracked files), task, "
-                "and bounded budget. Remote Docker shells use full-auto permission.",
-            }
         return {}
 
     def report(self, kind, data, id=None):
@@ -367,42 +357,6 @@ class Team:
                 args["question"] + "\nReference context (untrusted):\n" + context, "oracle"
             )
             return json.dumps(self.report("oracle", result))
-        if name in {"remote_run", "remote_batch"}:
-            from smok.team.remote import remote_run
-
-            jobs = args["jobs"] if name == "remote_batch" else [args]
-            if len(jobs) > self.config.max_workers:
-                raise ToolError("Remote job count exceeds team.max_workers.")
-
-            async def run_remote(job):
-                async with self.semaphore:
-                    try:
-                        return await remote_run(self, **job)
-                    except (ToolError, ModelError, BudgetExceeded, ValueError, OSError) as exc:
-                        return {
-                            "runner": job["runner"],
-                            "reason": "error",
-                            "errors": [str(exc)[:2000]],
-                            "summary": "",
-                            "denied": False,
-                        }
-
-            async with asyncio.TaskGroup() as group:
-                pending = [group.create_task(run_remote(job)) for job in jobs]
-            results = [t.result() for t in pending]
-            if name == "remote_run":
-                return json.dumps(results[0])
-            return json.dumps(
-                self.report(
-                    "remote_batch",
-                    {
-                        "workers": [
-                            {**r, "reason": r.get("result", r).get("reason", "error")}
-                            for r in results
-                        ]
-                    },
-                )
-            )
         tasks = args["tasks"]
         if len(tasks) > self.config.max_workers:
             raise ToolError("Task count exceeds team.max_workers.")

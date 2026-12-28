@@ -557,8 +557,7 @@ Other models keep the general defaults. The evidence is a
 [small set of local runs](model-results.md), not a general recommendation. To opt out
 completely, set the fields yourself, for example `context_mode: auto`, `prompt_style: full`,
 `tool_set: full` and `reasoning_effort: null`. Evaluation commands ignore tested settings,
-so their baselines stay comparable. `--runner` also ignores both features; give it an
-explicit model.
+so their baselines stay comparable.
 
 ## One task or JSON events
 

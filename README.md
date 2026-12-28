@@ -39,7 +39,7 @@ the approval workflow; it is separate from the live model evaluations.*
 | **Context and budgets** | File pins, context inspection, structured compaction, editable handoffs, token/cost accounting, and request, turn, and time limits. |
 | **Model controls** | Local and hosted API adapters, connected Codex/Claude subscriptions in the same chat, configurable endpoints, prompt/tool/edit presets, optional reasoning and sampling controls, and explicit profile export. |
 | **Extensions** | MCP stdio/HTTP servers, skills, Markdown commands, recipes, approved hooks, web fetching/search, and Playwright MCP integration. |
-| **Team workflows** | Role routing, workers, councils in isolated worktrees, explicit candidate acceptance, background processes, and an optional SSH/Docker runner. |
+| **Team workflows** | Role routing, workers, councils in isolated worktrees, explicit candidate acceptance, and background processes. |
 | **Interfaces** | Streaming CLI/JSONL, React browser UI, Tauri desktop wrapper, session and review panels, setup diagnostics, and image input. |
 | **Evaluation** | 37 tasks across the Phase 7/10/11/12/13 suites, independent graders, final-file verification, bounded runs, paired comparisons, and recorded failures. |
 

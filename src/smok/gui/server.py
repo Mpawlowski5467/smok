@@ -51,8 +51,6 @@ class Action(Body):
         "accept",
         "oracle",
         "delegate",
-        "remote_run",
-        "remote_batch",
         "start_process",
         "stop_process",
         "undo",

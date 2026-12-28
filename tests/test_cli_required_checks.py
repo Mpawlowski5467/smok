@@ -88,7 +88,6 @@ async def test_requiring_a_check_neither_runs_nor_approves_it(
         ["--review"],
         ["--command", "review"],
         ["--council", "Task"],
-        ["--runner"],
         ["--doctor"],
     ],
 )

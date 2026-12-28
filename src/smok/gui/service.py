@@ -427,8 +427,6 @@ class Session:
         elif action in {
             "oracle",
             "delegate",
-            "remote_run",
-            "remote_batch",
             "start_process",
             "stop_process",
         }:
@@ -437,14 +435,13 @@ class Session:
                 field = "question" if action == "oracle" else "task"
                 if field in data and isinstance(data[field], str):
                     data[field] += "\n\n" + context
-                for collection in ("tasks", "jobs"):
-                    if collection in data:
-                        data[collection] = [
-                            {**item, "task": item["task"] + "\n\n" + context}
-                            if isinstance(item, dict) and isinstance(item.get("task"), str)
-                            else item
-                            for item in data[collection]
-                        ]
+                if "tasks" in data:
+                    data["tasks"] = [
+                        {**item, "task": item["task"] + "\n\n" + context}
+                        if isinstance(item, dict) and isinstance(item.get("task"), str)
+                        else item
+                        for item in data["tasks"]
+                    ]
             # As in the terminal: what a person asks helpers for is a user turn of its own.
             agent.budget.start_turn()
             model = None

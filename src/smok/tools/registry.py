@@ -585,7 +585,7 @@ class ToolRegistry:
                 return self.jobs.poll(**args)
             case "stop_process":
                 return await self.jobs.stop(**args)
-            case "delegate" | "oracle" | "remote_run" | "remote_batch" if self.team:
+            case "delegate" | "oracle" if self.team:
                 return await self.team.execute(prepared.call.name, args)
             case "read_output":
                 return self.outputs.read(**args)

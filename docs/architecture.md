@@ -145,7 +145,7 @@ background jobs, language servers, Smok's own Git commands, the doctor's Python
 startup check, custom and saved key names, the child-server launch environment, and
 native billing keys (`tests/test_secret_environment.py`,
 `tests/test_team_robustness.py`, `tests/test_token_savings.py`). Other helper
-processes still inherit the full environment: ripgrep, the Docker and SSH clients, and
+processes still inherit the full environment: ripgrep, the Docker client, and
 the one-time creation of a project `.venv`. This removes keys from the child's
 starting environment; it is not OS isolation, and a host command can still read any
 file your user can read.
@@ -751,9 +751,7 @@ results, accepts explicitly reviewed patches with baseline/conflict checks, and 
 recorded user tasks from initial snapshots. Retained reports expose interrupted runs.
 
 `team.jobs` drains background process output into bounded rings and owns process-group/
-container cleanup. `team.remote` sends a validated snapshot and bounded allocation over
-SSH to a disposable Docker-shell worker; the response is data and a patch, never an
-instruction to apply changes. Unknown remote usage retains the allocated charge.
+container cleanup.
 
 New events include `task_started`, `replay_snapshot`, `model_routed`,
 `worker_started`, `worker_finished`, `council_started`,

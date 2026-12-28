@@ -26,7 +26,7 @@ from smok.loop import STEP_LIMIT, Agent
 from smok.models import create_adapter
 from smok.models.base import ModelError
 from smok.models.context_limits import token_limit
-from smok.models.profiles import REASONING_EFFORTS, resolve_model
+from smok.models.profiles import REASONING_EFFORTS
 from smok.permissions import PermissionPolicy, TurnedDown, command_matches, deny
 from smok.removals import removal_words
 from smok.required_checks import validate_checks
@@ -494,19 +494,6 @@ def parser():
         "--replay-system", type=Path, help="Additional system instructions for a replay experiment"
     )
     cli.add_argument(
-        "--remote-runner", metavar="NAME", help="Run --remote-task on a configured SSH runner"
-    )
-    cli.add_argument("--remote-task", metavar="TASK")
-    cli.add_argument(
-        "--remote-batch", type=Path, metavar="JSON_FILE", help="Dispatch 1-3 SSH tasks concurrently"
-    )
-    cli.add_argument(
-        "--runner", action="store_true", help="Serve one bounded JSON request on stdin (SSH)"
-    )
-    cli.add_argument(
-        "--runner-root", type=Path, help="Server-owned directory for disposable runner workspaces"
-    )
-    cli.add_argument(
         "--no-checkpoints", action="store_true", help="Explicitly disable turn snapshots and undo"
     )
     cli.add_argument(
@@ -537,15 +524,7 @@ def mode_bindings(agent, emit):
 
 async def _automatic_model(args, gui_config, settings):
     """Pick an installed model for a new session whose user has not chosen one."""
-    if (
-        args.model
-        or args.undo
-        or args.team
-        or args.accept
-        or args.remote_runner
-        or args.remote_batch
-        or args.council_model
-    ):
+    if args.model or args.undo or args.team or args.accept or args.council_model:
         return None  # Chosen already, or this action never prompts the local model.
     from smok.gui.model_catalog import choose_installed_model
 
@@ -558,33 +537,15 @@ async def _automatic_model(args, gui_config, settings):
 
 async def run_cli(args):
     if args.require_check and (
-        args.runner or args.gui or args.cleanup or args.cleanup_apply or args.mode == "plan"
+        args.gui or args.cleanup or args.cleanup_apply or args.mode == "plan"
     ):
         raise ValueError(CHECK_PROMPT_ERROR)
     if args.probe_model and not args.doctor:
         raise ValueError("--probe-model requires --doctor.")
     if args.smoke_model and not args.doctor:
         raise ValueError("--smoke-model requires --doctor.")
-    if args.doctor and (
-        args.runner or args.gui or args.resume or args.continue_session or args.handoff
-    ):
-        raise ValueError("--doctor cannot start or resume a GUI, runner, or session.")
-    if args.runner:
-        from smok.settings import Sandbox
-        from smok.team.remote import read_request, run_request
-
-        if not args.runner_root or args.sandbox == "host":
-            raise ValueError("--runner needs --runner-root and uses Docker only.")
-        result = await run_request(
-            await read_request(),
-            config=resolve_model(args.model, config_path=args.config, base_url=args.base_url),
-            root=args.runner_root.resolve(),
-            sandbox=Sandbox(
-                "docker", args.sandbox_image or "python:3.12-slim", bool(args.sandbox_network)
-            ),
-        )
-        print(json.dumps(result), flush=True)
-        return 0
+    if args.doctor and (args.gui or args.resume or args.continue_session or args.handoff):
+        raise ValueError("--doctor cannot start or resume a GUI or session.")
     actions = sum(
         [
             args.undo,
@@ -603,8 +564,6 @@ async def run_cli(args):
             bool(args.council),
             bool(args.accept),
             bool(args.replay),
-            bool(args.remote_runner),
-            bool(args.remote_batch),
         ]
     )
     if args.require_check and actions:
@@ -612,8 +571,6 @@ async def run_cli(args):
     required_checks = validate_checks(args.require_check)
     if actions > 1 or actions and args.prompt is not None:
         raise ValueError("Choose one prompt or one one-shot action.")
-    if bool(args.remote_runner) != bool(args.remote_task):
-        raise ValueError("Use --remote-runner and --remote-task together.")
     if (
         args.check
         and not (args.council or args.replay)
@@ -925,16 +882,6 @@ async def run_cli(args):
             )
         if args.oracle:
             return await team_action("oracle", {"question": args.oracle})
-        if args.remote_runner:
-            return await team_action(
-                "remote_run", {"runner": args.remote_runner, "task": args.remote_task}
-            )
-        if args.remote_batch:
-            if args.remote_batch.stat().st_size > 40000:
-                raise ValueError("Remote batch JSON must be at most 40,000 bytes.")
-            return await team_action(
-                "remote_batch", {"jobs": json.loads(args.remote_batch.read_text())}
-            )
         if args.council:
             return await consume(
                 council(team, args.council, args.council_model, check=args.check, judge=args.judge)

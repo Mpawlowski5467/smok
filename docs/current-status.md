@@ -26,6 +26,9 @@ merged by hand and the interface is built again.
   it could only be set up by editing a file, and it could move your code to a paid model
   in the middle of a turn. A task that keeps repeating a step still stops by itself and
   says why, and you can pick another model and go on. Routes per kind of work stay.
+- **The remote runner over SSH** (`--runner`, `--remote-runner`, `--remote-batch`,
+  `team.remote_runners`): it was never tried on a real machine, and it needed Smok, Docker
+  and a model prepared there by hand. Smok also runs on that machine itself over SSH.
 
 ## Notifications for waiting approvals — 27 December 2026
 

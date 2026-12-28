@@ -1,8 +1,8 @@
 # Local and frontier teamwork
 
 Phase 5 adds fresh-context workers, role and mode routing, oracle advice, council
-worktrees, background jobs, SSH runners, and replay. All use the existing adapters, permissions, event types, and
-usage accounting. Nothing starts another model or remote runner merely on discovery.
+worktrees, background jobs, and replay. All use the existing adapters, permissions, event
+types, and usage accounting. Nothing starts another model merely on discovery.
 
 ## Start with one installed model
 
@@ -40,7 +40,7 @@ Only summaries, status, usage, and artifact references return to the parent. The
 
 Workers cannot delegate again, launch background jobs, connect MCP servers, or execute
 extension hooks. These restrictions apply to guessed tool calls as well as advertised
-schemas. Plan mode blocks edit delegation, councils, replay edits, remote runs, and
+schemas. Plan mode blocks edit delegation, councils, replay edits, and
 background start/stop. Existing background processes can still be polled; exit always
 cleans them up. Restricted tools are capability checks; approved host shell commands
 are not an OS sandbox. Select Docker for shell isolation.
@@ -83,7 +83,7 @@ settle to reported usage. Parent, workers, compaction, oracle, judge, and replay
 share the invocation budget. Failed/cancelled requests without final usage retain a
 conservative allowance charge. `team.max_requests` caps the model requests that all
 helpers together may make for one user turn: workers, oracle, council, judge,
-replay, and remote runs. The count starts again with the next turn. Requests of the
+and replay. The count starts again with the next turn. Requests of the
 primary model are not part of it, so a long conversation does not run into it;
 `--max-iterations` bounds each primary attempt, and `worker_iterations` bounds each child
 turn. Internal turns do not consume extra user turns. Dollar caps require configured
@@ -152,59 +152,6 @@ resumed from a log. Process groups are killed; Docker containers also receive ex
 removal. Background mutations can occur after a turn's checkpoint closes. Stop a
 writer before undo or candidate acceptance; background effects are not fully covered
 by per-turn undo.
-
-## Homelab runner
-
-A runner is a fixed command executed over authenticated SSH. There is no new HTTP
-service or automatic credential provisioning. Preinstall Smok, the configured model
-access, Docker, and the Docker image on the host. Add an entry such as:
-
-```json
-{
-  "team": {
-    "remote_runners": {
-      "lab": {
-        "host": "smok-lab",
-        "command": ["/opt/smok/bin/smok", "--runner", "--runner-root", "/srv/smok/jobs",
-                    "--model", "ollama/YOUR_INSTALLED_MODEL",
-                    "--sandbox-image", "python:3.12-slim"]
-      }
-    }
-  }
-}
-```
-
-The SSH alias and verified host key must already be configured. Smok uses `BatchMode=yes`
-and `StrictHostKeyChecking=yes`; see the [OpenSSH configuration manual](https://man.openbsd.org/ssh_config).
-Remote argv is shell-quoted as a fixed command, while task and snapshot travel as JSON
-on stdin. Secrets from `.smok/settings.json`, credentials, saved approvals, and Git
-metadata are not included in the snapshot. Ordinary tracked files can still contain
-secrets. The transfer uses `git archive`, including its export attributes. Approval displays the destination, configured command, and transfer scope.
-
-```sh
-uv run smok -C /path/to/repository --json --yes --budget-tokens 50000 \
-  --remote-runner lab --remote-task 'Fix the failing parser test and verify it.'
-```
-
-To dispatch up to three jobs concurrently, save a JSON array of objects with `runner`
-and `task` keys, then use `--remote-batch jobs.json --budget-tokens 100000 --yes --json`.
-The model can use `remote_batch` with the same per-job approval scope. Each job reserves
-its own allocation; budget exhaustion fails that job without spending another job's allowance.
-
-Remote execution requires an explicit token budget. The client reserves up to 50,000
-remaining tokens and the available worker request slots before transport. The server
-enforces those limits, a bounded deadline, and Docker-only shell execution without
-host fallback or image pulling. Remote shells use full-auto within this authorized
-job; there is no remote interactive approval channel in Phase 5. Networking stays off
-unless the fixed server command explicitly enables it.
-
-The uncompressed archive is limited to 8 MiB and 2,000 entries; paths, duplicates,
-metadata, symlinks, hard links, devices, and traversal are rejected. Work happens in a
-disposable server directory. A bounded patch, summary, errors, and usage come back;
-patches are never applied automatically. Interrupted/unparseable transport results
-retain the full budget allocation charge because remote usage may be unknown. The
-server deadline bounds model work even when SSH disconnects; cleanup can take longer.
-Request slots remain conservatively consumed even if the remote model used fewer.
 
 ## Replay lab and headless mode
 

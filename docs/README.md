@@ -15,7 +15,7 @@
 | [CLI and configuration](cli.md) | Commands, providers, permissions, context, budgets, sessions, tools, and undo. |
 | [Browser and desktop](gui.md) | Launching the app, approvals, models/keys, images, and native builds. |
 | [Extensions](extensions.md) | MCP, skills, hooks, commands, recipes, plugins, web tools, and browser integration. |
-| [Teamwork](teamwork.md) | Routes, workers, councils, candidate review, background work, replay, and SSH runners. |
+| [Teamwork](teamwork.md) | Routes, workers, councils, candidate review, background work, and replay. |
 | [Deadlines and completion](reliability.md) | Turn limits, denial handling, review, interrupted work, and recovery. |
 
 ## Understand the evidence

@@ -72,16 +72,6 @@ class Ledger:
     def export(self):
         return asdict(self)
 
-    def merge(self, other):
-        for key, value in other.export().items():
-            if key == "models":
-                for name, row in value.items():
-                    target = self.models.setdefault(name, dict.fromkeys(row, 0))
-                    for field_name, count in row.items():
-                        target[field_name] += count
-            else:
-                setattr(self, key, getattr(self, key) + value)
-
     @classmethod
     def restore(cls, value):
         if not isinstance(value, dict) or set(value) - cls.__dataclass_fields__.keys():

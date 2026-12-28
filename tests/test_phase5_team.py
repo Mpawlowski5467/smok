@@ -65,7 +65,6 @@ def prepared(registry, name, **args):
         {"max_workers": True},
         {"max_workers": 4},
         {"typo": 1},
-        {"remote_runners": {"lab": {"host": "-oops", "command": ["smok"]}}},
     ],
 )
 def test_settings_are_explicit_and_bounded(settings):
@@ -74,10 +73,15 @@ def test_settings_are_explicit_and_bounded(settings):
 
 
 def test_settings_of_removed_features_do_not_stop_smok_from_starting():
-    ladder = {"ladder": ["local/a", "frontier/b"], "stall_threshold": 3}
-    old = {"shadow_model": "local/shadow", "max_workers": 2, **ladder}
+    old = {
+        "shadow_model": "local/shadow",
+        "ladder": ["local/a", "frontier/b"],
+        "stall_threshold": 3,
+        "remote_runners": {"lab": {"host": "lab", "command": ["smok", "--runner"]}},
+        "max_workers": 2,
+    }
     assert TeamConfig.parse(old) == TeamConfig(max_workers=2)
-    assert removed_settings(old) == ["shadow_model", "ladder", "stall_threshold"]
+    assert removed_settings(old) == [key for key in old if key != "max_workers"]
     # The example file used to spell out the empty ones; those need no mention.
     assert removed_settings({"shadow_model": None, "ladder": []}) == removed_settings([]) == []
 
