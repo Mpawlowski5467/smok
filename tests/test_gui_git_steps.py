@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_gui import ORIGIN, login, setup, wait_for
 
-from smok.gui.git_steps import readable, web_address
+from smok.gui.git_steps import environment, readable, web_address
 from smok.state import state_path
 
 IDENTITY = {
@@ -562,6 +562,40 @@ def test_nothing_else_starts_while_a_commit_is_made_and_it_can_be_stopped(tmp_pa
         assert git(root, "status", "--porcelain=v2", "--branch") == before
         assert steps.client.post(steps.path + "/actions", json=prompt).status_code == 202
         wait_for(steps.client, steps.id, lambda value: not value["busy"])
+
+
+def test_stop_after_the_commit_is_made_reports_and_records_it(tmp_path):
+    root = project(tmp_path)
+    marker = tmp_path / "started"
+    hook = root / ".git" / "hooks" / "post-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\ntouch '{marker}'\nsleep 30\n")
+    hook.chmod(0o755)
+    (root / "app.py").write_text("changed\n")
+    before = git(root, "rev-parse", "HEAD")
+    with Steps(root) as steps:
+        view, answers = steps.look(), []
+        thread = threading.Thread(target=lambda: answers.append(steps.commit("app.py", view=view)))
+        thread.start()
+        deadline = time.monotonic() + 10
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert steps.client.post(steps.path + "/git/stop").status_code == 200
+        thread.join(10)
+        made = git(root, "rev-parse", "HEAD").strip()
+        assert made != before.strip()
+        assert answers[0].status_code == 200, answers[0].text
+        assert answers[0].json()["commit"] == made
+        events = steps.client.get(steps.path).json()["events"]
+        assert [e["data"]["commit"] for e in events if e["type"] == "git_step"] == [made]
+
+
+def test_git_answers_in_english_and_hooks_keep_the_encoding(tmp_path, monkeypatch):
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    monkeypatch.setenv("LANGUAGE", "de")
+    env = environment(tmp_path)
+    assert env["LC_MESSAGES"] == "C" and "LC_ALL" not in env and "LANGUAGE" not in env
+    assert env["LANG"] == env["LC_CTYPE"] == "de_DE.UTF-8"
 
 
 def test_a_check_still_counts_after_its_files_are_committed(tmp_path):

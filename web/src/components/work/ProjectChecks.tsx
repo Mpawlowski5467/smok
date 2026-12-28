@@ -97,7 +97,12 @@ function Kept({
             aria-label={`Run ${item.title} ${item.receipt ? 'again' : 'now'}`}
             onClick={() =>
               void step.perform('Starting', () =>
-                actions.launch('promise', { promise_id: item.id, command: item.check }),
+                actions.launch('promise', {
+                  promise_id: item.id,
+                  command: item.check,
+                  // The longest the server allows. Without it, a check gets 30 seconds.
+                  timeout_seconds: 120,
+                }),
               )
             }
           >

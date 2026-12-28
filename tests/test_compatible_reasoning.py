@@ -258,3 +258,80 @@ async def test_invalid_metadata_or_ambiguous_calls_fail_before_tools(delta):
             async for event in OpenAICompatibleAdapter(config, client).stream("s", [], []):
                 events.append(event)
     assert not any(e.type in {"tool_call", "provider_state"} for e in events)
+
+
+def sse(*deltas, finish="tool_calls"):
+    chunks = [{"choices": [{"delta": delta}]} for delta in deltas]
+    chunks.append({"choices": [{"delta": {}, "finish_reason": finish}]})
+    return "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+
+
+def requested(identifier):
+    function = {"name": "read_file", "arguments": '{"path":"a"}'}
+    return {"tool_calls": [{"index": 0, "id": identifier, "function": function}]}
+
+
+async def answer(config, body):
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, text=body))
+    async with httpx.AsyncClient(transport=transport) as client:
+        events = [e async for e in OpenAICompatibleAdapter(config, client).stream("s", [], [])]
+    text = "".join(e.data["text"] for e in events if e.type == "text_delta")
+    call = ToolCall(**next(e.data for e in events if e.type == "tool_call"))
+    state = ProviderState(**next(e.data for e in events if e.type == "provider_state"))
+    messages = [
+        Message("assistant", [*([Text(text)] if text else []), call, state]),
+        Message("user", [ToolResult(call.id, "file content")]),
+    ]
+    # As it is after a restart, which also checks the shape of the private part.
+    return messages_from_data(messages_to_data(messages, provider_state=True)), text
+
+
+async def test_mistral_thinking_chunks_are_read_and_sent_back_in_their_own_shape():
+    config = replace(resolve_model("mistral/explicit-test"), key_required=False)
+    thinking = {"type": "thinking", "thinking": [{"type": "text", "text": "Hmm."}]}
+    messages, text = await answer(
+        config,
+        sse(
+            {"content": [thinking]},
+            {"content": [{"type": "text", "text": "Look"}]},
+            {"content": "ing."},
+            requested("abcDEF123"),
+        ),
+    )
+    assert text == "Looking."
+    sent = serialize_messages("s", messages, config=config)[1]
+    assert sent["content"] == [thinking, {"type": "text", "text": "Looking."}]
+    assert "reasoning_content" not in sent and sent["tool_calls"][0]["id"] == "abcDEF123"
+
+
+@pytest.mark.parametrize("field", ["reasoning", "reasoning_content"])
+async def test_reasoning_goes_back_in_the_field_it_came_in(field):
+    config = replace(resolve_model("groq/explicit-test"), key_required=False)
+    messages, _ = await answer(config, sse({field: "Hmm."}, requested("call_1")))
+    sent = serialize_messages("s", messages, config=config)[1]
+    assert sent[field] == "Hmm."
+    assert len({"reasoning", "reasoning_content"} & sent.keys()) == 1
+
+
+def history(identifier="call_abc123456789"):
+    return [
+        Message("assistant", [ToolCall(identifier, "read_file", '{"path":"a"}')]),
+        Message("user", [ToolResult(identifier, "file content")]),
+    ]
+
+
+def test_tool_calls_of_another_model_get_ids_that_mistral_accepts():
+    config = resolve_model("mistral/explicit-test")
+    _, asked, told = serialize_messages("s", history(), config=config)
+    made = asked["tool_calls"][0]["id"]
+    assert made == told["tool_call_id"] and len(made) == 9 and made.isalnum()
+    _, asked, told = serialize_messages("s", history("abcDEF123"), config=config)
+    assert asked["tool_calls"][0]["id"] == told["tool_call_id"] == "abcDEF123"
+    _, asked, _ = serialize_messages("s", history(), config=resolve_model("groq/test"))
+    assert asked["tool_calls"][0]["id"] == "call_abc123456789"
+
+
+@pytest.mark.parametrize("provider,filled", [("moonshot", 1), ("deepseek", 1), ("groq", 0)])
+def test_tool_calls_of_another_model_say_something_about_reasoning(provider, filled):
+    sent = serialize_messages("s", history(), config=resolve_model(provider + "/test"))
+    assert [bool(item.get("reasoning_content")) for item in sent] == [False, bool(filled), False]

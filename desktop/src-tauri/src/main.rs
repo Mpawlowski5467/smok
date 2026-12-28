@@ -16,6 +16,7 @@ use std::{
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
+    webview::{DownloadEvent, NewWindowResponse},
     Manager, WebviewBuilder, WebviewUrl, WindowBuilder,
 };
 
@@ -344,6 +345,28 @@ fn watch_server(app: tauri::AppHandle, host: SharedHost, key: String, workspace:
     });
 }
 
+/// Hand a link to another site to the system browser. This window only ever shows Smok.
+fn open_outside(url: &tauri::Url) {
+    if !matches!(url.scheme(), "http" | "https") {
+        return;
+    }
+    let mut command = if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else if cfg!(target_os = "windows") {
+        let mut command = Command::new("rundll32");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    } else {
+        Command::new("xdg-open")
+    };
+    command.arg(url.as_str());
+    std::thread::spawn(move || {
+        if let Err(error) = command.status() {
+            eprintln!("Could not open a link: {error}");
+        }
+    });
+}
+
 fn launch_workspace(
     app: &tauri::AppHandle,
     host: &SharedHost,
@@ -499,7 +522,24 @@ fn launch_workspace(
                     .add_child(
                         WebviewBuilder::new(&build_entry.label, WebviewUrl::External(url))
                             .auto_resize()
-                            .on_navigation(move |target| target.origin() == origin),
+                            .on_navigation(move |target| {
+                                let own = target.origin() == origin;
+                                if !own {
+                                    open_outside(target);
+                                }
+                                own
+                            })
+                            // macOS asks above also for a link to a new window; others only here.
+                            .on_new_window(|target, _| {
+                                open_outside(&target);
+                                NewWindowResponse::Deny
+                            })
+                            // Files the page makes itself go to the Downloads folder. The name
+                            // is already set then, and it never belongs to an existing file.
+                            .on_download(|_, event| match event {
+                                DownloadEvent::Requested { url, .. } => url.scheme() == "blob",
+                                _ => true,
+                            }),
                         tauri::LogicalPosition::new(0.0, 0.0),
                         size,
                     )

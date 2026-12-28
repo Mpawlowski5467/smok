@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from smok.connections import ExternalConnections, NativeConnectionError, native
-from smok.connections.service import MAX_EVENTS, MAX_OUTPUT, Run
+from smok.connections.service import MAX_EVENTS, MAX_OUTPUT, Run, bounded
 from smok.connections.transport import native_environment
 from smok.process import ProcessResult
 
@@ -682,3 +682,10 @@ async def test_native_workspace_guard_blocks_idle_session_background_writers(tmp
         service.require_no_background_jobs()
     finally:
         await service.close()
+
+
+def test_a_command_that_is_cut_for_the_approval_says_so():
+    command = "echo " + "a" * 9000 + "; rm -rf build"
+    shown = bounded(command)
+    assert len(shown) <= 8000 and shown.endswith("more characters are not shown]")
+    assert bounded(shown) == shown and bounded("a" * 8000) == "a" * 8000

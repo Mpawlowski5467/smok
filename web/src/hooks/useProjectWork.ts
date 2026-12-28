@@ -37,6 +37,7 @@ export function useProjectWork(ready: boolean, watching: boolean, moment: string
   const [issue, setIssue] = useState('');
   const latest = useRef({ revision: -1, text: '' });
   const request = useRef(0);
+  const open = useRef(0);
   const accept = useCallback((value: WorkbenchSnapshot) => {
     if (value.revision < latest.current.revision) return;
     const text = JSON.stringify(value);
@@ -48,6 +49,7 @@ export function useProjectWork(ready: boolean, watching: boolean, moment: string
   }, []);
   const refresh = useCallback(async () => {
     const sequence = ++request.current;
+    open.current++;
     try {
       const value = await api<WorkbenchSnapshot>('/workbench');
       if (sequence !== request.current) return;
@@ -55,6 +57,8 @@ export function useProjectWork(ready: boolean, watching: boolean, moment: string
       setIssue('');
     } catch (error) {
       if (sequence === request.current) setIssue(String(error).replace(/^Error: /, ''));
+    } finally {
+      open.current--;
     }
   }, [accept]);
   const change = useCallback(
@@ -80,8 +84,9 @@ export function useProjectWork(ready: boolean, watching: boolean, moment: string
   const active = watching || !!snapshot?.runs.some(running);
   useEffect(() => {
     if (!ready || !active) return;
-    // A hidden tab stops asking; it asks once when it is shown again.
-    return pollWhileVisible(() => void refresh(), 2500);
+    // A hidden tab stops asking; it asks once when it is shown again. A slow answer is
+    // waited for, because asking again would make it count for nothing.
+    return pollWhileVisible(() => void (open.current || refresh()), 2500);
   }, [ready, active, refresh]);
   return useMemo(() => ({ snapshot, issue, refresh, change }), [snapshot, issue, refresh, change]);
 }

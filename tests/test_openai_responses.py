@@ -124,6 +124,34 @@ async def test_native_stream_payload_terminal_calls_usage_and_private_state(monk
 
 
 @pytest.mark.parametrize(
+    "name,asks",
+    [
+        ("gpt-4o", False),
+        ("gpt-4.1-mini", False),
+        ("ft:gpt-4o-mini:acme::1", False),
+        ("chatgpt-4o-latest", False),
+        ("gpt-5-chat-latest", False),
+        ("gpt-5.2-chat-latest", False),
+        ("gpt-5", True),
+        ("gpt-5.2-codex", True),
+        ("o4-mini", True),
+        ("gpt-6", True),
+    ],
+)
+async def test_only_reasoning_models_are_asked_for_encrypted_reasoning(name, asks):
+    requests = []
+
+    def handle(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, text=sse(output()))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        adapter = OpenAIResponsesAdapter(replace(config(), model=name), client)
+        assert [e async for e in adapter.stream("s", [Message("user", [Text("Hi")])], [])]
+    assert ("include" in requests[0]) is asks
+
+
+@pytest.mark.parametrize(
     "status,reason",
     [("incomplete", "max_output_tokens"), ("incomplete", "content_filter"), ("failed", None)],
 )

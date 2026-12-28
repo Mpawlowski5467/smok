@@ -8,7 +8,7 @@ from smok.checkpoints import Checkpoints
 from smok.permissions import allow
 from smok.settings import ProjectSettings
 from smok.workbench import lab as lab_module
-from smok.workbench.lab import Lab, evidence_current, fingerprint
+from smok.workbench.lab import Lab, _git, _patch, evidence_current, fingerprint
 
 
 def python(code):
@@ -257,3 +257,39 @@ async def test_frozen_failure_fixture_uses_external_python_not_sidecar(tmp_path,
     monkeypatch.setattr(lab_module.shutil, "which", lambda _name: None)
     with pytest.raises(ValueError, match="Python 3 on PATH"):
         await Lab(tmp_path).run("failure", {}, allow)
+
+
+@pytest.mark.parametrize(
+    "before,after", [("one\ntwo", "one\nthree"), ("one\ntwo", "one\n"), ("a\fb\nc\n", "a\fd\nc\n")]
+)
+async def test_undo_handles_a_missing_final_newline_and_a_form_feed(tmp_path, before, after):
+    path = tmp_path / "example.txt"
+    path.write_text(before)
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    path.write_text(after)
+    checkpoints.finish()
+    result = await Lab(tmp_path).run("undo", {"checkpoint": 1, "paths": ["example.txt"]})
+    assert result["status"] == "preview", result["detail"]
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    (copy / "example.txt").write_text(after)
+    _git(copy, ["init", "--quiet"])
+    _patch(copy, result["patch"])
+    assert (copy / "example.txt").read_text() == before
+
+
+def test_results_shown_together_read_the_source_once(tmp_path, monkeypatch):
+    (tmp_path / "a.py").write_text("value = 1\n")
+    reports = [{"evidence": fingerprint(tmp_path, command)} for command in ("one", "two")]
+    reads = []
+    capture = lab_module._capture
+    monkeypatch.setattr(
+        lab_module, "_capture", lambda *args, **more: reads.append(1) or capture(*args, **more)
+    )
+    observed = {}
+    for report in reports:
+        assert evidence_current(tmp_path, report, observed=observed)["current"]
+    assert len(reads) == 1
+    (tmp_path / "a.py").write_text("value = 2\n")
+    assert not evidence_current(tmp_path, reports[0], observed={})["current"]

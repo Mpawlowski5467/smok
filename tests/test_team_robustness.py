@@ -55,6 +55,29 @@ async def test_worker_time_limit_excludes_time_waiting_for_the_user(tmp_path):
     await agent.tools.close()
 
 
+async def test_a_question_is_asked_while_another_worker_runs_out_of_time(tmp_path):
+    agent, team = setup(tmp_path)
+    asked = []
+
+    async def slow_to_stop():
+        async with asyncio.timeout(0.02) as limit:
+            team.worker_limits.add(limit)
+            try:
+                await asyncio.sleep(5)
+            finally:
+                assert limit.expired()
+                async with asyncio.timeout(5) as other:
+                    team.worker_limits.add(other)
+                    async with team.awaiting_user():
+                        asked.append((limit.when() is not None, other.when()))
+                    assert other.when() is not None
+
+    with pytest.raises(TimeoutError):
+        await slow_to_stop()
+    assert asked == [(True, None)] and team.pauses == 0 and not team.paused
+    await agent.tools.close()
+
+
 async def test_finished_jobs_free_their_slot(tmp_path):
     agent, _team = setup(tmp_path)
     jobs = agent.tools.jobs

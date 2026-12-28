@@ -115,7 +115,12 @@ def environment(root, **extra):
         GH_PROMPT_DISABLED="1",
         GH_NO_UPDATE_NOTIFIER="1",
         NO_COLOR="1",
+        # What Git says is matched, so it must not be translated. Hooks keep the encoding.
+        LC_MESSAGES="C",
     )
+    env.pop("LANGUAGE", None)
+    if locale := env.pop("LC_ALL", None):
+        env.update(LANG=locale, LC_CTYPE=locale)
     return {**env, **extra}
 
 
@@ -552,16 +557,14 @@ async def commit(root, body):
         except BaseException as exc:
             # A commit that was made stays, also when stopped. Anything less is taken back.
             undone = await asyncio.shield(take_back(root, view, body.new_branch, unknown))
-            if isinstance(exc, asyncio.CancelledError) and not undone:
-                raise ValueError("Stopped, but Git had already made the commit.") from None
-            raise
-        tree = await line(root, "rev-parse", "HEAD^{tree}")
-        differs = []
-        if tree != expected:
-            raw = await read(
-                root, "diff", "--name-only", "-z", "--relative", expected, tree, env=env
-            )
-            differs = [name.decode("utf-8", "replace") for name in raw.split(b"\0") if name]
+            if undone or not isinstance(exc, asyncio.CancelledError):
+                raise
+        # The step is done from here on. Stopping now is too late, and it must be recorded.
+        reading = asyncio.ensure_future(outcome(root, expected, env))
+        while not reading.done():
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.shield(reading)
+        made, differs = reading.result()
     return {
         "step": "commit",
         "commit": made,
@@ -572,6 +575,16 @@ async def commit(root, body):
         # A commit hook may format files or add some, and a file may be saved meanwhile.
         "differs": differs[:20],
     }
+
+
+async def outcome(root, expected, env):
+    """The commit that was made, and the files in it that are not what was expected."""
+    made = await line(root, "rev-parse", "HEAD")
+    tree = await line(root, "rev-parse", "HEAD^{tree}")
+    if tree == expected:
+        return made, []
+    raw = await read(root, "diff", "--name-only", "-z", "--relative", expected, tree, env=env)
+    return made, [name.decode("utf-8", "replace") for name in raw.split(b"\0") if name]
 
 
 async def change(root, *args, data=None):

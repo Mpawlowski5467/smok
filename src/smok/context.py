@@ -254,7 +254,8 @@ class Context:
                 if not isinstance(block, ToolResult) or len(block.content) <= PRUNE_OVER:
                     continue
                 marker = block.content.rfind("\n[Preview truncated.")
-                if marker >= 0:
+                # The note is short and comes last; elsewhere it is part of the output itself.
+                if marker >= 0 and len(block.content) - marker <= 2 * PRUNE_HEAD:
                     pointer = block.content[marker + 1 :]
                 else:
                     identifier, _ = archive(block.content)

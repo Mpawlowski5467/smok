@@ -431,8 +431,8 @@ class Checkpoints:
         return self._git(["cat-file", "blob", oid]).stdout
 
     def compact(self):
-        """Pack the object store. Every saved blob is reachable from the checkpoint
-        commits, so this frees space without losing any undo data."""
+        """Pack the object store without losing any undo data. The earlier content of an
+        ignored file is in no checkpoint commit, so unreachable objects are kept."""
         self._acquire()
         try:
             if self.pending:
@@ -440,7 +440,7 @@ class Checkpoints:
             before = sum(p.stat().st_size for p in self.repo.rglob("*") if p.is_file())
             try:
                 subprocess.run(
-                    ["git", "--git-dir=" + str(self.repo), "gc", "--quiet", "--prune=now"],
+                    ["git", "--git-dir=" + str(self.repo), "gc", "--quiet", "--no-prune"],
                     cwd=self.root,
                     env=git_environment(),
                     capture_output=True,
@@ -813,6 +813,8 @@ class Checkpoints:
         target = next((r for r in self.history if r["id"] == identifier), None)
         if not target or "after" not in target:
             raise ToolError("Choose a completed checkpoint.")
+        if any("after" not in r for r in self.history if r["id"] > identifier):
+            raise ToolError("An interrupted checkpoint prevents an automatic restore.")
         now, then = self._left_by_smok(), target["after"]["entries"]
         paths, skipped = self._restorable(self.changed(now, then), now, then)
         return {"id": identifier, "changes": paths, "unrestorable": skipped}

@@ -518,6 +518,11 @@ class NativeCLIAdapter:
                         "ui_invalidate",
                         "status",
                         "thinking_tokens",
+                        # Notes about the request itself. None of them is an action.
+                        "api_retry",
+                        "compact_boundary",
+                        "informational",
+                        "notification",
                     }:
                         raise ModelError("Native CLI attempted an unsupported system action.")
                 elif kind != "rate_limit_event":

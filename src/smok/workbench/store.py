@@ -72,8 +72,29 @@ def _item(state, collection, identifier):
     return result
 
 
-def _append(state, collection, data):
-    if len(state[collection]) >= (500 if collection == "tasks" else 200):
+def _evict(state, collection, keep=()):
+    """Drop the oldest item that has ended and that nothing links to, if there is one."""
+    if collection == "experiments":
+        return bool(state[collection] and state[collection].pop(0))
+    if collection != "tasks":
+        return False
+    linked = {identifier for task in state["tasks"] for identifier in task["dependencies"]}
+    linked.update(row.get("task_id") for name in COLLECTIONS for row in state[name])
+    linked.update(keep)
+    done = SUCCESSFUL | {"cancelled"}
+    # What went well goes first. Work that has not ended is never dropped.
+    for statuses in (done, STATUSES - done - {"planned", "blocked", "running"}):
+        for task in state["tasks"]:
+            if task["status"] in statuses and task["id"] not in linked:
+                state["tasks"].remove(task)
+                return True
+    return False
+
+
+def _append(state, collection, data, keep=()):
+    if len(state[collection]) >= (500 if collection == "tasks" else 200) and not _evict(
+        state, collection, keep
+    ):
         raise ValueError(f"The {collection} limit is reached. Remove older items first.")
     item = {"id": uuid4().hex, "created_at": _now(), **data}
     state[collection].append(item)
@@ -180,7 +201,9 @@ class Workbench:
             result = callback(state)
             if state != previous:
                 state["revision"] += 1
-                if len(json.dumps(state).encode()) > MAX_STATE:
+                while len(json.dumps(state).encode()) > MAX_STATE:
+                    if _evict(state, "experiments") or _evict(state, "tasks"):
+                        continue
                     raise ValueError("Workbench exceeds its size limit. Remove older items first.")
                 write_json(self._path(), state)
             return state, result
@@ -284,6 +307,9 @@ class Workbench:
                             "attempts": [],
                             "updated_at": _now(),
                         },
+                        keep=_strings(
+                            data.get("dependencies", []), "Dependencies", limit=100, size=80
+                        ),
                     )
                 else:
                     task = _item(state, "tasks", data["id"])

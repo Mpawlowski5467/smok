@@ -32,6 +32,8 @@ def facts(*checks, changed=False, undone=False, unmade=False):
         (facts(("failed", None), unmade=True), NOW, "failed"),
         (facts(("passed", THEN), changed=True), NOW, "stale"),
         (facts(("passed", NOW), ("passed", THEN)), NOW, "stale"),
+        # One that never ran counts for more, as it does in the result itself.
+        (facts(("missing", None), ("passed", THEN)), NOW, "unchecked"),
         (facts(("passed", THEN), ("failed", None)), NOW, "failed"),
         (facts(("passed", NOW), ("denied", None)), NOW, "failed"),
         (facts(("passed", NOW), ("missing", None)), NOW, "unchecked"),

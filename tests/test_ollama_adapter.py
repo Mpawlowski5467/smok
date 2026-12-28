@@ -260,3 +260,25 @@ async def test_native_tool_schema_is_transmitted_without_execution():
             },
         }
     ]
+
+
+@pytest.mark.parametrize("arguments", ['{"path": ', "[1]", ""])
+def test_an_earlier_call_with_broken_arguments_does_not_block_the_chat(arguments):
+    messages = [
+        Message("assistant", [ToolCall("a", "read_file", arguments)]),
+        Message("user", [ToolResult("a", "The arguments were not valid JSON.", True)]),
+    ]
+    sent = serialize_messages("System", messages, config=config())
+    assert sent[1]["tool_calls"][0]["function"]["arguments"] == {}
+
+
+@pytest.mark.parametrize("missing", ["prompt_eval_count", "eval_count"])
+async def test_a_counter_that_ollama_leaves_out_keeps_the_answer(missing):
+    last = finished(prompt_eval_cached_count=7)
+    del last[missing]
+    events = await events_for(ndjson({"message": {"content": "Hello"}}, last))
+    usage = next(event.data for event in events if event.type == "usage")
+    assert [event.data["text"] for event in events if event.type == "text_delta"] == ["Hello"]
+    # What was read from the cache was read in any case.
+    expected = (7, 9) if missing == "prompt_eval_count" else (42, 0)
+    assert (usage["input_tokens"], usage["output_tokens"]) == expected

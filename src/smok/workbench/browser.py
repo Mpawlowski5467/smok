@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import contextlib
 import difflib
 import ipaddress
 import json
@@ -210,8 +211,13 @@ async def _capture(browser, url, actions):
         await page.goto(url, wait_until="domcontentloaded", timeout=10000)
         if origin(page.url) != expected_origin:
             raise ValueError("Navigation left the approved loopback origin.")
+        from playwright.async_api import TimeoutError as LateElement
+
         for index, action in enumerate(actions):
             locator = page.locator(action["selector"])
+            # Counting does not wait for an element that is still to come.
+            with contextlib.suppress(LateElement):
+                await locator.first.wait_for(state="attached")
             if await locator.count() != 1:
                 raise ValueError(f"Action {index + 1}: selector must match exactly one element.")
             if (

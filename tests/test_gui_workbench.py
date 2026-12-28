@@ -385,3 +385,20 @@ def test_messages_and_second_opinions_go_on_past_the_helper_request_limit(tmp_pa
             )
             assert answer["reason"] == "complete" and answer["errors"] == []
         assert session.agent.budget.requests == 5
+
+
+def test_a_refused_continuation_leaves_the_chat_on_its_model(workbench, monkeypatch):
+    service, client, identifier = workbench
+    session = service.sessions[identifier]
+    before = session.agent.model, session.team.primary, session.team.active_config
+
+    def refuse(*_args):
+        assert session.agent.model is not before[0]
+        raise ValueError("Enable vision on the selected model profile.")
+
+    monkeypatch.setattr(session, "start", refuse)
+    body = {"session_id": identifier, "engine": "smok", "model": "local/gui-test", "prompt": "Go"}
+    response = client.post("/api/workbench/continue", json=body)
+    assert response.status_code == 409 and "Enable vision" in response.json()["detail"]
+    after = session.agent.model, session.team.primary, session.team.active_config
+    assert all(old is new for old, new in zip(before, after, strict=True))

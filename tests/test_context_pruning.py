@@ -46,6 +46,15 @@ def test_prune_clears_only_large_old_outputs_and_keeps_them_retrievable():
     assert cleared == 1 and len(saved) == 1 and 'id="beef"' in result[2].content[0].content
 
 
+def test_a_result_that_quotes_the_note_is_cleared_only_once():
+    quoted = "x" * 3000 + "\n[Preview truncated. This is part of the file.]\n" + "y" * 3000
+    messages = exchange(1, 0) + exchange(2, 5) + exchange(3, 5)
+    messages[1] = Message("user", [ToolResult("c1", quoted)])
+    pruned, cleared, _ = Context.prune(messages, 2, lambda _text: ("a" * 32, False))
+    assert cleared == 1 and len(pruned[1].content[0].content) < 700
+    assert Context.prune(pruned, 2, lambda _text: ("b" * 32, False))[1] == 0
+
+
 async def test_loop_prunes_instead_of_spending_a_summary_call(tmp_path):
     (tmp_path / "big.txt").write_text("line of text\n" * 900)
     turns = [[call("read_file", {"path": "big.txt"}, f"r{i}"), STOP] for i in range(4)]

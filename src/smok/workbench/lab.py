@@ -6,6 +6,7 @@ the user's host permissions; use the existing Docker backend for shell isolation
 
 import difflib
 import hashlib
+import io
 import json
 import os
 import platform
@@ -272,11 +273,17 @@ def _capture(root, destination=None, paths=None):
     return manifest, skipped
 
 
-def fingerprint(root, command, settings=None, paths=None):
-    """Recompute before displaying a saved promise as current; never expose env values."""
+def fingerprint(root, command, settings=None, paths=None, observed=None):
+    """Recompute before displaying a saved promise as current; never expose env values.
+
+    `observed` keeps the files that were read, for several results shown together.
+    """
     root = Path(root).resolve()
     settings = settings or ProjectSettings(root)
-    files, skipped = _capture(root, paths=paths)
+    observed, scope = {} if observed is None else observed, (root, json.dumps(paths))
+    if scope not in observed:
+        observed[scope] = _capture(root, paths=paths)
+    files, skipped = observed[scope]
     command_env = command_environment(settings) or os.environ
     environment = {
         "platform": platform.platform(),
@@ -306,13 +313,13 @@ def fingerprint(root, command, settings=None, paths=None):
     }
 
 
-def evidence_current(root, report, settings=None):
+def evidence_current(root, report, settings=None, observed=None):
     """A read-only freshness check for persisted promise or undo evidence."""
     saved = report.get("evidence", report.get("baseline", {}))
     if not isinstance(saved, dict) or not isinstance(saved.get("command"), str):
         return {"current": False, "reason": "No comparable fingerprint was recorded."}
     try:
-        current = fingerprint(root, saved["command"], settings, saved.get("paths"))
+        current = fingerprint(root, saved["command"], settings, saved.get("paths"), observed)
     except (ValueError, OSError, ToolError) as exc:
         return {"current": False, "reason": str(exc)}
     fresh = current["fingerprint"] == saved.get("fingerprint")
@@ -444,6 +451,16 @@ def validate_request(kind, data, *, blocked_origins=()):
     for patch in patches:
         if not isinstance(patch, str) or not patch or len(patch) > MAX_PATCH or "\0" in patch:
             raise ValueError("Provide a nonempty unified patch smaller than 500 KB.")
+
+
+def _diff(before, after, fromfile, tofile):
+    """A patch that Git can apply: only a newline ends a line, and a missing one is marked."""
+    lines = difflib.unified_diff(
+        list(io.StringIO(before)), list(io.StringIO(after)), fromfile=fromfile, tofile=tofile
+    )
+    return "".join(
+        line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines
+    )
 
 
 def _patch(root, text, *, reverse=False):
@@ -768,12 +785,9 @@ class Lab:
                 raise ValueError("Purpose undo currently previews UTF-8 text files only.") from exc
             if "\0" in a + b:
                 raise ValueError("Purpose undo cannot preview binary files.")
-            pieces.extend(
-                difflib.unified_diff(
-                    a.splitlines(True),
-                    b.splitlines(True),
-                    fromfile=f"a/{name}" if old else "/dev/null",
-                    tofile=f"b/{name}" if new else "/dev/null",
+            pieces.append(
+                _diff(
+                    a, b, f"a/{name}" if old else "/dev/null", f"b/{name}" if new else "/dev/null"
                 )
             )
         forward = "".join(pieces)
@@ -794,12 +808,12 @@ class Lab:
             old_path, new_path = _path(self.root, name), _path(target, name)
             a = old_path.read_text() if old_path.exists() else ""
             b = new_path.read_text() if new_path.exists() else ""
-            diff.extend(
-                difflib.unified_diff(
-                    a.splitlines(True),
-                    b.splitlines(True),
-                    fromfile=f"a/{name}" if old_path.exists() else "/dev/null",
-                    tofile=f"b/{name}" if new_path.exists() else "/dev/null",
+            diff.append(
+                _diff(
+                    a,
+                    b,
+                    f"a/{name}" if old_path.exists() else "/dev/null",
+                    f"b/{name}" if new_path.exists() else "/dev/null",
                 )
             )
         patch = "".join(diff)

@@ -168,11 +168,12 @@ class Team:
         """Worker time limits measure work, not how long the user takes to answer."""
         clock = asyncio.get_running_loop().time
         self.pauses += 1
-        for limit in self.worker_limits - self.paused.keys():
-            if limit.when() is not None:
-                self.paused[limit] = max(0.0, limit.when() - clock())
-                limit.reschedule(None)
         try:
+            for limit in self.worker_limits - self.paused.keys():
+                # One that has run out can no longer be moved; its worker is being stopped.
+                if limit.when() is not None and not limit.expired():
+                    self.paused[limit] = max(0.0, limit.when() - clock())
+                    limit.reschedule(None)
             yield
         finally:
             self.pauses -= 1

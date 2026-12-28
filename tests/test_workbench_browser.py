@@ -162,3 +162,44 @@ async def test_real_loopback_journey_comparison_blocks_subresources_and_redirect
         for thread in threads:
             thread.join(timeout=3)
             assert not thread.is_alive()
+
+
+@pytest.mark.skipif(
+    os.environ.get("SMOK_TEST_BROWSER") != "1", reason="Explicit local browser check"
+)
+async def test_a_journey_waits_for_an_element_that_appears_a_moment_later(tmp_path):
+    pytest.importorskip("playwright.async_api")
+
+    class Fixture(BaseHTTPRequestHandler):
+        def do_GET(self):
+            content = (
+                b"<html><body><script>setTimeout(() => {"
+                b"document.body.innerHTML = '<p id=late>Saved</p><i></i><i></i>'"
+                b"}, 400);</script></body></html>"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for selector, status in (("#late", "passed"), ("i", "failed")):
+            result = await run_browser(
+                tmp_path,
+                ProjectSettings(tmp_path),
+                {
+                    "url": f"http://127.0.0.1:{server.server_port}/",
+                    "actions": [{"action": "expect_text", "selector": selector, "value": "Saved"}],
+                },
+                allow,
+            )
+            assert result["status"] == status, result
+    finally:
+        server.shutdown()
+        server.server_close()

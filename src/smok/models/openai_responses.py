@@ -6,6 +6,7 @@ response is stored server-side by this adapter.
 """
 
 import hashlib
+import re
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import asdict
@@ -18,6 +19,9 @@ from smok.models.base import ModelError
 from smok.models.profiles import ModelConfig
 from smok.models.sse import stream_json
 from smok.types import Event, Message, ProviderState, Text, ToolCall, ToolResult, ToolSpec
+
+# These answer HTTP 400 when they are asked for encrypted reasoning, because they have none.
+WITHOUT_REASONING = re.compile(r"(gpt-3|gpt-4|chatgpt-4|gpt-5[\d.]*-chat)")
 
 
 def endpoint_identity(config):
@@ -153,9 +157,10 @@ class OpenAIResponsesAdapter:
             "input": serialize_messages(self.config, messages),
             "stream": True,
             "store": False,
-            "include": ["reasoning.encrypted_content"],
             "max_output_tokens": self.config.max_output_tokens,
         }
+        if not WITHOUT_REASONING.match(self.config.model.removeprefix("ft:")):
+            payload["include"] = ["reasoning.encrypted_content"]
         if self.config.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.config.reasoning_effort}
             if self.config.reasoning_effort != "none":

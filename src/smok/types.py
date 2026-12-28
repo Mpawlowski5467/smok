@@ -163,8 +163,9 @@ class ProviderState:
         if (
             not required
             <= item.keys()
-            <= required | {"reasoning_details", "extra_content", "tool_extra"}
+            <= required | {"reasoning_details", "reasoning_field", "extra_content", "tool_extra"}
             or item["type"] != "assistant"
+            or item.get("reasoning_field", "reasoning") not in ("reasoning", "content")
             or not isinstance(item["text"], str)
             or not isinstance(item["reasoning_content"], str)
             or not isinstance(item["calls"], list)

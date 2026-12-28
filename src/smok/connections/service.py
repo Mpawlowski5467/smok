@@ -31,7 +31,10 @@ def bounded(value, depth=0):
     if depth > 6:
         return "[truncated]"
     if isinstance(value, str):
-        return value[:8000]
+        if len(value) <= 8000:
+            return value
+        # A person may approve what this shows, so it must not look complete.
+        return value[:7900] + f"\n[Cut here: {len(value) - 7900:,} more characters are not shown]"
     if isinstance(value, list):
         return [bounded(item, depth + 1) for item in value[:40]]
     if isinstance(value, dict):

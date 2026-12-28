@@ -1,9 +1,11 @@
 import hashlib
 import json
+import re
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import asdict
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
@@ -32,6 +34,39 @@ def google_state(value):
     if not isinstance(signature, str) or not signature:
         raise TypeError("Invalid Google signature")
     return {"google": {"thought_signature": signature}}
+
+
+def thinking_and_text(content):
+    """Mistral sends a list of chunks while a model thinks, and plain text otherwise."""
+    if not isinstance(content, list):
+        return "", content
+    thinking, text = "", ""
+    for part in content:
+        if part["type"] == "thinking":
+            thinking += "".join(piece.get("text", "") for piece in part["thinking"])
+        elif part["type"] == "text":
+            text += part["text"]
+        else:
+            raise TypeError("Unsupported content chunk")
+    return thinking, text
+
+
+def fit_provider(result, base_url):
+    """Adjust history that another model may have written to what this service accepts."""
+    host = urlsplit(base_url).hostname or ""
+    for item in result:
+        # With tools, these refuse earlier answers that say nothing about their reasoning.
+        if item["role"] == "assistant" and re.search(r"(^|\.)(deepseek|moonshot)\.", host):
+            item.setdefault("reasoning_content", " ")
+        if re.search(r"(^|\.)mistral\.", host):
+            for holder, key in [
+                *((call, "id") for call in item.get("tool_calls", [])),
+                *([(item, "tool_call_id")] if "tool_call_id" in item else []),
+            ]:
+                # Only nine letters and digits are accepted. The same ID gives the same one.
+                if not re.fullmatch(r"[a-zA-Z0-9]{9}", holder[key]):
+                    holder[key] = hashlib.sha256(holder[key].encode()).hexdigest()[:9]
+    return result
 
 
 def serialize_messages(
@@ -63,7 +98,14 @@ def serialize_messages(
                 if private.get("reasoning_details"):
                     item["reasoning_details"] = private["reasoning_details"]
                 elif private["reasoning_content"]:
-                    item["reasoning_content"] = private["reasoning_content"]
+                    # Sent back the way it came: services refuse a field they do not know.
+                    field = private.get("reasoning_field", "reasoning_content")
+                    item[field] = private["reasoning_content"]
+                    if field == "content":
+                        thought = {"type": "text", "text": private["reasoning_content"]}
+                        item["content"] = [{"type": "thinking", "thinking": [thought]}]
+                        if text:
+                            item["content"].append({"type": "text", "text": text})
                 if "extra_content" in private:
                     item["extra_content"] = private["extra_content"]
             if calls:
@@ -107,7 +149,7 @@ def serialize_messages(
                 result.append({"role": "user", "content": parts})
             elif text:
                 result.append({"role": "user", "content": text})
-    return result
+    return result if config is None else fit_provider(result, config.base_url)
 
 
 class OpenAICompatibleAdapter:
@@ -145,7 +187,7 @@ class OpenAICompatibleAdapter:
         calls: dict[int, dict[str, str]] = {}
         reason, reasoning, full_text = "", "", ""
         reasoning_details, tool_extra, message_extra = [], {}, None
-        reasoning_display_source = None
+        reasoning_display_source, reasoning_field = None, "reasoning_content"
         metadata_bytes = 0
         done = False
         try:
@@ -180,9 +222,14 @@ class OpenAICompatibleAdapter:
                         if choice.get("index", 0) != 0:
                             continue
                         delta = choice.get("delta", {})
-                        if reasoning_part := delta.get("reasoning_content") or delta.get(
-                            "reasoning"
-                        ):
+                        thinking, text = thinking_and_text(delta.get("content"))
+                        parts = {
+                            "reasoning_content": delta.get("reasoning_content"),
+                            "reasoning": delta.get("reasoning"),
+                            "content": thinking,
+                        }
+                        if field := next((name for name in parts if parts[name]), None):
+                            reasoning_field, reasoning_part = field, parts[field]
                             if not isinstance(reasoning_part, str):
                                 raise TypeError("Invalid reasoning delta")
                             reasoning += reasoning_part
@@ -236,7 +283,7 @@ class OpenAICompatibleAdapter:
                                 raise TypeError("Conflicting thought signatures")
                             message_extra = extra
                             metadata_bytes += len(json.dumps(extra).encode())
-                        if text := delta.get("content"):
+                        if text:
                             full_text += text
                             yield Event("text_delta", {"text": text})
                         for part in delta.get("tool_calls", []):
@@ -304,6 +351,8 @@ class OpenAICompatibleAdapter:
                     "reasoning_content": reasoning,
                     "calls": completed_calls,
                 }
+                if reasoning_field != "reasoning_content":
+                    private["reasoning_field"] = reasoning_field
                 if reasoning_details:
                     private["reasoning_details"] = reasoning_details
                 if message_extra:

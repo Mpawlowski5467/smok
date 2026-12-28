@@ -42,6 +42,9 @@ describe('overallCheck', () => {
     expect(of('passed', 'passed')).toBe('passed');
     expect(of('passed', 'stale')).toBe('stale');
     expect(of('passed', 'missing')).toBe('missing');
+    // Out of date says that every check passed once, which is not so here.
+    expect(of('stale', 'missing')).toBe('missing');
+    expect(of('stale', 'unanswered')).toBe('missing');
     expect(of('stale', 'missing', 'failed')).toBe('failed');
     expect(of('denied')).toBe('failed');
     // Nobody said no and nothing failed: it only never ran.

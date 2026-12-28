@@ -478,7 +478,16 @@ async def test_claude_lifecycle_metadata_does_not_disable_structured_tools(trans
         [
             *(
                 {"type": "system", "subtype": kind}
-                for kind in ("ui_invalidate", "init", "status", "thinking_tokens")
+                for kind in (
+                    "ui_invalidate",
+                    "init",
+                    "status",
+                    "thinking_tokens",
+                    "api_retry",
+                    "compact_boundary",
+                    "informational",
+                    "notification",
+                )
             ),
             *completed("claude-code"),
         ]

@@ -225,14 +225,16 @@ class Workspace:
             old = raw.decode("utf-8")
         before, after = old.splitlines(keepends=True), pending.content.splitlines(keepends=True)
         matcher = difflib.SequenceMatcher(None, before, after)
-        return before, after, matcher, list(matcher.get_grouped_opcodes(3))
+        # Grouping shortens the first and last entry of the matcher's own list.
+        opcodes = list(matcher.get_opcodes())
+        return before, after, opcodes, list(matcher.get_grouped_opcodes(3))
 
     def hunk_count(self, pending: PendingWrite) -> int:
         return len(self._proposal(pending)[3])
 
     def select_hunks(self, pending: PendingWrite, selected) -> PendingWrite:
         """The same write restricted to the chosen hunks, numbered as the diff shows them."""
-        before, after, matcher, groups = self._proposal(pending)
+        before, after, opcodes, groups = self._proposal(pending)
         if (
             not isinstance(selected, list)
             or not selected
@@ -249,7 +251,7 @@ class Workspace:
             if op[0] != "equal"
         }
         lines = []
-        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        for tag, i1, i2, j1, j2 in opcodes:
             if tag != "equal" and owner[(i1, i2, j1, j2)] in selected:
                 lines += after[j1:j2]
             else:

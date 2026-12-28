@@ -426,3 +426,25 @@ async def test_edit_oscillation_uses_completed_same_path_transitions(tmp_path):
     assert (tmp_path / "source.py").read_text() == "beta-state"
     await registry.close()
     workbench.close()
+
+
+def test_a_full_project_drops_its_oldest_finished_task_that_nothing_needs(tmp_path):
+    workbench = Workbench(tmp_path)
+    linked = create(workbench, "Linked", status="completed")
+    create(workbench, "Needs it", dependencies=[linked["id"]])
+    path = state_path(tmp_path, "workbench", "state.json")
+    state = json.loads(path.read_text())
+    done = {**state["tasks"][0], "dependencies": []}
+    state["tasks"] += [{**done, "id": f"done-{i}", "title": f"Done {i}"} for i in range(498)]
+    path.write_text(json.dumps(state))
+    kept = create(workbench, "New", dependencies=["done-0"])
+    tasks = [task["id"] for task in workbench.snapshot()["tasks"]]
+    assert len(tasks) == 500 and tasks[-1] == kept["id"]
+    assert linked["id"] in tasks and "done-0" in tasks and "done-1" not in tasks
+    # Nothing that still has to be done makes room for something new.
+    state = json.loads(path.read_text())
+    for task in state["tasks"]:
+        task["status"] = "planned"
+    path.write_text(json.dumps(state))
+    with pytest.raises(ValueError, match="tasks limit"):
+        create(workbench, "One too many")

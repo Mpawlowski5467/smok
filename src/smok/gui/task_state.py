@@ -69,7 +69,7 @@ def finished_state(facts, signature):
         return "interrupted"
     if states == {"passed"}:
         return "checked"
-    if "stale" in states:
+    if "stale" in states and not states & {"missing", "unanswered"}:
         # Without a comparison, nothing says that the files changed either.
         return "stale" if signature else "unchecked"
     return "unchecked" if states or facts["changed"] else "answered"

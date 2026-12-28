@@ -686,3 +686,33 @@ def test_what_a_restore_would_change_is_told_without_doing_it(tmp_path):
     assert checkpoints.restore_to(1)["changes"] == expected["changes"]
     with pytest.raises(ToolError, match="completed checkpoint"):
         checkpoints.restore_changes(9)
+
+
+def test_making_the_store_smaller_keeps_what_an_ignored_file_said(tmp_path):
+    init_repo(tmp_path)
+    (tmp_path / ".gitignore").write_text(".env\n")
+    secret = tmp_path / ".env"
+    secret.write_text("A=1\n")
+    checkpoints = Checkpoints(tmp_path)
+    checkpoints.begin()
+    checkpoints.track(secret)
+    secret.write_text("A=2\n")
+    checkpoints.finish()
+    checkpoints.compact()
+    checkpoints.undo()
+    assert secret.read_text() == "A=1\n"
+
+
+def test_what_a_restore_would_change_is_refused_after_an_interrupted_message(tmp_path):
+    checkpoints, _file = turns(tmp_path, "v1")
+    checkpoints.begin()
+    checkpoints._release()  # simulate process exit without a final boundary
+    later = Checkpoints(tmp_path)
+    later.begin()
+    assert later.history[-1]["abandoned"]
+    with pytest.raises(ToolError, match="interrupted checkpoint"):
+        later.restore_changes(1)
+    later.finish()
+    for attempt in (later.restore_changes, later.restore_to):
+        with pytest.raises(ToolError, match="interrupted checkpoint"):
+            attempt(1)

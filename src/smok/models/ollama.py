@@ -56,12 +56,11 @@ def serialize_messages(system, messages, *, config):
                 for index, call in enumerate(calls):
                     try:
                         arguments = json.loads(call.arguments)
-                    except (ValueError, TypeError, RecursionError) as exc:
-                        raise ModelError(
-                            "Earlier tool arguments cannot be represented for Ollama."
-                        ) from exc
+                    except (ValueError, TypeError, RecursionError):
+                        arguments = None
                     if not isinstance(arguments, dict):
-                        raise ModelError("Earlier tool arguments cannot be represented for Ollama.")
+                        # Ollama takes only an object. The result says what was wrong with it.
+                        arguments = {}
                     names[call.id] = call.name
                     functions.append(
                         {
@@ -272,12 +271,12 @@ class OllamaAdapter:
                         if not isinstance(reason, str) or reason not in {"stop", "length", "load"}:
                             raise TypeError
                         if "prompt_eval_count" in chunk or "eval_count" in chunk:
+                            # Ollama leaves out a counter that is zero.
+                            cached = _counter(chunk.get("prompt_eval_cached_count", 0))
                             usage = {
-                                "input_tokens": _counter(chunk.get("prompt_eval_count")),
-                                "output_tokens": _counter(chunk.get("eval_count")),
-                                "cache_read_input_tokens": _counter(
-                                    chunk.get("prompt_eval_cached_count", 0)
-                                ),
+                                "input_tokens": _counter(chunk.get("prompt_eval_count", cached)),
+                                "output_tokens": _counter(chunk.get("eval_count", 0)),
+                                "cache_read_input_tokens": cached,
                                 "source": "provider",
                             }
                             if usage["cache_read_input_tokens"] > usage["input_tokens"]:

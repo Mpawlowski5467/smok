@@ -199,12 +199,16 @@ class Runtime:
                 if not valid_signature(current) or saved.get("fingerprint") != current["signature"]:
                     task["status"] = "needs_review"
                     task["verification_stale"] = True
+        # The source files of each folder, read once for all the results below.
+        observed = {}
         runs = sorted(self.runs.values(), key=lambda row: row["started_at"], reverse=True)[:20]
         snapshot["runs"] = [self.view(row["id"]) for row in runs]
         for run in snapshot["runs"]:
             if run.get("result") and run["kind"] in {"promise", "undo"}:
                 root = self.service.root_for(run["session_id"])
-                run["freshness"] = await asyncio.to_thread(evidence_current, root, run["result"])
+                run["freshness"] = await asyncio.to_thread(
+                    evidence_current, root, run["result"], observed=observed
+                )
                 if run["status"] == "verified" and not run["freshness"]["current"]:
                     run["status"] = "needs_review"
                     task = next(
@@ -233,6 +237,7 @@ class Runtime:
                     evidence_current,
                     self.service.root_for(latest["session_id"]),
                     latest["result"],
+                    observed=observed,
                 )
                 promise["stale"] = (
                     not freshness["current"] or latest.get("command") != promise["check"]
@@ -536,18 +541,24 @@ def attach_workbench(app: FastAPI, service, origin):
                     checks = service.workbench.task_checks(body.task_id)
                     if checks and session.agent.tools.read_only:
                         raise ValueError("Required checks need Build mode.")
+                previous = session.agent.model, session.team.primary, session.team.active_config
                 if body.model:
                     config = service.config.resolve(body.model)
                     session.agent.model = service.factory(config)
                     session.team.primary = session.team.active_config = config
-                session.start(
-                    "prompt",
-                    {
-                        "prompt": prompt,
-                        **({"task_id": body.task_id} if body.task_id else {}),
-                        **({"required_checks": checks} if checks else {}),
-                    },
-                )
+                try:
+                    session.start(
+                        "prompt",
+                        {
+                            "prompt": prompt,
+                            **({"task_id": body.task_id} if body.task_id else {}),
+                            **({"required_checks": checks} if checks else {}),
+                        },
+                    )
+                except BaseException:
+                    # A refused message must not leave this chat on another model.
+                    session.agent.model, session.team.primary, session.team.active_config = previous
+                    raise
                 return {
                     "session_id": session.id,
                     "task_id": session.workbench_task_id,

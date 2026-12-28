@@ -39,6 +39,16 @@ def test_selected_hunks_match_the_diff_numbering(tmp_path):
     assert space.hunk_count(created) == 1 and space.select_hunks(created, [0]) is created
 
 
+def test_accepting_some_changes_keeps_the_lines_far_from_every_change(tmp_path):
+    old = "".join(f"line {i}\n" for i in range(1, 61))
+    new = old.replace("line 21\n", "first\n").replace("line 41\n", "second\n")
+    (tmp_path / "a.txt").write_text(old)
+    space = Workspace(tmp_path)
+    space.read_file("a.txt")
+    pending = space.prepare_write("a.txt", new)
+    assert space.select_hunks(pending, [0]).content == old.replace("line 21\n", "first\n")
+
+
 def test_a_line_without_a_final_newline_keeps_its_own_row(tmp_path):
     (tmp_path / "a.txt").write_text("one\nold")
     space = Workspace(tmp_path)
