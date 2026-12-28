@@ -12,8 +12,7 @@ from test_loop import DONE, STOP, call
 from test_phase5_team import model, setup
 
 from smok.checkpoints import Checkpoints
-from smok.journal import Journal
-from smok.team.lab import accept, council, replay, replay_source
+from smok.team.lab import accept, council
 from smok.team.worktrees import Worktrees, git, snapshot
 from smok.tools.files import ToolError
 from smok.types import Event
@@ -180,61 +179,6 @@ async def test_edit_delegation_returns_patch_in_isolated_worktree(tmp_path):
     await agent.tools.close()
 
 
-async def test_shadow_reads_snapshot_and_reports_heuristic_without_main_edits(tmp_path):
-    repository(tmp_path)
-    primary = model("frontier/main", local=False)
-    agent, team = setup(tmp_path, primary=primary, settings={"shadow_model": "local/shadow"})
-    events = [e async for e in agent.run("Explain calc")]
-    report = next(e.data for e in events if e.type == "shadow_finished")
-    assert report["eligible"] and report["score"]["exact_match"]
-    assert "not a correctness" in report["score"]["basis"]
-    shadow_path = Path(report["local"]["workspace"])
-    assert not await asyncio.to_thread(shadow_path.exists)
-    assert (tmp_path / "calc.py").read_text() == "answer = 0\n"
-    assert agent.budget.usage.requests == 2
-    await agent.tools.close()
-
-
-async def test_replay_uses_only_tasks_not_saved_tool_calls_or_grants(tmp_path):
-    baseline = repository(tmp_path)
-    journal = Journal(tmp_path)
-    journal.write(Event("replay_snapshot", {"commit": baseline}))
-    journal.write(Event("task_started", {"prompt": "Set answer to 23", "mode": "build"}))
-    journal.write(
-        Event("tool_call", {"name": "run_shell", "arguments": '{"command":"touch forbidden"}'})
-    )
-    journal.write(Event("permission_resolved", {"approved": True}))
-    journal.close()
-    seen = []
-
-    def factory(c):
-        result = editing(c.name, 23)
-        seen.append(result)
-        return result
-
-    agent, team = setup(tmp_path, full_auto=True, factory=factory)
-    events = [e async for e in replay(team, journal.id, system="Additional replay experiment.")]
-    result = next(e.data for e in events if e.type == "replay_finished")
-    assert result["tasks"] == 1 and result["result"]["reason"] == "complete"
-    assert seen[0].histories[0][0].content[0].text == "Set answer to 23"
-    assert not (tmp_path / "forbidden").exists()
-    assert not (Path(result["result"]["workspace"]) / "forbidden").exists()
-    assert (tmp_path / "calc.py").read_text() == "answer = 0\n"
-    await agent.tools.close()
-
-
-async def test_legacy_replay_requires_explicit_starting_revision(tmp_path):
-    repository(tmp_path)
-    journal = Journal(tmp_path)
-    journal.write(Event("turn_started", {"prompt": "Task"}))
-    journal.close()
-    assert replay_source(tmp_path, journal.id)[0] == ["Task"]
-    agent, team = setup(tmp_path)
-    with pytest.raises(ValueError, match="no initial snapshot"):
-        _ = [e async for e in replay(team, journal.id)]
-    await agent.tools.close()
-
-
 async def test_council_cancellation_cleans_inflight_budget_and_keeps_candidate(tmp_path):
     repository(tmp_path)
     started = asyncio.Event()
@@ -292,18 +236,6 @@ def test_snapshot_includes_staged_deletion_and_tracked_ignored_files(tmp_path):
     assert not (path / "calc.py").exists()
     assert (path / "important.secret").read_text() == "tracked"
     trees.remove(path)
-
-
-def test_mixed_legacy_log_keeps_all_prompts_and_needs_explicit_base(tmp_path):
-    base = repository(tmp_path)
-    journal = Journal(tmp_path)
-    journal.write(Event("turn_started", {"prompt": "Older task"}))
-    journal.write(Event("turn_started", {"prompt": "New task", "internal": False}))
-    journal.write(Event("replay_snapshot", {"commit": base}))
-    journal.write(Event("task_started", {"prompt": "New task"}))
-    journal.close()
-    tasks, saved_base, _ = replay_source(tmp_path, journal.id)
-    assert tasks == ["Older task", "New task"] and saved_base is None
 
 
 async def test_worker_diff_is_visible_before_permission_request(tmp_path):

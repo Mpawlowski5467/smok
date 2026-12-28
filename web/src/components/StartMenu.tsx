@@ -1,13 +1,4 @@
-import {
-  AtSign,
-  Columns2,
-  FlaskConical,
-  ImagePlus,
-  MessagesSquare,
-  Mic,
-  Plus,
-  Send,
-} from 'lucide-react';
+import { AtSign, Columns2, ImagePlus, MessagesSquare, Plus } from 'lucide-react';
 import { Menu } from './Menu';
 import type { WorkPageName } from './work/WorkPage';
 
@@ -18,7 +9,6 @@ export function StartMenu({
   vision,
   onImage,
   onMention,
-  onVoice,
   onOpen,
 }: {
   disabled: boolean;
@@ -27,7 +17,6 @@ export function StartMenu({
   vision: boolean;
   onImage: () => void;
   onMention: () => void;
-  onVoice: () => void;
   onOpen: (page: WorkPageName) => void;
 }) {
   return (
@@ -54,14 +43,6 @@ export function StartMenu({
           run: onMention,
         },
         {
-          id: 'voice',
-          icon: <Mic size={18} />,
-          title: 'Dictate',
-          note: 'Speak your message, then read it before you send it',
-          disabled: !writable,
-          run: onVoice,
-        },
-        {
           id: 'compare',
           icon: <Columns2 size={18} />,
           title: 'Compare two models',
@@ -74,20 +55,6 @@ export function StartMenu({
           title: 'Get a second opinion',
           note: 'Ask another model without changing files',
           run: () => onOpen('opinion'),
-        },
-        {
-          id: 'experiment',
-          icon: <FlaskConical size={18} />,
-          title: 'Run an experiment',
-          note: 'Test two explanations, or undo just one part',
-          run: () => onOpen('experiment'),
-        },
-        {
-          id: 'handoff',
-          icon: <Send size={18} />,
-          title: 'Hand off',
-          note: 'Continue in Codex or Claude Code',
-          run: () => onOpen('handoff'),
         },
       ]}
     />

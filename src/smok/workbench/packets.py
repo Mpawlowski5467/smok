@@ -88,7 +88,7 @@ def _read_selected(root, raw):
         os.close(directory)
 
 
-def allowed_path(root, raw, *, directory=False):
+def allowed_path(root, raw):
     """Require an explicit relative path, with no symlink or protected component."""
     if (
         not isinstance(raw, str)
@@ -116,8 +116,6 @@ def allowed_path(root, raw, *, directory=False):
             raise ValueError("Symlink paths cannot be included.")
     if not current.resolve().is_relative_to(Path(root).resolve()):
         raise ValueError("Path is outside the workspace.")
-    if directory and not current.is_dir():
-        raise ValueError("Consumer path must name an existing workspace directory.")
     return current
 
 

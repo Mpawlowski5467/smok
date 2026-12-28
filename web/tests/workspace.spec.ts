@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { waitForIdleSessions } from './support/live-session';
-import { addModel, fromTaskMenu, newTask } from './support/frame';
-import { startFrom } from './support/work';
+import { addModel, newTask } from './support/frame';
 import { closeReview, openReview } from './support/review';
 import {
   closeSettings,
@@ -31,10 +30,7 @@ test.afterEach(async ({ page }) => {
   }
 });
 
-test('chat streams, diff approval survives reconnect, context, settings, and read-only share', async ({
-  page,
-  context,
-}) => {
+test('chat streams, diff approval survives reconnect, context, and settings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/#token=browser-test');
@@ -138,22 +134,6 @@ test('chat streams, diff approval survives reconnect, context, settings, and rea
   await expect(model.getByLabel('Tool set', { exact: true })).toHaveValue('coding');
   await expect(model.getByLabel('Edits', { exact: true })).toHaveValue('exact');
   await closeSettings(page);
-  await fromTaskMenu(page, 'Share a read-only copy');
-  await page.getByRole('button', { name: 'Show me the text', exact: true }).click();
-  await page.getByRole('button', { name: 'Create the link', exact: true }).click();
-  const link = await page.locator('.created-link a').getAttribute('href');
-  expect(link).toBeTruthy();
-  const shared = await context.newPage();
-  await shared.goto(link!);
-  await expect(shared.getByText('Read only', { exact: true })).toBeVisible();
-  await expect(shared.getByRole('textbox')).toHaveCount(0);
-  await expect(shared.getByText('The workspace is ready.', { exact: true }).last()).toBeVisible();
-  await shared.close();
-  await page
-    .getByRole('button', { name: /^Remove the link to / })
-    .last()
-    .click();
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   const review = await openReview(page, 'Changes');
   await expect(review.locator('.file-change')).toContainText('hello.py');
   await expect(
@@ -435,23 +415,7 @@ test('blank prices remain unknown and hidden models stay hidden after saving', a
   await openModelSettings(page, 'openai/price-fixture');
   await expect(row).toBeVisible();
 });
-test('mobile layout, model forms, image input, and dictation compatibility', async ({ page }) => {
-  await page.addInitScript(() => {
-    (window as any).SpeechRecognition = class {
-      onresult: any;
-      onend: any;
-      start() {
-        setTimeout(() => {
-          this.onresult?.({ results: [[{ transcript: 'Draft a small parser.' }]] });
-          this.onend?.();
-        }, 0);
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {}
-    };
-  });
+test('mobile layout, model forms, and image input', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#token=browser-test');
   await newTask(page);
@@ -473,14 +437,7 @@ test('mobile layout, model forms, image input, and dictation compatibility', asy
   await page.locator('input[type=file]').setInputFiles('../assets/dragon_mascot_512.png');
   await expect(page.locator('.attachments img')).toBeVisible();
   await page.getByRole('button', { name: 'Remove dragon_mascot_512.png', exact: true }).click();
-  await startFrom(page, 'Dictate');
-  await expect(
-    page.getByText('Your browser may use an online service', { exact: false }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Start dictation', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Message Smok' })).toHaveValue(
-    'Draft a small parser.',
-  );
+  await expect(page.locator('.attachments img')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });
 
@@ -599,185 +556,4 @@ test('API connection discovery selects a model in the current chat and preserves
   await expect(server.getByRole('button', { name: 'Use in this task', exact: true })).toBeVisible();
   expect(saved[1]).not.toHaveProperty('api_key');
   expect(errors).toEqual([]);
-});
-
-test('native runs remain active while viewing history and stale polls cannot restore approvals', async ({
-  page,
-}) => {
-  await page.goto('/#token=browser-test');
-  await expect(page.locator('.session-row.selected')).toBeVisible();
-  const settings = await page.request.get('/api/settings').then((response) => response.json());
-  const completed = {
-    id: 'older',
-    provider: 'codex',
-    status: 'completed',
-    cursor: 8,
-    created_at: 'Earlier',
-    output: 'Older result',
-    approvals: [],
-  };
-  let current = {
-    id: 'active',
-    provider: 'codex',
-    status: 'awaiting_approval',
-    cursor: 2,
-    created_at: 'Now',
-    output: 'Ready to inspect the workspace.',
-    approvals: [
-      {
-        id: 'approval-1',
-        reason: 'Run the project check',
-        command: 'npm test',
-        cwd: '/fixture',
-        details: {},
-      },
-    ],
-  };
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let captured!: () => void;
-  const entered = new Promise<void>((resolve) => {
-    captured = resolve;
-  });
-  let polls = 0;
-  let starts = 0;
-  let approvals = 0;
-  let cancellations = 0;
-  await page.route('**/api/connections**', async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === '/api/connections')
-      return route.fulfill({ json: { settings, providers: [], runs: [completed] } });
-    if (path.endsWith('/native/status'))
-      return route.fulfill({
-        json: {
-          connections: [
-            {
-              id: 'codex',
-              title: 'Codex',
-              installed: true,
-              version: 'fixture',
-              authenticated: true,
-              auth_kind: 'subscription',
-              ready: true,
-            },
-          ],
-        },
-      });
-    if (path.endsWith('/native/codex/models'))
-      return route.fulfill({
-        json: {
-          models: [
-            {
-              id: 'fixture-codex',
-              label: 'Fixture Codex',
-              available: true,
-            },
-          ],
-        },
-      });
-    if (path === '/api/connections/runs') {
-      starts += 1;
-      expect(route.request().postDataJSON()).toMatchObject({
-        provider: 'codex',
-        model: 'fixture-codex',
-        prompt: 'Review this fixture.',
-        permission: 'read-only',
-        seconds: 300,
-        allow_api_billing: false,
-      });
-      return route.fulfill({ json: current, status: 202 });
-    }
-    if (path.endsWith('/active/approvals')) {
-      approvals += 1;
-      expect(route.request().postDataJSON()).toEqual({
-        approval_id: 'approval-1',
-        decision: 'accept',
-      });
-      current = {
-        ...current,
-        status: 'running',
-        cursor: 3,
-        approvals: [],
-        output: 'Approval accepted.',
-      };
-      return route.fulfill({ json: current });
-    }
-    if (path.endsWith('/active/cancel')) {
-      cancellations += 1;
-      current = {
-        ...current,
-        status: 'cancelled',
-        cursor: 5,
-        approvals: [],
-        output: 'Stopped by you.',
-      };
-      return route.fulfill({ json: current });
-    }
-    if (path.endsWith('/runs/active')) {
-      const snapshot = { ...current };
-      polls += 1;
-      if (polls === 1) {
-        captured();
-        await gate;
-      }
-      return route.fulfill({ json: snapshot });
-    }
-    throw new Error('Unexpected connection request: ' + path);
-  });
-  await openSettings(page, 'Accounts and keys');
-  await expect(page.getByRole('list', { name: 'Accounts' })).toContainText(
-    'Signed in through the Codex app',
-  );
-  await page.getByText('Run a task inside Codex or Claude Code', { exact: true }).click();
-  await page.getByLabel('Agent task', { exact: true }).fill('Review this fixture.');
-  await expect(page.getByRole('button', { name: 'Start agent run', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'List its models', exact: true }).click();
-  await page.getByLabel('Agent model', { exact: true }).fill('fixture-codex');
-  await page.getByRole('button', { name: 'Start agent run', exact: true }).click();
-  await entered;
-  await page.screenshot({ path: 'test-results/connections-native-approval.png', fullPage: true });
-  await page.getByRole('button', { name: 'Approve agent action', exact: true }).click();
-  await expect(page.getByLabel('Agent output')).toHaveText('Approval accepted.');
-  const stale = page.waitForResponse((response) => response.url().endsWith('/runs/active'));
-  release();
-  await (await stale).finished();
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
-  await expect(page.getByRole('button', { name: 'Approve agent action', exact: true })).toHaveCount(
-    0,
-  );
-  await page.getByLabel('Recent agent runs', { exact: true }).selectOption('older');
-  await expect(page.getByLabel('Agent output')).toHaveText('Older result');
-  await expect(page.getByRole('button', { name: 'Start agent run', exact: true })).toBeDisabled();
-  await expect(
-    page.getByRole('button', { name: 'Sign in to Claude Code', exact: true }),
-  ).toBeDisabled();
-  current = { ...current, cursor: 4, output: 'Still working while history is selected.' };
-  await expect.poll(() => polls).toBeGreaterThan(1);
-  await page.getByRole('button', { name: 'Show active agent run', exact: true }).click();
-  await expect(page.getByLabel('Agent output')).toHaveText(
-    'Still working while history is selected.',
-  );
-  await expect(page.getByRole('button', { name: 'Approve agent action', exact: true })).toHaveCount(
-    0,
-  );
-  await page.getByRole('button', { name: 'Stop agent run', exact: true }).click();
-  await expect(page.getByLabel('Connected agent run')).toContainText('cancelled');
-  await page.getByLabel('Recent agent runs', { exact: true }).selectOption('older');
-  await page.getByLabel('Recent agent runs', { exact: true }).selectOption('active');
-  await expect(page.getByLabel('Agent output')).toHaveText('Stopped by you.');
-  await expect(page.getByRole('button', { name: 'Stop agent run', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Start agent run', exact: true })).toBeEnabled();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByLabel('Agent task', { exact: true }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'test-results/connections-native-mobile.png', fullPage: true });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect({ starts, approvals, cancellations }).toEqual({
-    starts: 1,
-    approvals: 1,
-    cancellations: 1,
-  });
 });

@@ -1,71 +1,11 @@
-import { useEffect, useState } from 'react';
-import { api, type Data, type WorkbenchRun, type WorkbenchSnapshot } from '@/lib/api';
-import { agentName, runName, runPage, runState, running, successful } from '@/lib/work';
+import { useState } from 'react';
+import type { WorkbenchRun, WorkbenchSnapshot } from '@/lib/api';
+import { runName, runState, running, successful } from '@/lib/work';
 import type { Attention } from '@/hooks/useAttention';
 import { useStep, useWork } from '@/hooks/useProjectWork';
 import { Button } from '../ui/button';
-import type { WorkTarget } from './WorkPage';
 import '../review.css';
 import './work.css';
-
-/** Codex or Claude Code wants to do something. It waits for the answer, wherever you are. */
-export function OtherAppAsks({ run, approval }: { run: WorkbenchRun; approval: Data }) {
-  const { refresh } = useWork();
-  const step = useStep();
-  const [ready, setReady] = useState(false);
-  // The next request takes this place; a second click must not answer it.
-  useEffect(() => {
-    setReady(false);
-    const timer = setTimeout(() => setReady(true), 400);
-    return () => clearTimeout(timer);
-  }, [approval.id]);
-  const name = agentName(run.engine);
-  const command = typeof approval.command === 'string' ? approval.command : '';
-  const answer = (decision: string) =>
-    void step.perform('Sending your answer', async () => {
-      await api(`/connections/runs/${run.native_id}/approvals`, 'POST', {
-        approval_id: approval.id,
-        decision,
-      });
-      await refresh();
-    });
-  return (
-    <section className="approval-card" aria-label={`${name} asks for permission`}>
-      <div className="approval-request">
-        <div className="approval-heading">
-          <h2>{command ? `Let ${name} run this command?` : `Let ${name} do this?`}</h2>
-          <span>{name}</span>
-        </div>
-        {approval.reason && <p>{approval.reason}</p>}
-        <pre className="approval-command" tabIndex={0}>
-          {command || JSON.stringify(approval.details || approval, null, 2)}
-        </pre>
-        {approval.cwd && (
-          <p>
-            In <code>{approval.cwd}</code>
-          </p>
-        )}
-      </div>
-      <div className="approval-actions">
-        <Button disabled={!ready || !!step.pending} onClick={() => answer('accept')}>
-          {command ? 'Run it' : 'Allow once'}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={!ready || !!step.pending}
-          onClick={() => answer('decline')}
-        >
-          Don’t allow
-        </Button>
-      </div>
-      {step.issue && (
-        <p role="alert" className="text-danger">
-          {step.issue}
-        </p>
-      )}
-    </section>
-  );
-}
 
 /** The question Smok wrote down for the person in this chat, if it still needs an answer. */
 export const openQuestion = (
@@ -127,7 +67,7 @@ export function QuestionCard({
   );
 }
 
-/** Something of this chat that runs, or has just finished, on a page that isn't open. */
+/** Something of this chat that runs, or has just finished, in a place that isn't open. */
 export function RunNotice({
   run,
   name,
@@ -137,7 +77,7 @@ export function RunNotice({
   run: WorkbenchRun;
   /** What it was for, if that says more than what kind it is. */
   name?: string;
-  onOpen: (target: WorkTarget) => void;
+  onOpen: () => void;
   onHide: () => void;
 }) {
   const active = running(run);
@@ -147,11 +87,7 @@ export function RunNotice({
         <strong>{name || runName(run)}</strong> {runState(run.status)}
         {active ? '…' : successful(run.status) || run.status === 'measured' ? '' : '. Have a look.'}
       </span>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => onOpen({ page: runPage(run), id: run.id })}
-      >
+      <Button size="sm" variant="outline" onClick={onOpen}>
         {active ? 'Watch it' : 'See the result'}
       </Button>
       {!active && (

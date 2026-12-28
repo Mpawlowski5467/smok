@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { showPart } from './support/frame';
-import { startFrom } from './support/work';
 
 async function workspaceProjects(page: Page, host: 'desktop' | 'browser' = 'desktop') {
   await page.goto('/#token=browser-test');
@@ -42,20 +41,9 @@ async function workspaceProjects(page: Page, host: 'desktop' | 'browser' = 'desk
   return { current, other, calls };
 }
 
-test('Projects is a focused popup over the current chat, preserving the draft and stopping dictation', async ({
+test('Projects is a focused popup over the current chat, preserving the draft', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    (window as any).smokVoiceAborts = 0;
-    (window as any).SpeechRecognition = class {
-      onend?: () => void;
-      start() {}
-      abort() {
-        (window as any).smokVoiceAborts++;
-        this.onend?.();
-      }
-    };
-  });
   await workspaceProjects(page);
   const prior = await page.locator('.session-row.selected').getAttribute('data-session-id');
   await page.getByRole('button', { name: 'New task', exact: true }).click();
@@ -66,9 +54,6 @@ test('Projects is a focused popup over the current chat, preserving the draft an
   const id = await page.locator('.session-row.selected').getAttribute('data-session-id');
   const composer = page.getByRole('textbox', { name: 'Message Smok' });
   await composer.fill('Keep my idea here.');
-  await startFrom(page, 'Dictate');
-  await page.getByRole('button', { name: 'Start dictation', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Stop dictation' })).toBeVisible();
   await page.getByRole('button', { name: 'Open projects' }).click();
   const dialog = page.getByRole('dialog', { name: 'Projects', exact: true });
   await expect(dialog).toBeVisible();
@@ -76,7 +61,6 @@ test('Projects is a focused popup over the current chat, preserving the draft an
   await expect(page.locator('textarea[aria-label="Message Smok"]')).toHaveValue(
     'Keep my idea here.',
   );
-  expect(await page.evaluate(() => (window as any).smokVoiceAborts)).toBe(1);
   expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
   const buttons = dialog.getByRole('button');
   await buttons.last().focus();
@@ -90,7 +74,6 @@ test('Projects is a focused popup over the current chat, preserving the draft an
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open projects' })).toBeFocused();
   await expect(composer).toHaveValue('Keep my idea here.');
-  await expect(page.getByRole('button', { name: 'Stop dictation' })).toHaveCount(0);
   await expect(page.locator('.session-row.selected')).toHaveAttribute('data-session-id', id!);
   await page.request.delete(`/api/sessions/${id}`, {
     headers: { origin: new URL(page.url()).origin },

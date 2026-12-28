@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveSession } from './support/live-session';
-import { openReview } from './support/review';
+import { closeReview, openReview } from './support/review';
 import { backToChat, openTasks, startFrom, workPage } from './support/work';
 
 async function freshSession(page: Page) {
@@ -118,93 +118,38 @@ test('a change made in another window keeps what was typed and can be saved agai
   expect((await saved(page)).scope.constraints).toEqual(['A draft that must survive a conflict']);
 });
 
-test('an experiment asks before it runs, says which explanation fits, and backs up a goal', async ({
-  page,
-}) => {
-  const id = await freshSession(page);
-  await page.request.patch(`/api/sessions/${id}`, {
-    headers: { origin: new URL(page.url()).origin },
-    data: { permissions: 'ask', mode: 'build' },
-  });
-  const work = await startFrom(page, 'Run an experiment');
-  await work.getByRole('button', { name: /^Test two explanations/ }).click();
-  const start = work.locator('form').getByRole('button', { name: 'Run it', exact: true });
-  await expect(start).toBeDisabled();
-  await page
-    .getByLabel('Which command tells them apart?', { exact: true })
-    .fill('printf smok-observed-evidence');
-  await page
-    .getByLabel('What could be going on, A', { exact: true })
-    .fill('The command prints the expected marker');
-  await page.getByLabel('Printed text for A', { exact: true }).fill('smok-observed-evidence');
-  await page.getByLabel('What could be going on, B', { exact: true }).fill('The command fails');
-  await start.click();
-
-  // The question is answered on the page itself.
-  const ask = work.getByRole('region', { name: 'Permission requested' });
-  await expect(ask).toContainText('printf smok-observed-evidence');
-  await expect(start).toBeDisabled();
-  await ask.getByRole('button', { name: 'Run it', exact: true }).click();
-  const results = work.getByRole('region', { name: 'Results in this task' });
-  await expect(results).toContainText('Result recorded');
-  await expect(results).toContainText(
-    'The result fits explanation A: The command prints the expected marker',
-  );
-  await expect(results).toContainText('smok-observed-evidence');
-  await expect(start).toBeEnabled();
-  const snapshot = await saved(page);
-  const run = snapshot.runs.find((item: any) => item.session_id === id);
-  expect(run).toMatchObject({
-    status: 'measured',
-    result: { supported_prediction: 0, result: { exit_code: 0 } },
-  });
-  expect(snapshot.tasks.find((task: any) => task.id === run.task_id).status).toBe('measured');
-
-  await mutate(page, 'add_outcome', {
-    title: 'The marker is observable',
-    paths: [],
-    checks: ['printf smok-observed-evidence'],
-  });
-  await backToChat(page);
-  const review = await openReview(page, 'Checks');
-  const goal = review
-    .getByRole('region', { name: 'What this work should do' })
-    .getByRole('listitem')
-    .filter({ hasText: 'The marker is observable' });
-  await goal.getByText('printf smok-observed-evidence', { exact: true }).click();
-  await expect(goal.locator('pre')).toContainText('smok-observed-evidence');
-  await goal.getByRole('button', { name: 'Open the experiment', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Run an experiment' })).toBeVisible();
-  await expect(page.locator(`#run-${run.id}`)).toBeInViewport();
-});
-
-test('an experiment that was not allowed says so and keeps the tasks behind it waiting', async ({
+test('a kept check that was not allowed says so and keeps the tasks behind it waiting', async ({
   page,
 }) => {
   const session = await freshSession(page);
-  const headers = { origin: new URL(page.url()).origin };
   await page.request.patch(`/api/sessions/${session}`, {
-    headers,
+    headers: { origin: new URL(page.url()).origin },
     data: { permissions: 'ask', mode: 'build' },
   });
-  const response = await page.request.post('/api/workbench/run', {
-    headers,
-    data: { session_id: session, kind: 'promise', data: { command: 'printf declined-check' } },
+  const check = `Nothing was declined ${Date.now()}`;
+  await mutate(page, 'add_promise', {
+    title: check,
+    check: 'printf declined-check',
+    approved: true,
   });
-  expect(response.ok()).toBe(true);
-  const run = await response.json();
+  const review = await openReview(page, 'Checks');
+  await review.getByRole('button', { name: `Run ${check} now`, exact: true }).click();
   const ask = page.getByRole('region', { name: 'Permission requested' });
+  await expect(ask).toContainText('printf declined-check');
+  await closeReview(page);
   await ask.getByRole('button', { name: 'Don’t run it', exact: true }).click();
-  await startFrom(page, 'Run an experiment');
-  const results = workPage(page).getByRole('region', { name: 'Results in this task' });
-  await expect(results).toContainText('Not allowed');
-  await expect(page.locator(`#run-${run.id}`)).toContainText(
-    'It was not allowed, so the command did not run.',
-  );
+  // Nobody was looking at the checks, so the chat says how it ended and leads there.
+  const notice = page.locator('.run-notice').filter({ hasText: check });
+  await expect(notice).toContainText('Not allowed');
+  await notice.getByRole('button', { name: 'See the result', exact: true }).click();
+  const row = review.getByRole('listitem').filter({ hasText: check });
+  await expect(row).toContainText('Not allowed');
+  await expect(notice).toHaveCount(0);
+
+  const run = (await saved(page)).runs.find((item: any) => item.session_id === session);
   const title = `After denied check ${Date.now()}`;
   const state = await mutate(page, 'create_task', { title, dependencies: [run.task_id] });
   expect(state.tasks.find((task: { id: string }) => task.id === run.task_id).status).toBe('denied');
-  await backToChat(page);
   await openTasks(page);
   await expect(
     page.getByRole('button', { name: `Continue ${title} in the open task`, exact: true }),
@@ -270,156 +215,37 @@ test('a question goes to another model only as the text that was read', async ({
     engine: 'consultation',
     model: models[0],
     prompt: 'Only this edited, synthetic example.',
-    allow_api_billing: false,
   });
   // It is no longer the message the server prepared, so it must not claim to be.
   expect(requests[0]).not.toHaveProperty('packet_digest');
 });
 
-test('a hand-off names where it goes, and changing the form means reading it again', async ({
-  page,
-}) => {
-  const id = await freshSession(page);
-  const requests: any[] = [];
-  await page.route('**/api/workbench/continue', async (route) => {
-    requests.push(route.request().postDataJSON());
-    await route.fulfill({ status: 202, json: { session_id: id, status: 'running' } });
-  });
-  const work = await startFrom(page, 'Hand off');
-  await page.getByLabel('What should happen next?', { exact: true }).fill('Finish the repair.');
-  const show = page.getByRole('button', { name: 'Show me the message', exact: true });
-  await show.click();
-  const message = page.getByLabel('The exact message', { exact: true });
-  await expect(message).toHaveValue(/Finish the repair\./);
-  await page
-    .getByLabel('Files to send along, one per line (optional)', { exact: true })
-    .fill('hello.py');
-  await expect(message).toHaveCount(0);
-  await show.click();
-  await expect(work.getByText('It includes 1 file: hello.py.', { exact: true })).toBeVisible();
-  const read = work.getByRole('checkbox', {
-    name: 'I have read this message, and it may go to Codex.',
-    exact: true,
-  });
-  const send = work.getByRole('button', { name: 'Send to Codex', exact: true });
-  await read.check();
-  await expect(send).toBeDisabled();
-  await work.getByLabel('Model', { exact: true }).fill('codex-fixture');
-  await expect(read).not.toBeChecked();
-  await expect(work.getByLabel('What it may do', { exact: true })).toHaveValue('read-only');
-  await read.check();
-  await send.click();
-  await expect.poll(() => requests.length).toBe(1);
-  expect(requests[0]).toMatchObject({
-    engine: 'codex',
-    model: 'codex-fixture',
-    permission: 'read-only',
-    seconds: 300,
-    allow_api_billing: false,
-  });
-  expect(requests[0].packet_digest).toBeTruthy();
-});
-
-test('another app asks in the task, can be stopped, and its pictures stay readable', async ({
-  page,
-}) => {
+test('a question that runs can be stopped from the task', async ({ page }) => {
   const id = await freshSession(page);
   const base = await saved(page);
   let run: any = {
     id: 'run-fixture',
-    kind: 'handoff',
-    engine: 'codex',
+    kind: 'consultation',
     session_id: id,
     status: 'running',
     owned: true,
-    native_id: 'native-fixture',
-    pending: [
-      { id: 'approval-fixture', reason: 'Read the selected file', command: 'cat hello.py' },
-    ],
+    pending: [],
   };
-  let annotation: any;
-  await page.route('**/api/workbench', (route) => {
-    if (route.request().method() === 'POST') annotation = route.request().postDataJSON();
-    return route.fulfill({ json: { ...base, runs: [run] } });
-  });
-  let approval: any;
-  await page.route('**/api/connections/runs/native-fixture/approvals', async (route) => {
-    approval = route.request().postDataJSON();
-    run = { ...run, pending: [] };
-    await route.fulfill({ json: { status: 'running' } });
-  });
+  await page.route('**/api/workbench', (route) =>
+    route.fulfill({ json: { ...base, runs: [run] } }),
+  );
   await page.route('**/api/workbench/runs/run-fixture/cancel', async (route) => {
     expect(route.request().method()).toBe('POST');
     run = { ...run, status: 'cancelled', owned: false };
     await route.fulfill({ json: run });
   });
   await page.reload();
-  const ask = page.getByRole('region', { name: 'Codex asks for permission', exact: true });
-  await expect(ask).toContainText('cat hello.py');
-  await ask.getByRole('button', { name: 'Run it', exact: true }).click();
-  await expect(ask).toHaveCount(0);
-  expect(approval).toEqual({ approval_id: 'approval-fixture', decision: 'accept' });
-
   // The chat says that it is still going, and leads to it.
   await page.getByRole('button', { name: 'Watch it', exact: true }).click();
   const work = workPage(page);
-  await expect(page.getByRole('heading', { level: 1, name: 'Hand off' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Get a second opinion' })).toBeVisible();
   await work.getByRole('button', { name: 'Stop it', exact: true }).click();
-  await expect(work.getByRole('region', { name: 'Handed off from this task' })).toContainText(
-    'Stopped',
-  );
-  await backToChat(page);
-  const png =
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=';
-  run = {
-    ...run,
-    kind: 'browser',
-    status: 'completed',
-    result: {
-      status: 'passed',
-      runs: [
-        {
-          url: 'http://127.0.0.1:3000',
-          status: 'passed',
-          visible_text: 'Save complete',
-          screenshot: png,
-          viewport: { width: 100, height: 100 },
-          elements: [
-            {
-              selector: '#save',
-              tag: 'button',
-              text: 'Save',
-              rect: { x: 0, y: 0, width: 100, height: 100 },
-              source_hint: { value: 'src/Save.tsx', verified: false },
-            },
-          ],
-        },
-      ],
-      test_source: 'def test_recording(page):\n    page.goto("http://127.0.0.1:3000")\n',
-    },
-  };
-  await startFrom(page, 'Run an experiment');
-  await expect(
-    page.getByRole('img', { name: 'Picture of http://127.0.0.1:3000', exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Look closer at http://127.0.0.1:3000', exact: true })
-    .click();
-  await expect(work.getByText(/That is not\s+confirmed/)).toBeVisible();
-  await page
-    .getByLabel('What should change here?', { exact: true })
-    .fill('Keep this button visible after saving.');
-  await page.getByRole('button', { name: 'Save note', exact: true }).click();
-  await expect(work.getByText('Saved under Plans and notes.', { exact: true })).toBeVisible();
-  expect(annotation.operation).toBe('add_annotation');
-  expect(annotation.data.text).toContain('Selector: #save');
-  expect(annotation.data.text).toContain('Keep this button visible after saving.');
-  expect(annotation.data).not.toHaveProperty('path');
-  await work.getByText('Everything that was recorded', { exact: true }).click();
-  await expect(work.locator('#run-run-fixture pre').last()).not.toContainText('iVBORw0KGgo');
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download it as a test', exact: true }).click();
-  expect((await download).suggestedFilename()).toBe('smok-recorded-ui-test.py');
+  await expect(work.getByRole('region', { name: 'Answers in this task' })).toContainText('Stopped');
 });
 
 test('a long silence is mentioned while Smok works, and never before', async ({ page }) => {
@@ -515,6 +341,16 @@ test('a check the project keeps can be added, run again and removed', async ({ p
   await row.getByText('What it printed', { exact: true }).click();
   await expect(row.locator('pre')).toHaveText(/still-here/);
   await expect(row.getByRole('button', { name: `Run ${title} again`, exact: true })).toBeEnabled();
+  // The same result also stands behind a goal that names the command.
+  const goalTitle = `People are greeted ${Date.now()}`;
+  await mutate(page, 'add_outcome', { title: goalTitle, checks: ['printf still-here'] });
+  const goal = review
+    .getByRole('region', { name: 'What this work should do' })
+    .getByRole('listitem')
+    .filter({ hasText: goalTitle });
+  await expect(goal).toContainText('Passed');
+  await goal.getByText('printf still-here', { exact: true }).click();
+  await expect(goal.locator('pre')).toHaveText(/still-here/);
   await row.getByRole('button', { name: `Remove ${title}`, exact: true }).click();
   await row.getByRole('button', { name: 'Remove it', exact: true }).click();
   await expect(row).toHaveCount(0);
@@ -580,7 +416,7 @@ test('the + menu works by keyboard, mentions a file and leaves a running turn al
   await expect(item('Add an image')).toBeFocused();
   await expect(plus).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('ArrowUp');
-  await expect(item('Hand off')).toBeFocused();
+  await expect(item('Get a second opinion')).toBeFocused();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowDown');
   await expect(item('Mention a file')).toBeFocused();

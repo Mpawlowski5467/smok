@@ -23,43 +23,27 @@ def patch(name, old, new):
     )
 
 
-async def test_compare_measures_copies_and_never_changes_original(tmp_path):
+async def test_a_check_runs_in_a_copy_and_never_changes_the_original(tmp_path):
     (tmp_path / "a.txt").write_text("before\n")
-    original = (tmp_path / "a.txt").read_bytes()
     seen = []
 
     async def approve(request):
         seen.append(request.permission_data())
         return True
 
-    result = await Lab(tmp_path).run(
-        "compare",
-        {
-            "command": python(
-                "from pathlib import Path; print(Path('a.txt').read_text()); "
-                "Path('a.txt').write_text('changed')"
-            ),
-            "variants": [
-                {"label": "old"},
-                {"label": "new", "patch": patch("a.txt", "before\n", "after\n")},
-            ],
-        },
-        approve,
-    )
-    assert result["status"] == "measured"
-    assert result["same_observed_output"] is False
-    assert "before" in result["runs"][0]["output"]
-    assert "after" in result["runs"][1]["output"]
-    assert all(run["check_changed_source"] for run in result["runs"])
-    assert (tmp_path / "a.txt").read_bytes() == original
-    assert len(seen) == 2 and all(item["workspace"] != str(tmp_path) for item in seen)
+    change = "from pathlib import Path; Path('a.txt').write_text('changed')"
+    result = await Lab(tmp_path).run("promise", {"command": python(change)}, approve)
+    assert result["result"]["ok"] and result["source_unchanged"] is False
+    assert (tmp_path / "a.txt").read_text() == "before\n"
+    assert [item["workspace"] != str(tmp_path) for item in seen] == [True]
 
 
 async def test_session_ask_overrides_project_full_auto(tmp_path):
     settings = ProjectSettings(tmp_path, data={"permissions": "full-auto"})
-    result = await Lab(tmp_path, settings, permission_mode="ask").run("failure", {})
+    lab = Lab(tmp_path, settings, permission_mode="ask")
+    result = await lab.run("promise", {"command": "printf same"})
     assert result["result"]["status"] == "denied"
-    assert result["status"] == "inconclusive"
+    assert result["status"] == "unverified"
 
 
 async def test_remembered_lab_command_remains_bound_to_backend(tmp_path):
@@ -70,48 +54,18 @@ async def test_remembered_lab_command_remains_bound_to_backend(tmp_path):
         requests.append(request)
         return "always"
 
-    result = await Lab(tmp_path, settings).run(
-        "compare",
-        {
-            "command": "printf same",
-            "variants": [{}, {}],
-        },
-        remember,
-    )
-    assert result["same_observed_output"]
+    for _ in range(2):
+        result = await Lab(tmp_path, settings).run("promise", {"command": "printf same"}, remember)
+        assert result["result"]["ok"]
     assert len(requests) == 1
     assert settings.rules[0]["sandbox"]["backend"] == "host"
 
 
-async def test_hypotheses_measure_observations_and_overlap_is_inconclusive(tmp_path):
-    data = {
-        "command": "printf 'cache-miss\\n'",
-        "hypotheses": [
-            {"title": "Cache", "expect": {"exit_code": 0, "contains": "cache-miss"}},
-            {"title": "Retry", "expect": {"exit_code": 1}},
-        ],
-    }
-    result = await Lab(tmp_path).run("hypotheses", data, allow)
-    assert result["supported_prediction"] == 0
-    data["hypotheses"][1]["expect"] = {"exit_code": 0}
-    result = await Lab(tmp_path).run("hypotheses", data, allow)
-    assert result["status"] == "inconclusive"
-    assert result["supported_prediction"] is None
-
-
-async def test_promise_bound_to_source_and_break_fixture(tmp_path):
+async def test_promise_bound_to_source(tmp_path):
     (tmp_path / "value.txt").write_text("good\n")
     command = python("from pathlib import Path; assert Path('value.txt').read_text() == 'good\\n'")
-    result = await Lab(tmp_path).run(
-        "promise",
-        {
-            "command": command,
-            "broken_patch": patch("value.txt", "good\n", "bad\n"),
-        },
-        allow,
-    )
+    result = await Lab(tmp_path).run("promise", {"command": command}, allow)
     assert result["status"] == "passed"
-    assert result["detects_deliberate_break"]
     assert result["final_bytes_verified"]
     assert evidence_current(tmp_path, result)["current"]
     (tmp_path / "value.txt").write_text("different\n")
@@ -127,7 +81,7 @@ async def test_promise_mutating_check_is_not_verified(tmp_path):
     assert (tmp_path / "value.txt").read_text() == "good\n"
 
 
-async def test_checkpoint_compare_and_conservative_undo_preserve_later_work(tmp_path):
+async def test_undoing_one_part_preserves_later_work(tmp_path):
     path = tmp_path / "example.txt"
     before = "first\n" + "context\n" * 10 + "last\n"
     after = before.replace("first", "changed")
@@ -137,21 +91,12 @@ async def test_checkpoint_compare_and_conservative_undo_preserve_later_work(tmp_
     path.write_text(after)
     checkpoints.finish()
     path.write_text(after.replace("last", "later user work"))
-    compare = await Lab(tmp_path).run(
-        "compare",
-        {
-            "command": "head -n 1 example.txt",
-            "variants": [
-                {"source": {"type": "checkpoint", "id": 1, "side": "before"}},
-                {"source": {"type": "current"}},
-            ],
-        },
-        allow,
-    )
-    assert "first" in compare["runs"][0]["output"]
-    assert "changed" in compare["runs"][1]["output"]
-    result = await Lab(tmp_path).run("undo", {"checkpoint": 1, "paths": ["example.txt"]})
+    data = {"checkpoint": 1, "paths": ["example.txt"], "command": "cat example.txt"}
+    result = await Lab(tmp_path).run("undo", data, allow)
     assert result["status"] == "preview"
+    # The command ran on the proposal, which is still only a proposal.
+    assert "first" in result["result"]["output"]
+    assert "later user work" in result["result"]["output"]
     assert "-changed" in result["patch"] and "+first" in result["patch"]
     assert "later user work" in path.read_text() and "changed" in path.read_text()
     assert result["applied"] is False
@@ -159,33 +104,6 @@ async def test_checkpoint_compare_and_conservative_undo_preserve_later_work(tmp_
     conflicted = await Lab(tmp_path).run("undo", {"checkpoint": 1, "paths": ["example.txt"]})
     assert conflicted["status"] == "conflict"
     assert not conflicted["patch"]
-
-
-async def test_consumer_rehearsal_checks_registered_local_copy(tmp_path):
-    consumer = tmp_path / "consumer"
-    consumer.mkdir()
-    (consumer / "value.txt").write_text("before\n")
-    result = await Lab(tmp_path).run(
-        "consumers",
-        {
-            "consumers": [
-                {"id": "one", "name": "One", "path": "consumer", "check": "cat value.txt"}
-            ],
-            "patch": patch("value.txt", "before\n", "after\n"),
-        },
-        allow,
-    )
-    assert result["status"] == "passed"
-    assert "before" in result["runs"][0]["baseline"]["output"]
-    assert "after" in result["runs"][0]["result"]["output"]
-    assert (consumer / "value.txt").read_text() == "before\n"
-
-
-@pytest.mark.parametrize("scenario", ["failed_command", "server_exit", "interrupted_process"])
-async def test_owned_failure_fixtures_are_observed(tmp_path, scenario):
-    result = await Lab(tmp_path).run("failure", {"scenario": scenario}, allow)
-    assert result["status"] == "passed", result
-    assert not list(tmp_path.glob("fixture.py"))
 
 
 async def test_snapshot_rejects_symlink_and_secret_paths(tmp_path):
@@ -201,14 +119,26 @@ async def test_snapshot_rejects_symlink_and_secret_paths(tmp_path):
     assert "PRIVATE" not in str(result)
 
 
-async def test_patch_cannot_target_protected_metadata_or_escape(tmp_path):
+def test_patch_cannot_target_protected_metadata_or_escape(tmp_path):
+    _git(tmp_path, ["init", "--quiet"])
     for name in (".smok/settings.json", "../outside", ".env"):
         with pytest.raises(ValueError):
-            await Lab(tmp_path).run(
-                "compare",
-                {"command": "true", "variants": [{}, {"patch": patch(name, "x\n", "y\n")}]},
-                allow,
-            )
+            _patch(tmp_path, patch(name, "x\n", "y\n"))
+
+
+@pytest.mark.parametrize(
+    "kind,data",
+    [
+        ("undo", {"checkpoint": 1, "paths": ["../outside"]}),
+        ("undo", {"checkpoint": 1, "paths": []}),
+        ("undo", {"checkpoint": 0, "paths": ["a.txt"]}),
+        ("promise", {"command": " "}),
+        ("compare", {"command": "true", "variants": [{}, {}]}),
+    ],
+)
+async def test_a_request_is_checked_before_anything_runs(tmp_path, kind, data):
+    with pytest.raises(ValueError):
+        await Lab(tmp_path).run(kind, data, allow)
 
 
 def test_environment_fingerprint_excludes_secrets_but_tracks_execution_context(
@@ -241,22 +171,6 @@ def test_copy_fails_closed_when_file_becomes_symlink_after_path_check(tmp_path, 
     monkeypatch.setattr(lab_module, "_path", swap_after_check)
     with pytest.raises(ValueError, match="unreadable"):
         fingerprint(root, "true")
-
-
-async def test_frozen_failure_fixture_uses_external_python_not_sidecar(tmp_path, monkeypatch):
-    interpreter = sys.executable
-    which = lab_module.shutil.which
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", "/invalid/smok-server")
-    monkeypatch.setattr(
-        lab_module.shutil, "which", lambda name: interpreter if name == "python3" else which(name)
-    )
-    result = await Lab(tmp_path).run("failure", {"scenario": "failed_command"}, allow)
-    assert result["status"] == "passed"
-    assert "/invalid/smok-server" not in result["result"]["command"]
-    monkeypatch.setattr(lab_module.shutil, "which", lambda _name: None)
-    with pytest.raises(ValueError, match="Python 3 on PATH"):
-        await Lab(tmp_path).run("failure", {}, allow)
 
 
 @pytest.mark.parametrize(

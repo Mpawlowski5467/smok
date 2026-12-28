@@ -10,9 +10,7 @@ import selectors
 import socket
 import subprocess
 import tempfile
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -103,8 +101,7 @@ def check(app):
                     catalog = connections.json()
                     require(
                         {"openai", "anthropic", "gemini", "custom"}
-                        <= {row["id"] for row in catalog["providers"]}
-                        and catalog["runs"] == [],
+                        <= {row["id"] for row in catalog["providers"]},
                         "Bundled connection catalog is incomplete.",
                     )
                     checks.append("API connection catalog without native process or inference")
@@ -224,11 +221,11 @@ def check(app):
                         "/api/workbench/run",
                         json={
                             "session_id": session,
-                            "kind": "failure",
-                            "data": {"scenario": "failed_command"},
+                            "kind": "promise",
+                            "data": {"command": "exit 23"},
                         },
                     )
-                    require(started.status_code == 202, "Packaged failure rehearsal failed.")
+                    require(started.status_code == 202, "Packaged check did not start.")
                     run_id = started.json()["id"]
                     deadline = time.monotonic() + 30
                     result = started.json()
@@ -249,82 +246,15 @@ def check(app):
                         if result["status"] not in {"running", "starting"}:
                             break
                         time.sleep(0.05)
-                    require(result["status"] == "measured", "Packaged failure was not measured.")
-                    require(result["result"]["status"] == "passed", "Failure was not observed.")
+                    require(result["status"] == "failed", "Packaged check did not fail.")
+                    require(result["result"]["result"]["exit_code"] == 23, "Wrong exit code.")
                     require(client.get(path).json()["state"]["turns"] == 0, "Unexpected inference.")
                     checks.extend(
                         [
                             "durable workbench task and reviewed packet without inference",
-                            "packaged failure rehearsal, approval and isolated command evidence",
+                            "packaged check, approval and isolated command evidence",
                         ]
                     )
-                    if os.environ.get("SMOK_TEST_BROWSER") == "1":
-
-                        class BrowserFixture(BaseHTTPRequestHandler):
-                            def log_message(self, *_args):
-                                pass
-
-                            def do_GET(self):  # noqa: N802
-                                raw = b'<button id="ready">Packaged browser ready</button>'
-                                self.send_response(200)
-                                self.send_header("Content-Type", "text/html")
-                                self.send_header("Content-Length", str(len(raw)))
-                                self.end_headers()
-                                self.wfile.write(raw)
-
-                        fixture = ThreadingHTTPServer(("127.0.0.1", 0), BrowserFixture)
-                        thread = threading.Thread(target=fixture.serve_forever, daemon=True)
-                        thread.start()
-                        try:
-                            started = client.post(
-                                "/api/workbench/run",
-                                json={
-                                    "session_id": session,
-                                    "kind": "browser",
-                                    "data": {
-                                        "url": f"http://127.0.0.1:{fixture.server_port}/",
-                                        "actions": [
-                                            {
-                                                "action": "expect_text",
-                                                "selector": "#ready",
-                                                "value": "Packaged browser ready",
-                                            }
-                                        ],
-                                    },
-                                },
-                            )
-                            require(started.status_code == 202, "Packaged browser did not start.")
-                            run_id = started.json()["id"]
-                            deadline = time.monotonic() + 45
-                            while time.monotonic() < deadline:
-                                result = client.get(f"/api/workbench/runs/{run_id}").json()
-                                for approval in result.get("pending", []):
-                                    client.post(
-                                        path + "/approvals",
-                                        json={
-                                            "request_id": approval["request_id"],
-                                            "decision": "allow",
-                                        },
-                                    ).raise_for_status()
-                                if result["status"] not in {"running", "starting"}:
-                                    break
-                                time.sleep(0.05)
-                            require(result["status"] == "measured", "Packaged browser failed.")
-                            evidence = result["result"]
-                            require(evidence["status"] == "passed", "Packaged journey failed.")
-                            require(bool(evidence["runs"][0]["screenshot"]), "Missing screenshot.")
-                            require(
-                                any(
-                                    e["selector"] == "#ready"
-                                    for e in evidence["runs"][0]["elements"]
-                                ),
-                                "Missing element evidence.",
-                            )
-                            checks.append("packaged Chromium journey, screenshot and element map")
-                        finally:
-                            fixture.shutdown()
-                            fixture.server_close()
-                            thread.join(timeout=5)
             finally:
                 process.terminate()
                 try:

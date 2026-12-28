@@ -6,7 +6,7 @@ from test_loop import DONE, STOP, ScriptedModel, call
 
 from smok.cli import parser, run_cli
 from smok.journal import Journal
-from smok.loop import Agent
+from smok.loop import STEP_LIMIT, Agent
 from smok.models.anthropic import serialize_messages as anthropic_messages
 from smok.models.openai_compat import serialize_messages as openai_messages
 from smok.models.profiles import resolve_model
@@ -19,6 +19,7 @@ from smok.types import (
     messages_from_data,
     messages_to_data,
 )
+from smok.usage import RunBudget
 
 
 def configured(turns, **overrides):
@@ -225,3 +226,45 @@ async def test_clear_preserves_ledger_and_turn_budget(tmp_path):
     assert events[-1].data["reason"] == "budget_limit"
     assert events[-1].data["seconds"] >= 0
     assert not agent.messages
+
+
+async def test_a_chosen_step_limit_stays_with_the_session(tmp_path):
+    first = create_agent(tmp_path, [])
+    assert first.max_iterations == STEP_LIMIT and first.state()["max_iterations"] is None
+    first.max_iterations = 60
+    state = first.state()
+    assert "spending_limits" not in state  # in the terminal these belong to one run
+    resumed = create_agent(tmp_path, [])
+    resumed.restore(state)
+    assert resumed.max_iterations == 60
+    # Sessions from before this was saved, and those without a choice, start as any other.
+    for missing in ({}, {"max_iterations": None}):
+        other = create_agent(tmp_path, [])
+        other.restore({**{k: v for k, v in state.items() if k != "max_iterations"}, **missing})
+        assert other.max_iterations == STEP_LIMIT
+    for invalid in (0, -1, True, "60", 1.5):
+        with pytest.raises(ValueError, match="step limit"):
+            create_agent(tmp_path, []).restore({**state, "max_iterations": invalid})
+
+
+async def test_a_tasks_spending_limits_and_what_it_used_are_restored(tmp_path):
+    def task():
+        return create_agent(tmp_path, [DONE], budget=RunBudget(for_task=True))
+
+    first = task()
+    first.budget.tokens, first.budget.dollars = 5000, 2.5
+    _ = [e async for e in first.run("Hello")]
+    used = first.budget.usage.export()
+    state = json.loads(json.dumps(first.state()))
+    assert state["spending_limits"] == {"tokens": 5000, "dollars": 2.5}
+    resumed = task()
+    resumed.restore(state)
+    assert (resumed.budget.tokens, resumed.budget.dollars) == (5000, 2.5)
+    assert resumed.budget.usage.export() == used and resumed.budget.usage is not resumed.usage
+    # A run in the terminal has its own limits, whatever the app saved.
+    terminal = create_agent(tmp_path, [], budget=RunBudget(tokens=9))
+    terminal.restore(state)
+    assert terminal.budget.tokens == 9 and terminal.budget.usage.requests == 0
+    for invalid in ([1], {"tokens": 0}, {"tokens": "many"}, {"max_turns": 3}):
+        with pytest.raises((ValueError, TypeError)):
+            task().restore({**state, "spending_limits": invalid})

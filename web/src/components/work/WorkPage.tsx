@@ -5,8 +5,6 @@ import { useWork, type Step } from '@/hooks/useProjectWork';
 import { Issue } from '../SettingsField';
 import { Button } from '../ui/button';
 import { CompareModels } from './CompareModels';
-import { Experiments } from './Experiments';
-import { HandOff } from './HandOff';
 import { SecondOpinion } from './SecondOpinion';
 import { Tasks } from './Tasks';
 import '../settings.css';
@@ -23,15 +21,6 @@ const pages = {
     title: 'Get a second opinion',
     about: 'Ask another model what it thinks. It can’t change any files.',
   },
-  experiment: {
-    title: 'Run an experiment',
-    about: 'Find something out before you change anything. Each experiment works in a copy.',
-  },
-  handoff: {
-    title: 'Hand off',
-    about:
-      'Continue this work in Codex, Claude Code or another model. You read the exact message before it goes anywhere.',
-  },
   tasks: {
     title: 'Plans and notes',
     about: 'What there is to do in this project, and what Smok should keep in mind while doing it.',
@@ -40,7 +29,7 @@ const pages = {
 export type WorkPageName = keyof typeof pages;
 export type WorkTarget = {
   page: WorkPageName;
-  /** A comparison, or an experiment that should be in view. */
+  /** The comparison that should be in view. */
   id?: string;
 };
 
@@ -209,10 +198,6 @@ export function WorkPage({
             </>
           ) : target.page === 'opinion' ? (
             <SecondOpinion {...props} events={events} snapshot={snapshot} />
-          ) : target.page === 'experiment' ? (
-            <Experiments {...props} snapshot={snapshot} shown={target.id} />
-          ) : target.page === 'handoff' ? (
-            <HandOff {...props} snapshot={snapshot} />
           ) : (
             <Tasks {...props} snapshot={snapshot} />
           )}

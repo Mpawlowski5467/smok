@@ -15,7 +15,7 @@ from smok.checkpoints import Checkpoints
 from smok.evidence import file_signature
 from smok.extensions.runtime import Extensions
 from smok.extensions.workflows import connect_mcp, run_extension, run_review
-from smok.gui.attention import APPROVAL_SECONDS, other_app_requests
+from smok.gui.attention import APPROVAL_SECONDS
 from smok.gui.config import Configuration
 from smok.gui.history import (
     SessionTrash,
@@ -24,6 +24,7 @@ from smok.gui.history import (
     inactive_journal,
     journal_view,
     session_projection,
+    task_name,
 )
 from smok.gui.lookup import search_sessions
 from smok.gui.task_state import needs_signature, receipt_facts, task_state
@@ -44,7 +45,7 @@ from smok.required_checks import validate_checks
 from smok.settings import ProjectSettings
 from smok.state import state_path, write_json
 from smok.team.coordinator import Team
-from smok.team.lab import accept, council, replay
+from smok.team.lab import accept, council
 from smok.team.worktrees import root_check
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
@@ -52,7 +53,8 @@ from smok.types import Event, Message, Text, messages_to_data
 from smok.usage import RunBudget
 from smok.workbench import Workbench
 
-PREVIEW_FORMAT = 2  # Change it with what a saved preview of a task holds.
+MAX_STEPS = 100  # that the page lets a person set for one message
+PREVIEW_FORMAT = 3  # Change it with what a saved preview of a task holds.
 
 
 def same_services(current, updated):
@@ -101,10 +103,12 @@ class Session:
                 policy=PermissionPolicy(settings),
                 checkpoints=Checkpoints(root),
                 journal=self.journal,
-                budget=RunBudget(),
+                budget=RunBudget(for_task=True),
             )
             if saved:
                 self.agent.restore(saved)
+                # The terminal has no upper limit, and the page could not save such a number.
+                self.agent.max_iterations = min(self.agent.max_iterations, MAX_STEPS)
                 self.agent.context.refresh_pins()
             if resume:
                 history = journal_view(root, resume)
@@ -184,9 +188,9 @@ class Session:
         self.last_event += 1
         if self.title == "New session":
             if event.type == "turn_started":
-                self.title = event.data.get("prompt", "New session")[:90]
+                self.title = task_name(event.data.get("prompt"))
             elif event.type == "council_started":
-                self.title = asked(event.data.get("task"))[:90] or self.title
+                self.title = task_name(asked(event.data.get("task")))
         if event.type == "turn_finished":
             self.verification["completion"] = event.data.get("reason")
         elif event.type == "error":
@@ -361,11 +365,7 @@ class Session:
         images = [Image(**image) for image in raw_images]
         validate_images(self.agent.messages, images)
         role = "plan" if self.agent.tools.mode == "plan" else "edit"
-        config = (
-            self.team.resolve(self.team.config.ladder[0])
-            if self.team.config.ladder and role == "edit"
-            else self.team.routed(role)
-        )
+        config = self.team.routed(role)
         has_images = images or any(
             isinstance(block, Image) for message in self.agent.messages for block in message.content
         )
@@ -416,23 +416,11 @@ class Session:
                     judge=data.get("judge") or None,
                 )
             )
-        elif action == "replay":
-            await self.consume(
-                replay(
-                    self.team,
-                    data["session"],
-                    base=data.get("base") or None,
-                    check=data.get("check") or None,
-                    system=data.get("system", "") + ("\n\n" + context if context else ""),
-                )
-            )
         elif action == "accept":
             self.emit(await accept(self.team, data["run"], data["candidate"]))
         elif action in {
             "oracle",
             "delegate",
-            "remote_run",
-            "remote_batch",
             "start_process",
             "stop_process",
         }:
@@ -441,14 +429,13 @@ class Session:
                 field = "question" if action == "oracle" else "task"
                 if field in data and isinstance(data[field], str):
                     data[field] += "\n\n" + context
-                for collection in ("tasks", "jobs"):
-                    if collection in data:
-                        data[collection] = [
-                            {**item, "task": item["task"] + "\n\n" + context}
-                            if isinstance(item, dict) and isinstance(item.get("task"), str)
-                            else item
-                            for item in data[collection]
-                        ]
+                if "tasks" in data:
+                    data["tasks"] = [
+                        {**item, "task": item["task"] + "\n\n" + context}
+                        if isinstance(item, dict) and isinstance(item.get("task"), str)
+                        else item
+                        for item in data["tasks"]
+                    ]
             # As in the terminal: what a person asks helpers for is a user turn of its own.
             agent.budget.start_turn()
             model = None
@@ -812,13 +799,11 @@ class Service:
             for session in self.sessions.values()
             for job in session.agent.tools.jobs.jobs.values()
         ):
-            raise ValueError("Stop background processes before starting a connected agent run.")
+            raise ValueError("Stop background processes before starting this.")
 
     def require_available(self):
         if self.updating:
             raise ValueError("Wait for the settings update to finish.")
-        if self.connections.busy:
-            raise ValueError("Wait for the connected agent run or stop it in Settings first.")
 
     def open(self, *, resume=None, state=None, root=None, model=None):
         self.require_available()
@@ -1059,12 +1044,10 @@ class Service:
         return await asyncio.to_thread(self._listing, self._listing_state(), trashed)
 
     def _listing_state(self):
-        waiting = {key for key, session in self.sessions.items() if session.pending}
-        waiting.update(session for session, _, _ in other_app_requests(self))
         return (
             dict(self.branches),
             {key: s.busy for key, s in self.sessions.items()},
-            waiting,
+            {key for key, session in self.sessions.items() if session.pending},
         )
 
     def _listing(self, state, trashed):
@@ -1274,7 +1257,7 @@ class Service:
         write_json(state_path(root, "settings.json"), ProjectSettings(source.root).data)
         state = {**view["state"], "last_checkpoint": None}
         session = self.open(root=root, state=state)
-        session.title = f"Branch · {source.title}"
+        session.title = task_name(f"Branch · {source.title}")
         session.emit(
             Event(
                 "branch_created",

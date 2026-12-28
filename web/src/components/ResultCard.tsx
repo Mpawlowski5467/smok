@@ -14,6 +14,7 @@ const titles: Partial<Record<TaskState, string>> = {
   unchecked: 'Done, not checked',
   stale: 'Done, but the check is out of date',
   failed: 'The check did not pass',
+  declined: 'You turned the change down',
   undone: 'Undone',
   stopped: 'Stopped before it was done',
   interrupted: 'Not finished',
@@ -101,11 +102,14 @@ export function ResultCard({
   const ran = report.required_checks?.some(
     ({ status }) => !['missing', 'denied', 'unanswered'].includes(status),
   );
+  // A message can end at a limit after they passed: then running them again shows nothing new.
+  const passing = report.required_checks?.every(({ status }) => status === 'passed');
   const own = checks.length ? undefined : ownTest(report.checks);
   const unmade = report.unmade || [];
+  const declined = (state === 'declined' && report.turned_down) || [];
   const title = titles[state];
   // An unfinished task without changes has said so in the conversation already.
-  if (!title || (!files && !checks.length && !unmade.length)) return null;
+  if (!title || (!files && !checks.length && !unmade.length && !declined.length)) return null;
   const changed = files ? `${plural(files, 'file')} changed` : 'No files changed';
   const passed =
     checks.length === 1 ? (
@@ -164,6 +168,13 @@ export function ResultCard({
           </span>
         </p>
       )}
+      {!!declined.length && (
+        <p>
+          You turned down {declined.length === 1 ? 'the last change to ' : 'the last changes to '}
+          <Names names={declined} />, so {declined.length === 1 ? 'it was' : 'they were'} not made.
+          Say in a message what you want instead.
+        </p>
+      )}
       {asking !== undefined && asking === undoTarget?.change.id ? (
         <UndoQuestion
           target={undoTarget}
@@ -175,7 +186,7 @@ export function ResultCard({
         />
       ) : (
         <div className="button-row">
-          {!!checks.length && !['checked', 'undone'].includes(state) && (
+          {!!checks.length && !passing && state !== 'undone' && (
             <Button variant="outline" disabled={!editable} onClick={() => onRunChecks(checks)}>
               <RotateCcw size={18} aria-hidden="true" />
               Run the {checks.length === 1 ? 'check' : 'checks'} {ran ? 'again' : 'now'}

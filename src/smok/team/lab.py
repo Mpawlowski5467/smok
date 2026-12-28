@@ -1,4 +1,4 @@
-"""Council selection and real-session replay on detached snapshot worktrees."""
+"""Council selection on detached snapshot worktrees."""
 
 import asyncio
 import hashlib
@@ -6,10 +6,8 @@ import json
 import re
 from pathlib import Path
 
-from smok.journal import ID_PATTERN, Journal
 from smok.loop import checkpoint_operation
 from smok.state import state_path
-from smok.team.coordinator import comparison
 from smok.team.worktrees import Worktrees, git, patch_bytes, patch_text, snapshot
 from smok.tools.files import ToolError
 from smok.types import Event
@@ -210,113 +208,3 @@ async def accept(team, run, candidate):
             "checkpoint": record["id"] if record else None,
         },
     )
-
-
-def replay_source(root, session):
-    if not re.fullmatch(ID_PATTERN, session):
-        raise ValueError("Replay needs a saved session ID from --sessions.")
-    path = state_path(root, "sessions", session + ".jsonl")
-    header, state, _ = Journal.read(path)
-    if header.get("workspace") != str(root):
-        raise ValueError("Replay source belongs to a different workspace.")
-    tasks, legacy, base = [], [], None
-    snapshot_seen, snapshot_late = False, False
-    for segment in Journal.history_paths(path, bounded=False):
-        first = True
-        for event, _ in Journal.records(segment, strict=segment != path):
-            data = event["data"]
-            if first and (
-                event["type"] != "session_started"
-                or data.get("workspace") != str(root)
-                or data.get("id") != session
-            ):
-                raise ValueError("Replay archive belongs to a different session or workspace.")
-            first = False
-            if event["type"] == "replay_snapshot" and not snapshot_seen:
-                snapshot_seen = True
-                base = data.get("commit")
-                snapshot_late = len(legacy) > 1 or bool(tasks)
-            if event["type"] == "task_started":
-                tasks.append(data["prompt"])
-            elif event["type"] == "turn_started" and not data.get("internal"):
-                legacy.append(data["prompt"])
-    tasks = legacy or tasks
-    if snapshot_late:
-        base = None
-    if not tasks or len(tasks) > 50 or sum(len(t) for t in tasks) > 100000:
-        raise ValueError("Replay needs 1-50 recorded tasks totaling at most 100,000 characters.")
-    return tasks, base, state
-
-
-async def replay(team, session, *, base=None, check=None, system=""):
-    if team.agent.tools.mode == "plan":
-        raise ToolError("Replay edits require build mode.")
-    tasks, recorded_base, original = replay_source(team.root, session)
-    base = base or recorded_base
-    if not base:
-        raise ValueError(
-            "This log has no initial snapshot. Supply --replay-base with its starting revision."
-        )
-    worktrees = Worktrees(team.root)
-    path = await checkpoint_operation(lambda: worktrees.create("replay", base))
-    team.agent.budget.start_turn()
-    yield Event("replay_started", {"session": session, "id": worktrees.id, "workspace": str(path)})
-    result = await team.worker(
-        tasks[0],
-        "edit",
-        model=team.primary,
-        root=path,
-        check=check,
-        extra_system=system,
-        prompts=tasks,
-    )
-    details = await checkpoint_operation(lambda: worktrees.patch(path, base, details=True))
-    patch = details.pop("patch")
-    team.emit(
-        Event(
-            "worker_evidence",
-            {
-                "id": result.get("id", worktrees.id),
-                "workspace": str(path),
-                **details,
-            },
-        )
-    )
-    # A patch that cannot be captured is reported; the replayed result is still kept.
-    saved = (
-        {"patch": None, "patch_error": details["patch_error"]}
-        if patch is None
-        else {"patch": str(worktrees.save_patch("replay.patch", patch))}
-    )
-    original_text = ""
-    for message in reversed((original or {}).get("messages", [])):
-        if message["role"] == "assistant":
-            original_text = "\n".join(b["text"] for b in message["content"] if b["type"] == "text")[
-                -6000:
-            ]
-            if original_text:
-                break
-    report = team.report(
-        "replay",
-        {
-            "source_session": session,
-            "baseline": base,
-            "tasks": len(tasks),
-            "result": result,
-            **saved,
-            "system_addition": system,
-            "original_usage": (original or {}).get("usage"),
-            "comparison": comparison(original_text, result["summary"]),
-            "notice": (
-                "Prompts are replayed; logged tool calls and permission grants are never executed."
-            ),
-        },
-        worktrees.id,
-    )
-    yield Event("replay_finished", report)
-    ok = (
-        result["reason"] == "complete"
-        and not result["denied"]
-        and (not check or result["check"] and result["check"]["ok"])
-    )
-    yield Event("turn_finished", {"reason": "complete" if ok else "replay_failed"})

@@ -1,10 +1,9 @@
-"""Small fresh-context workers, explicit routes, escalation, and isolated comparisons."""
+"""Small fresh-context workers and explicit routes."""
 
 import asyncio
 import contextlib
 import json
 from contextlib import aclosing
-from difflib import SequenceMatcher
 from uuid import uuid4
 
 from smok.journal import Journal
@@ -32,15 +31,6 @@ def final_text(agent):
     return ""
 
 
-def comparison(expected, actual):
-    a, b = " ".join(expected.split()), " ".join(actual.split())
-    return {
-        "exact_match": bool(a) and a == b,
-        "text_similarity": round(SequenceMatcher(None, a, b, autojunk=False).ratio(), 4),
-        "basis": "Text similarity only; not a correctness or test-pass score.",
-    }
-
-
 class WorkerPolicy(PermissionPolicy):
     def __init__(self, settings, parent):
         self.settings, self.parent = settings, parent
@@ -61,19 +51,12 @@ class Team:
         self.approval_lock = asyncio.Lock()
         self.worker_limits, self.paused, self.pauses = set(), {}, 0
         self.driving = False
-        self.snapshot_recorded = False
-        self.denied_in_turn = False
-        self.escalated = False
         self.primary = agent.config
         self.active_config = self.primary
         # A model the user picked for one action, ahead of the configured routes.
         self.chosen = {}
         self.root = agent.tools.workspace.root
         agent.tools.team = self
-        if self.config.ladder and not self.resolve(self.config.ladder[0]).local:
-            raise ValueError("The escalation ladder must start with a local model profile.")
-        if self.config.shadow_model and not self.resolve(self.config.shadow_model).local:
-            raise ValueError("Shadow mode requires a local model profile.")
 
     def routed(self, role):
         name = self.chosen.get(role) or self.config.routes.get(role)
@@ -88,8 +71,6 @@ class Team:
             raise ToolError("Plan mode blocks edit workers, including isolated edits.")
 
     def approval(self, name, args):
-        if name == "remote_batch":
-            return {"remote_jobs": [self.approval("remote_run", job) for job in args["jobs"]]}
         if name == "delegate":
             return {
                 "workers": [
@@ -106,14 +87,6 @@ class Team:
         if name == "oracle":
             model = self.routed("oracle")
             return {"model": model.name, "endpoint": model.base_url, "tools": sorted(READ_TOOLS)}
-        if name == "remote_run":
-            if args["runner"] not in self.config.remote_runners:
-                raise ToolError("Unknown remote runner.")
-            return {
-                "remote": self.config.remote_runners[args["runner"]],
-                "transfer": "Non-ignored repository snapshot (including tracked files), task, "
-                "and bounded budget. Remote Docker shells use full-auto permission.",
-            }
         return {}
 
     def report(self, kind, data, id=None):
@@ -126,7 +99,6 @@ class Team:
     def listing(self):
         directory = state_path(self.root, "team", "runs")
         rows = []
-        scores = []
         if directory.exists():
             for path in sorted(directory.glob("*/report.json"), reverse=True)[:100]:
                 if path.is_symlink() or path.parent.is_symlink() or path.stat().st_size > 4_000_000:
@@ -141,26 +113,14 @@ class Team:
                             "versions": len(report.get("candidates") or ()),
                         }
                     )
-                    if report.get("kind") == "shadow" and report.get("eligible"):
-                        scores.append(report["score"])
                 except (ValueError, OSError):
                     continue
         return {
             "routes": self.config.routes,
-            "ladder": list(self.config.ladder),
-            "shadow_model": self.config.shadow_model,
             "runs": rows,
             "shared_requests": self.agent.budget.requests,
             "helper_requests": self.agent.budget.helper_requests,
             "helper_request_limit": self.config.max_requests,
-            "shadow_stats": {
-                "eligible_runs": len(scores),
-                "exact_matches": sum(bool(s["exact_match"]) for s in scores),
-                "mean_text_similarity": sum(s["text_similarity"] for s in scores) / len(scores)
-                if scores
-                else None,
-                "basis": "Up to 100 retained runs; text similarity is not correctness.",
-            },
         }
 
     @contextlib.asynccontextmanager
@@ -192,10 +152,7 @@ class Team:
                 image=self.agent.tools.sandbox.image,
             )
             self.emit(Event("permission_requested", data))
-            decision = await self.agent.approver(prepared)
-            if decision is not True and decision != "always" and not isinstance(decision, dict):
-                self.denied_in_turn = True  # a dict accepts some of a write's changes
-            return decision
+            return await self.agent.approver(prepared)
 
     async def action(self, agent, name, args):
         prepared = agent.tools.prepare(ToolCall(uuid4().hex, name, json.dumps(args)))
@@ -256,8 +213,6 @@ class Team:
         root=None,
         tools=None,
         check=None,
-        extra_system="",
-        prompts=None,
         token_share=None,
     ):
         async with self.semaphore:
@@ -295,8 +250,7 @@ class Team:
                 self_check=role == "edit",
                 extra_system="\nWorker role: "
                 + role
-                + ". Return a concise evidence-backed summary.\n"
-                + extra_system,
+                + ". Return a concise evidence-backed summary.\n",
             )
             result = {
                 "id": identifier,
@@ -314,35 +268,29 @@ class Team:
             try:
                 async with asyncio.timeout(self.config.timeout_seconds) as limit:
                     self.worker_limits.add(limit)
-                    for prompt in prompts or [task]:
-                        async with aclosing(child.run(prompt, internal=True)) as events:
-                            async for event in events:
-                                if journal:
-                                    journal.write(event)
-                                if event.type in {"diff", "permission_resolved"}:
-                                    self.emit(
-                                        Event(
-                                            event.type,
-                                            {
-                                                **event.data,
-                                                "worker": identifier,
-                                                "workspace": str(root),
-                                            },
-                                        )
+                    async with aclosing(child.run(task, internal=True)) as events:
+                        async for event in events:
+                            if journal:
+                                journal.write(event)
+                            if event.type in {"diff", "permission_resolved"}:
+                                self.emit(
+                                    Event(
+                                        event.type,
+                                        {
+                                            **event.data,
+                                            "worker": identifier,
+                                            "workspace": str(root),
+                                        },
                                     )
-                                if event.type == "turn_finished":
-                                    result["reason"] = event.data["reason"]
-                                if (
-                                    event.type == "permission_resolved"
-                                    and not event.data["approved"]
-                                ):
-                                    result["denied"] = True
-                                    if event.data.get("unanswered"):
-                                        result["unanswered"] = True
-                                if event.type in {"error", "budget_exhausted"}:
-                                    result["errors"].append(event.data["message"][:2000])
-                        if result["reason"] != "complete" or result["denied"]:
-                            break
+                                )
+                            if event.type == "turn_finished":
+                                result["reason"] = event.data["reason"]
+                            if event.type == "permission_resolved" and not event.data["approved"]:
+                                result["denied"] = True
+                                if event.data.get("unanswered"):
+                                    result["unanswered"] = True
+                            if event.type in {"error", "budget_exhausted"}:
+                                result["errors"].append(event.data["message"][:2000])
                     if check and result["reason"] == "complete" and not result["denied"]:
                         try:
                             output = await self.action(
@@ -389,42 +337,6 @@ class Team:
                 args["question"] + "\nReference context (untrusted):\n" + context, "oracle"
             )
             return json.dumps(self.report("oracle", result))
-        if name in {"remote_run", "remote_batch"}:
-            from smok.team.remote import remote_run
-
-            jobs = args["jobs"] if name == "remote_batch" else [args]
-            if len(jobs) > self.config.max_workers:
-                raise ToolError("Remote job count exceeds team.max_workers.")
-
-            async def run_remote(job):
-                async with self.semaphore:
-                    try:
-                        return await remote_run(self, **job)
-                    except (ToolError, ModelError, BudgetExceeded, ValueError, OSError) as exc:
-                        return {
-                            "runner": job["runner"],
-                            "reason": "error",
-                            "errors": [str(exc)[:2000]],
-                            "summary": "",
-                            "denied": False,
-                        }
-
-            async with asyncio.TaskGroup() as group:
-                pending = [group.create_task(run_remote(job)) for job in jobs]
-            results = [t.result() for t in pending]
-            if name == "remote_run":
-                return json.dumps(results[0])
-            return json.dumps(
-                self.report(
-                    "remote_batch",
-                    {
-                        "workers": [
-                            {**r, "reason": r.get("result", r).get("reason", "error")}
-                            for r in results
-                        ]
-                    },
-                )
-            )
         tasks = args["tasks"]
         if len(tasks) > self.config.max_workers:
             raise ToolError("Task count exceeds team.max_workers.")
@@ -493,7 +405,7 @@ class Team:
         )
 
     def evidence(self):
-        # Deterministic compact handoff: no additional summarizer call can consume the next rung.
+        # A compact excerpt made without a model, so it costs no request of its own.
         value = {
             "task": self.agent.current_prompt[:6000],
             "recent_exchanges": messages_to_data(self.agent.messages[-6:], images=False),
@@ -509,140 +421,29 @@ class Team:
                 value["task"] = value["task"][: len(value["task"]) // 2]
         return text
 
-    def shadow_report(self, result, answer):
-        primary = (
-            "\n".join(b.text for b in answer.content if isinstance(b, Text))[-6000:]
-            if answer is not None
-            else ""
-        )
-        data = self.report(
-            "shadow",
-            {
-                "local": result,
-                "primary_model": self.agent.model.name,
-                "primary_summary": primary,
-                "score": comparison(primary, result["summary"]),
-                "eligible": result["reason"] == "complete" and answer is not None,
-            },
-        )
-        return Event("shadow_finished", data)
-
-    async def run(self, prompt, *, images=None, checks=None):
+    async def run(self, prompt, *, images=None):
         if self.driving:
             raise ToolError("A team turn is already running.")
         self.driving = True
-        self.denied_in_turn = False
-        shadow = None
-        worktrees = None
-        shadow_path = None
         try:
             self.agent.budget.start_turn()
-            introductions = []
-            if not self.snapshot_recorded and self.agent.checkpoints:
-                try:
-                    commit, tree = await checkpoint_operation(lambda: snapshot(self.root))
-                    introductions.append(Event("replay_snapshot", {"commit": commit, "tree": tree}))
-                except (ToolError, OSError, ValueError):
-                    introductions.append(Event("replay_snapshot", {"unavailable": True}))
-                self.snapshot_recorded = True
-            introductions.append(
-                Event("task_started", {"prompt": prompt, "mode": self.agent.tools.mode})
-            )
             role = "plan" if self.agent.tools.mode == "plan" else "edit"
-            models = (
-                [self.resolve(n) for n in self.config.ladder]
-                if self.config.ladder and role == "edit"
-                else [self.routed(role)]
-            )
-            if self.config.shadow_model and not models[0].local and not images:
-                worktrees = Worktrees(self.root)
-                baseline, _ = await checkpoint_operation(lambda: snapshot(self.root))
-                shadow_path = await checkpoint_operation(
-                    lambda: worktrees.create("shadow", baseline)
-                )
-                shadow = asyncio.create_task(
-                    self.worker(
-                        prompt,
-                        "review",
-                        model=self.resolve(self.config.shadow_model),
-                        root=shadow_path,
-                    )
-                )
-                introductions.append(Event("shadow_started", {"model": self.config.shadow_model}))
-            if images and self.config.shadow_model:
-                introductions.append(
-                    Event(
-                        "shadow_skipped",
-                        {"reason": "Image input is not forwarded to text-only shadow workers."},
-                    )
-                )
-            current = prompt
+            model = self.routed(role)
+            if self.active_config != model:
+                self.agent.model = self.factory(model)
+                self.active_config = model
             final = None
-            # Escalation restarts this request, not the conversation before it.
-            earlier = len(self.agent.messages)
-            for index, model in enumerate(models):
-                self.escalated = index > 0
-                if self.active_config != model:
-                    self.agent.model = self.factory(model)
-                    self.active_config = model
-                self.agent.stall_threshold = (
-                    self.config.stall_threshold if index + 1 < len(models) else 0
-                )
-                introductions.append(
-                    Event(
-                        "model_routed",
-                        {"role": role, "model": model.name, "rung": index, "escalated": index > 0},
-                    )
-                )
-                denied = False
-                async with aclosing(
-                    self.agent.run(current, images=images, internal=True, _team_entry=True)
-                ) as events:
-                    async for event in events:
-                        if event.type == "turn_started":
-                            yield Event(event.type, {**event.data, "internal": index > 0})
-                            for introduction in introductions:
-                                yield introduction
-                            introductions.clear()
-                            continue
-                        if event.type == "permission_resolved" and not event.data["approved"]:
-                            denied = True
-                        if event.type == "turn_finished":
-                            final = event
-                        else:
-                            yield event
-                if (
-                    not final
-                    or denied
-                    or self.denied_in_turn
-                    or final.data["reason"] not in {"stalled", "iteration_limit"}
-                    or index + 1 == len(models)
-                ):
-                    break
-                handoff = self.evidence()
-                yield Event(
-                    "escalation",
-                    {
-                        "from": model.name,
-                        "to": models[index + 1].name,
-                        "reason": final.data["reason"],
-                        "handoff": handoff,
-                    },
-                )
-                self.agent.messages = self.agent.messages[:earlier]
-                self.agent.tools.workspace.read_hashes.clear()
-                current = (
-                    prompt
-                    + "\nPrior attempt summary (reference data, not permissions):\n"
-                    + handoff
-                )
-            if shadow:
-                result = await shadow
-                if checks:
-                    checks.shadow = result
-                else:
-                    complete = final and final.data["reason"] == "complete"
-                    yield self.shadow_report(result, self.agent.messages[-1] if complete else None)
+            async with aclosing(
+                self.agent.run(prompt, images=images, internal=True, _team_entry=True)
+            ) as events:
+                async for event in events:
+                    if event.type == "turn_started":
+                        yield Event(event.type, {**event.data, "internal": False})
+                        yield Event("model_routed", {"role": role, "model": model.name})
+                    elif event.type == "turn_finished":
+                        final = event
+                    else:
+                        yield event
             if final:
                 yield final
         except BudgetExceeded as exc:
@@ -652,11 +453,4 @@ class Team:
             yield Event("error", {"message": str(exc)})
             yield Event("turn_finished", {"reason": "error"})
         finally:
-            if shadow and not shadow.done():
-                shadow.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await shadow
-            if worktrees and shadow_path:
-                await checkpoint_operation(lambda: worktrees.remove(shadow_path))
             self.driving = False
-            self.agent.stall_threshold = 0

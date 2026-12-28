@@ -48,7 +48,7 @@ All unchecked items are planned; the historical implementation record follows be
 The CLI, browser UI, and Apple Silicon desktop app share a Python coding loop with
 approvals, diffs, checkpoints/undo, sessions, context controls, and budgets. Model
 profiles, role routing, workers/councils, MCP, skills, recipes, browser tools, and
-optional Docker/SSH execution already exist. Extend these foundations rather than
+optional Docker execution already exist. Extend these foundations rather than
 reimplementing them as new features.
 
 The October baseline recorded 614 passing Python tests plus frontend, browser,
@@ -181,8 +181,8 @@ environments. Publish the broader supported-project matrix separately.
 ## Phase 15: controlled teamwork and repeatable work — proposed 0.15
 
 - [ ] Pilot Codex as an external execution backend using the integration contract above.
-- [ ] Expose existing local-first escalation in the UI: reason for switching, destination,
-      context to be sent, and budget impact; retain explicit user controls and a local-only mode.
+- Dropped: showing local-first escalation in the UI. The escalation itself was
+  [removed](current-status.md#features-removed--28-december-2026).
 - [ ] Add a task queue and worktree dashboard for progress, checks, conflicts, candidate
       comparison, cancellation, and explicit acceptance of changes.
 - [ ] Package useful workflows such as “fix failing tests”, “review this change”, and
@@ -233,7 +233,7 @@ implementations and minimal dependency wrappers are later experiments.
 
 - [x] Select Apache-2.0 for source and documentation.
 - [ ] Resolve artwork permissions and confirm distribution naming.
-- [ ] Validate live hosted providers, Docker execution, and the SSH runner before
+- [ ] Validate live hosted providers and Docker execution before
       advertising those paths as tested; retain route-specific limitations.
 - [ ] Move saved credentials toward OS-backed secure storage with explicit migration.
 - [ ] Define supported platforms, validate them, and sign/notarize applicable installers.
@@ -331,11 +331,12 @@ Any integration with Veil should be a separate, explicit adapter-layer feature.
 - [x] Logged-task replay on isolated snapshots with optional system-prompt experiments
 - [x] JSONL by default for `smok -p`, CLI commands, examples, and validation
 - [ ] Live local-to-frontier comparison (frontier API key unavailable)
-- [ ] Live homelab SSH/Docker validation (runner not configured; daemon stopped)
+- Dropped: live homelab validation, as the SSH runner was
+  [removed](current-status.md#features-removed--28-december-2026)
 
 See [teamwork](teamwork.md) and [validation](validation.md). Shadow scores measure
 text agreement, not correctness. Worktrees isolate files but are not host-command
-sandboxes. Remote jobs return reviewable patches and never merge automatically.
+sandboxes.
 
 ## Phase 6: GUI and desktop
 

@@ -152,7 +152,7 @@ async def test_codex_login_disconnect_is_failed_without_waiting_for_deadline(man
 
 
 @pytest.mark.parametrize("provider", ["codex", "claude-code"])
-async def test_login_duplicate_is_idempotent_and_blocks_concurrent_runs(manager, provider):
+async def test_login_duplicate_is_idempotent_and_blocks_another_sign_in(manager, provider):
     service = manager("waiting")
     try:
         login, duplicate = await asyncio.gather(service.login(provider), service.login(provider))
@@ -161,8 +161,6 @@ async def test_login_duplicate_is_idempotent_and_blocks_concurrent_runs(manager,
         other = "claude-code" if provider == "codex" else "codex"
         with pytest.raises(NativeConnectionError, match="current sign-in"):
             await service.login(other)
-        with pytest.raises(NativeConnectionError, match="sign-in is active"):
-            await service.start(provider, "This must not run", model="some-model")
         assert (await service.cancel_login(login["id"]))["status"] == "cancelled"
         assert not service.login_busy
         assert service.login_status(login["id"])["url"] is None

@@ -84,7 +84,7 @@ the top of the conversation, and the list is grouped by what matters first:
 | --- | --- |
 | Needs you | **Waiting for you**, **Has a question for you**, **Versions to pick from** |
 | Working | **Working** |
-| Not finished | **Not finished**, **Stopped**, **Ended with an error**, **Check not passed** |
+| Not finished | **Not finished**, **Change turned down**, **Stopped**, **Ended with an error**, **Check not passed** |
 | Not started | **Not started** |
 | Done | **Checked**, **Answered**, **Done, not checked**, **Check out of date**, **Undone** |
 
@@ -101,10 +101,14 @@ the top of the conversation, and the list is grouped by what matters first:
   its changes are left. Tasks from before this was added show it from their next message.
 - The result also names files whose last change by the model was refused, so that it was
   never written, whatever the answer says. A message that tried to change files and changed
-  none is **Not finished**. Changes you turned down yourself are not listed; changes you
-  were asked about and didn't answer in time are.
+  none is **Not finished**. Changes you were asked about and didn't answer in time count
+  among these. When nothing was changed because you turned it down, the task says **Change
+  turned down** and the result names the files, since the model may say otherwise.
+- When a message ends before the work is done, at a limit, with an error or because you
+  stopped it, the result still says how each required check stood on the files as they are.
 - When a task reaches the limit of steps for one message, the conversation says so, names
-  the limit and offers **Raise the limit…**. It starts at 30 steps and goes up to 100. If
+  the limit and offers **Raise the limit…**. It starts at 30 steps and goes up to 100, and
+  the task keeps the limit you set, also after a restart. If
   the model was repeating itself, it says instead which step it tried and how often.
 - When the model makes the same call five times and nothing can come of it, such as an edit
   that does not match the file, Smok stops it and has it write its answer. It does so after
@@ -165,11 +169,10 @@ the top of the conversation, and the list is grouped by what matters first:
   task, and Command/Ctrl+, opens Settings. Turns continue when a browser reloads
   or disconnects. **Stop** cancels the active work and settles reserved usage.
 - **+** beside the message box adds an image or mentions a file, and opens the bigger ways
-  to get something done: compare two models, get a second opinion, run an experiment, or
-  hand off to Codex or Claude Code. Each opens a page over the conversation; see
-  [tasks, comparisons, experiments and hand-offs](workbench.md).
+  to get something done: compare two models, or get a second opinion. Each opens a page
+  over the conversation; see [tasks, comparisons and kept checks](workbench.md).
 - Typing `/` at the start of a message lists the tools: reviewing a change, helpers,
-  skills, recipes, your own commands, MCP servers, replays and background commands.
+  skills, recipes, your own commands, MCP servers and background commands.
 - Typing `@` suggests workspace files (ignore rules apply) and inserts
   the chosen path as plain text. It does not pin the file.
 - The line under the message box says when Smok asks before it acts, and changes it.
@@ -190,7 +193,7 @@ the top of the conversation, and the list is grouped by what matters first:
   reasoning notes. Compatible endpoints and Ollama can expose plaintext reasoning;
   Responses models can expose summaries when a supported reasoning effort is configured.
   Connected CLI models show their observed activity without a reasoning stream. Notes
-  remain separate from the answer and shared transcripts; encrypted continuation data and
+  remain separate from the answer; encrypted continuation data and
   signatures are never displayed.
 - When the work ends, a box says what came of it: how many files changed, whether the
   checks passed on the files as they are now, and what you can do next, such as **See the
@@ -334,13 +337,14 @@ temporary directory; structured tool requests return to Smok's ordinary approval
 tool, checkpoint, and journal flow. The CLI may retry internally. Token budgets and
 output allowances remain estimates for these routes, and no Smok USD price is
 available. API-authenticated native CLIs do not silently replace subscription access;
-use a provider API connection for API billing. The advanced **Native agent runs**
-panel remains a separate workflow with its own permissions and transient output.
+use a provider API connection for API billing.
 
 **Set limits**, in **Review → Context**, also offers an optional **Seconds for one message**. It covers
 routing, approval waits, and active work. Expiry retains completed edits, checkpoints,
-and usage and marks the turn incomplete. The limit is saved with the session; reopen
-the dialog to change it or leave it blank to clear it. See [reliability](reliability.md).
+and usage and marks the turn incomplete. All limits in this dialog are saved with the
+task, together with what it used so far, so a restart neither lifts them nor starts the
+count again. Reopen the dialog to change one or leave it blank to clear it. See
+[reliability](reliability.md).
 
 Pin a relative file path to retain its fresh contents. Drop a pin or a complete
 history group to remove it from the model context. **Shorten the conversation** uses the core's
@@ -348,6 +352,9 @@ validated summary workflow. Vision bytes are not included in text summaries; an 
 marker tells the next turn to ask for the image again when necessary.
 Compaction clears earlier file-read records and adds a notice requiring fresh
 `read_file` calls before editing existing files. Saved summaries do not grant edits.
+A row in the conversation says when a summary took the place of older messages, and opens
+to show it. The model writes the summary; which files were changed by edits, and which
+edits were not made, comes from Smok's own record.
 
 **Go back to a checkpoint**, in **Review → Changes**, lists the earlier checkpoints.
 Each says when it was made and which files changed; checkpoints made before Smok kept
@@ -367,6 +374,8 @@ over the conversation until you close it, and on a phone it is a tab. It has fou
   **Restore** and **In a copy**. The files are named before anything is undone. When your
   last message changed nothing, the button says **Undo an earlier change…** instead, and
   **Undo a newer change…** when another task has changed the project since.
+  **Undo just one part** shows what taking some files of one change back would look like,
+  with later work kept. It is a proposal: your files stay as they are.
 - **Checks** shows whether the required checks still hold for the files as they are
   now, the recorded commands, and your own list.
 - **Context** shows the working context, pinned files, model routing, usage and cost. It
@@ -399,7 +408,7 @@ edits are checked before saving. If notes from an older version are visible in t
 current browser, the panel imports them only into a never-saved checklist and removes
 the browser copy only after the workspace save succeeds.
 Browser notes from an inaccessible old origin cannot be recovered automatically.
-Acceptance notes are not automated validation or shared transcript data.
+Acceptance notes are not automated validation.
 
 ### Commit, push and open a pull request
 
@@ -442,7 +451,7 @@ and it has no automatic merge-back. Branch lineage and session mapping persist.
 
 Typing `/` in the message box, or Command/Ctrl+K, reaches review, shortening the
 conversation, summaries, skills, recipes, custom commands, MCP connection, extension
-reload, helpers, replay, and background commands. Comparing
+reload, helpers, and background commands. Comparing
 models (a council), using one of the versions, and asking for a second opinion (the oracle)
 are under **+** beside the message box. Core approvals still apply. Team configuration
 continues to use the Phase 5 settings described in [teamwork](teamwork.md). Helpers
@@ -462,7 +471,7 @@ to the task** or Escape returns to it. The page has five sections:
 | Section | What it holds |
 | --- | --- |
 | Models | Every model Smok found, the one new tasks use, and each model's own settings |
-| Accounts and keys | Codex, Claude Code and OpenRouter sign-in, API keys, your own servers, and [tasks inside the official apps](connections.md#advanced-native-run-permissions-and-retention) |
+| Accounts and keys | Codex, Claude Code and OpenRouter sign-in, API keys and your own servers |
 | Permissions | When Smok asks, what is always allowed, whether commands run in Docker, and notifications |
 | Tools | Web search and MCP servers |
 | Setup | The [setup checks](setup.md) and the project's Python |
@@ -521,7 +530,7 @@ The API returns only configured/saved status. Environment keys also work. Removi
 a saved key restores any environment value present before it was loaded. Settings changes
 apply between turns; model-profile and key changes also apply to subsequent CLI starts.
 
-## Images and voice
+## Images
 
 Attach or drop up to four still PNG/JPEG/WebP files, at most 2 MiB each, 4096 pixels
 per dimension and 16 megapixels. Retained image context is capped at 6 MiB. The server
@@ -533,62 +542,10 @@ A text-only profile refuses image history before a model request.
 
 Image estimates use pixels rather than base64 length; they are not provider-specific
 billing formulas. Text handoffs and oracle evidence omit image bytes with a marker.
-New image input skips text-only shadow comparisons. Images are not silently forwarded
-to delegated text-only workers or reconstructed by session replay.
+Images are not silently forwarded to delegated text-only workers.
 
-**Voice input** starts only after the user chooses **+ → Dictate**. Speech
-recognition fills the message box and never submits automatically. The browser may use
-an online speech service; the UI discloses this before starting. Support and microphone
-permission vary by browser/webview. If unavailable, use the operating system's dictation
-shortcut. Smok's server receives the submitted text, not raw microphone audio. Browser
-event handling is tested with a speech fixture; physical microphone transcription and
-provider vision interpretation remain manual runtime checks.
-
-## Browser journeys
-
-**Try it in a browser**, under **+ → Run an experiment**, runs an explicit sequence of `click`, `fill`,
-`press`, and `expect_text` actions against a local application you have already
-started. Select one loopback URL, or two URLs to exercise the same sequence in
-separate fresh browser contexts. Each action needs one unambiguous selector.
-Results include visible text, viewport screenshots, action results, a text diff for
-two pages, and an editable Python test using `BASE_URL`. Captures also include up to
-150 visible elements with selectors and bounds for screenshot annotations, plus
-bounded console and page errors. A page's `data-source` or `data-file` attribute is
-an unverified hint; it is not proof that a particular repository file rendered it.
-
-This first version executes a reviewed sequence; it does not passively record your
-normal browser, synchronize arbitrary manual interactions, or start application
-servers. A successful journey shows only the behavior it exercised. Generated tests
-need review and do not prove they detect regressions until checked against a broken
-variant. Optional installation steps are in [setup](setup.md#optional-browser-lab).
-
-Each run follows the session's approval policy. It uses no existing browser profile
-or cookies and rejects the active Smok server as a target. HTTP resources and
-redirects must stay on the selected origin; WebSockets and service workers are
-blocked. This can prevent applications that require external assets or streaming
-connections from working in the experiment. Password-field recording is rejected.
-Only capture applications whose visible project data you intend to retain in the
-local run evidence. Other private fields and screenshots are not automatically
-redacted.
-
-Journeys are limited to 20 actions, 120 seconds overall, a 1280×720 viewport and
-bounded output. Comparing two URLs repeats the sequence from a new context for
-each; it does not compare two revisions unless you start those revisions separately.
-
-## Read-only sharing
-
-**… → Share a read-only copy → Show me the text** shows the exact text before **Create
-the link**. The steps and what they returned are optional. Images, settings, pins, permission grants,
-and artifact URLs are omitted; configured key values are redacted. Review other project
-secrets yourself—automatic redaction is not a general secret detector. The server checks
-that the preview digest still matches before creating the immutable snapshot.
-
-Links use random read-only capabilities, expire after seven days, and can be revoked
-in the share dialog. They grant no session actions, files, tools, or settings access.
-Links work on this computer while its local server runs; they are not public hosting.
-The port must match the active server. A new native launch may use another port;
-reopen Share to obtain current links. Starting another authenticated browser tab does
-not make a shared page editable.
+Provider vision interpretation remains a manual runtime check. To speak a message, use
+your operating system's dictation; it types into the message box like any other text.
 
 ## Development and checks
 
@@ -606,7 +563,7 @@ uv run ruff format --check .
 
 Browser tests start a disposable server with a deterministic model, never a paid API.
 They cover the visible diff lines, reconnect, always-allow rules, pinning, settings,
-sharing/revocation, branching, mobile layout, image attachment, and dictation text flow.
+branching, mobile layout, and image attachment.
 On macOS they use installed Chrome; set `SMOK_BROWSER` to another executable, or use
 Playwright's bundled Chromium on Linux. No user browser profile is used.
 

@@ -46,6 +46,11 @@ def plain(text, limit=1280):
     return re.sub(r"\0(\d+)\0", lambda match: code[int(match[1])], text)
 
 
+def task_name(text):
+    """The first words of a request, as the name of a task. Marks for code only get in the way."""
+    return excerpt(str(text or "").replace("`", ""), 90) or "New session"
+
+
 def asked(task):
     """What was asked of several models, without the project's notes added for them."""
     return str(task or "").split("\n\nProject workbench")[0]
@@ -150,7 +155,7 @@ def session_projection(root, identifier):
         raise ValueError("Missing session header.")
     return {
         "id": identifier,
-        "title": excerpt(title, 90) or "New session",
+        "title": task_name(title),
         "model": state.get("model"),
         "resumable": header.get("schema_version") in {2, 3} and bool(state),
         "turns": state.get("turns", 0),
@@ -296,9 +301,9 @@ def journal_view(root, identifier, *, checkpoint=None, private=False, window=400
             if kind == "checkpoint_finished":
                 finished = data.get("id")
             if kind == "branch_created":
-                title = data.get("title", "Branched session")[:100]
+                title = task_name(data.get("title", "Branched session"))
             if kind == "turn_started" and not data.get("internal") and title == "New session":
-                title = data.get("prompt", "New session")[:90]
+                title = task_name(data.get("prompt"))
             append_event(events, Journal.expand(root, item))
     state = selected if checkpoint is not None else state
     if state:
@@ -317,24 +322,3 @@ def journal_view(root, identifier, *, checkpoint=None, private=False, window=400
         "truncated_events": count > window
         or bool(next(Journal.records(path))[0]["data"].get("segment")),
     }
-
-
-def share_projection(view, *, include_tools=False):
-    # Sharing is deliberately an explicit text export. No image bytes, keys, pins,
-    # workspace paths, approval grants, raw events, or artifact URLs are exported.
-    messages = []
-    for message in (view.get("state") or {}).get("messages", []):
-        blocks = []
-        for b in message["content"]:
-            if b["type"] == "text":
-                blocks.append({"type": "text", "text": b["text"]})
-            elif b["type"] == "image":
-                blocks.append({"type": "text", "text": "[Image omitted from share]"})
-            elif include_tools and b["type"] in {"tool_call", "tool_result"}:
-                blocks.append(b)
-        if blocks:
-            messages.append({"role": message["role"], "content": blocks})
-    result = {"title": view["title"], "messages": messages, "read_only": True}
-    if len(json.dumps(result).encode()) > 2_000_000:
-        raise ValueError("Share exceeds 2 MB; shorten the session first.")
-    return result

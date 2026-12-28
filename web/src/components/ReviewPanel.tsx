@@ -20,6 +20,7 @@ import { Names } from './Names';
 import { RequiredChecks } from './RequiredChecks';
 import { FileNames, UndoQuestion, type UndoTarget } from './UndoQuestion';
 import { Goals, KeptChecks, type ProjectActions } from './work/ProjectChecks';
+import { UndoPart } from './work/UndoPart';
 import { useWork } from '@/hooks/useProjectWork';
 import type { Verification } from '@/hooks/useVerification';
 import { api, type SmokEvent, type VerificationReport } from '@/lib/api';
@@ -428,7 +429,7 @@ export function ReviewPanel({
   branch: (checkpoint: number) => void;
   /** Ask the model to run these commands again. */
   runChecks: (commands: string[]) => void;
-  /** For the checks and goals that belong to the project. */
+  /** For what runs from here: a partial undo, and the checks that belong to the project. */
   project: ProjectActions;
   context: ReactNode;
 }) {
@@ -563,6 +564,7 @@ export function ReviewPanel({
         restore={restore}
         branch={branch}
       />
+      <UndoPart checkpoints={checkpoints} actions={project} />
     </>
   );
   const [title, explanation] = words[state];

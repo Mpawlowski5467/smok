@@ -32,7 +32,6 @@ dependencies = [
 [project.optional-dependencies]
 lsp = ["python-lsp-server[pyflakes]>=1.12,<2"]
 credentials = ["keyring>=25.6,<26"]
-browser = ["playwright>=1.49,<2"]
 
 [project.urls]
 Repository = "https://github.com/Mpawlowski5467/smok"

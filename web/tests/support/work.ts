@@ -1,16 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import { showPart } from './frame';
 
-type StartItem =
-  | 'Add an image'
-  | 'Mention a file'
-  | 'Dictate'
-  | 'Compare two models'
-  | 'Get a second opinion'
-  | 'Run an experiment'
-  | 'Hand off';
+type StartItem = 'Add an image' | 'Mention a file' | 'Compare two models' | 'Get a second opinion';
 
-/** The page over the conversation: a comparison, an experiment, the plans and so on. */
+/** The page over the conversation: a comparison, a second opinion, the plans and so on. */
 export const workPage = (page: Page) => page.locator('.work-page');
 
 /** Picks one entry of the + beside the message, and returns the page it opens, if any. */
@@ -18,7 +11,7 @@ export async function startFrom(page: Page, item: StartItem) {
   await page.getByRole('button', { name: 'More ways to start', exact: true }).click();
   await page.getByRole('menuitem', { name: item, exact: true }).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  if (!['Add an image', 'Mention a file', 'Dictate'].includes(item))
+  if (!['Add an image', 'Mention a file'].includes(item))
     await expect(page.getByRole('heading', { level: 1, name: item, exact: true })).toBeVisible();
   return workPage(page);
 }

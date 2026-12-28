@@ -1,6 +1,4 @@
-"""Connection setup never generates, discloses keys, or overlaps workspace writers."""
-
-import copy
+"""Connection setup never generates or discloses keys."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,9 +9,7 @@ from smok.models.providers import DiscoveryError
 
 class NativeFixture:
     def __init__(self):
-        self.busy = False
         self.closed = False
-        self.runs = {}
         self.calls = []
 
     async def status(self):
@@ -26,37 +22,7 @@ class NativeFixture:
     async def login(self, provider):
         return {"provider": provider, "kind": "terminal", "command": "claude auth login"}
 
-    async def start(self, provider, prompt, **options):
-        assert not self.busy
-        self.calls.append((provider, prompt, options))
-        self.busy = True
-        identifier = str(len(self.runs) + 1)
-        self.runs[identifier] = {
-            "id": identifier,
-            "provider": provider,
-            "status": "awaiting_approval",
-            "cost_usd": None,
-            "cost_status": "unknown",
-            "approvals": [{"id": "approval"}],
-        }
-        return self.snapshot(identifier)
-
-    def snapshot(self, identifier):
-        return copy.deepcopy(self.runs[identifier])
-
-    async def approve(self, identifier, approval_id, decision):
-        self.calls.append((identifier, approval_id, decision))
-        self.runs[identifier]["approvals"] = []
-        self.runs[identifier]["status"] = "running"
-        return self.snapshot(identifier)
-
-    async def cancel(self, identifier):
-        self.busy = False
-        self.runs[identifier]["status"] = "cancelled"
-        return self.snapshot(identifier)
-
     async def close(self):
-        self.busy = False
         self.closed = True
 
 
@@ -202,57 +168,6 @@ def test_custom_endpoint_is_explicit_and_remote_cost_remains_unknown(connected):
     assert config.prices == {}
 
 
-def test_native_run_excludes_chat_writers_and_requires_explicit_billing(connected):
-    service, client = connected
-    session = client.post("/api/sessions", json={}).json()
-    response = client.post("/api/connections/runs", json={"provider": "codex", "prompt": "inspect"})
-    assert response.status_code == 202
-    identifier = response.json()["id"]
-    assert service.connections.calls[-1][2] == {
-        "model": None,
-        "permission": "read-only",
-        "seconds": 300,
-        "allow_api_billing": False,
-    }
-    assert client.post("/api/sessions", json={}).status_code == 409
-    assert client.put("/api/settings", json={"permissions": "auto-edit"}).status_code == 409
-    assert (
-        client.post(
-            f"/api/sessions/{session['id']}/actions",
-            json={
-                "action": "prompt",
-                "data": {"prompt": "change files"},
-            },
-        ).status_code
-        == 409
-    )
-    assert (
-        client.post(
-            "/api/connections/runs",
-            json={
-                "provider": "claude-code",
-                "prompt": "overlap",
-            },
-        ).status_code
-        == 409
-    )
-    assert client.post("/api/connections/native/codex/login").status_code == 409
-    assert client.get("/api/connections").json()["runs"][0]["id"] == identifier
-    assert (
-        client.post(
-            f"/api/connections/runs/{identifier}/approvals",
-            json={
-                "approval_id": "approval",
-                "decision": "accept",
-            },
-        ).status_code
-        == 200
-    )
-    assert service.connections.calls[-1] == (identifier, "approval", "accept")
-    assert client.post(f"/api/connections/runs/{identifier}/cancel").json()["status"] == "cancelled"
-    assert client.post("/api/sessions", json={}).status_code == 200
-
-
 def test_native_routes_keep_origin_and_request_guards(connected):
     service, client = connected
     assert (
@@ -260,18 +175,6 @@ def test_native_routes_keep_origin_and_request_guards(connected):
             "/api/connections/native/status", headers={"origin": "https://evil.example"}
         ).status_code
         == 403
-    )
-    assert (
-        client.post(
-            "/api/connections/runs", json={"provider": "arbitrary", "prompt": "x"}
-        ).status_code
-        == 422
-    )
-    assert (
-        client.post(
-            "/api/connections/runs", json={"provider": "codex", "prompt": "x", "seconds": 99999}
-        ).status_code
-        == 422
     )
     assert service.connections.calls == []
     client.cookies.clear()

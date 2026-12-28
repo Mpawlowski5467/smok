@@ -232,6 +232,26 @@ test('from changes to a pull request, one approved step at a time', async ({ pag
   await expect(page.getByRole('log', { name: 'Conversation' })).toContainText('You committed');
 });
 
+test('a long request makes a short first line with the whole request below it', async ({
+  page,
+}) => {
+  const { session } = await finishedTask(page);
+  const asked =
+    'Take the `service` command out again. Remove it from `rides/cli.py` and from the README too.';
+  session.emit('git_step', { step: 'commit', head: next, subject: 'Fix the greeting', files: [] });
+  session.start(asked);
+  session.emit('text_delta', { text: 'It is out.' });
+  session.finish();
+  await openReview(page, 'Git');
+  const commit = part(page, 'Commit');
+  await expect(commit.getByLabel('Message')).toHaveValue(
+    'Take the `service` command out again\n\n' + asked,
+  );
+  await expect(commit.getByLabel('Name of the new branch')).toHaveValue(
+    'take-the-service-command-out-again',
+  );
+});
+
 test('a refused step says why and shows what is true now', async ({ page }) => {
   const { git } = await finishedTask(page);
   await openReview(page, 'Git');

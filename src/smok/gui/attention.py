@@ -22,7 +22,6 @@ LAST_CALL = (
 MAX_REQUESTS = 20
 # The desktop app reads lines of at most 16 KB.
 MAX_LINE = 15_000
-AGENTS = {"codex": "Codex", "claude-code": "Claude Code"}
 
 
 class Choice(BaseModel):
@@ -63,16 +62,6 @@ def question(data):
     return f"Allow {short(data.get('name') or 'an action')}?"
 
 
-def other_app_requests(service):
-    """Codex and Claude Code ask through their own runs, not through the task."""
-    runtime = getattr(service, "workbench_runtime", None)
-    for identifier in tuple(runtime.tasks) if runtime else ():
-        run = runtime.runs.get(identifier) or {}
-        native = service.connections.runs.get(run.get("native_id"))
-        for approval in tuple(native.approvals.values()) if native else ():
-            yield run.get("session_id"), run.get("engine"), approval
-
-
 def waiting(service):
     """Each open request, in the words of a notification."""
     now, rows = time.monotonic(), []
@@ -93,11 +82,6 @@ def waiting(service):
         for key, (_, data) in tuple(session.pending.items()):
             left = session.deadlines.get(key, now + APPROVAL_SECONDS) - now
             add(key, session, question(data), left <= LAST_CALL_SECONDS)
-    for owner, engine, approval in other_app_requests(service):
-        if session := service.sessions.get(owner):
-            name = AGENTS.get(engine, "another app")
-            what = "run a command" if approval.get("command") else "do something"
-            add(approval["id"], session, f"Let {name} {what}?", False)
     return rows[:MAX_REQUESTS]
 
 

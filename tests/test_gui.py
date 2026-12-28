@@ -13,11 +13,12 @@ from starlette.websockets import WebSocketDisconnect
 from smok.checkpoints import Checkpoints
 from smok.cli import parser
 from smok.context import message_tokens
-from smok.gui.history import journal_view
+from smok.gui.history import journal_view, task_name
 from smok.gui.server import create_app
 from smok.gui.service import Service
 from smok.images import Image
 from smok.journal import Journal
+from smok.loop import STEP_LIMIT
 from smok.models.anthropic import serialize_messages as anthropic_messages
 from smok.models.openai_compat import serialize_messages as openai_messages
 from smok.state import state_path
@@ -220,7 +221,7 @@ def test_cli_session_watch_cannot_steal_writer(tmp_path):
     assert not service.sessions
 
 
-def test_settings_keys_validation_and_readonly_share(tmp_path, monkeypatch):
+def test_settings_keys_validation_and_access(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     service, app = setup(tmp_path)
     with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
@@ -249,25 +250,11 @@ def test_settings_keys_validation_and_readonly_share(tmp_path, monkeypatch):
         session.agent.messages = [Message("user", [Text("Review fixture-secret-8c31")])]
         session.agent.save()
         path = f"/api/sessions/{identifier}"
-        preview = client.post(path + "/share-preview", json={}).json()
-        assert "fixture-secret" not in json.dumps(preview)
-        assert "[REDACTED]" in json.dumps(preview)
-        assert client.post(path + "/shares", json={"digest": "stale"}).status_code == 409
-        created = client.post(path + "/shares", json={"digest": preview["digest"]}).json()
+        # Nothing but signing in is open to someone without the launch link.
         stranger = TestClient(app, base_url=ORIGIN)
-        if True:
-            shared = stranger.get("/api/shares/" + created["id"])
-            assert shared.status_code == 200 and shared.json()["read_only"] is True
-            assert "workspace" not in shared.json()
-            assert stranger.get("/api/sessions").status_code == 401
-            assert (
-                stranger.delete(
-                    "/api/shares/" + created["id"], headers={"origin": ORIGIN}
-                ).status_code
-                == 401
-            )
-        assert client.delete("/api/shares/" + created["id"]).status_code == 200
-        assert client.get("/api/shares/" + created["id"]).status_code == 404
+        assert stranger.get("/api/sessions").status_code == 401
+        assert stranger.get(path).status_code == 401
+        assert stranger.get("/api/shares/" + "a" * 32).status_code == 401
         client.put("/api/settings", json={"secrets": {"OPENAI_API_KEY": None}})
 
 
@@ -470,30 +457,44 @@ async def test_cli_uses_gui_model_and_key_settings(tmp_path, monkeypatch, capsys
     config.update({"secrets": {"SMOK_API_KEY": None}})
 
 
-def test_short_environment_key_redaction_keeps_share_schema(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "x")
-    service, app = setup(tmp_path)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
-        login(client)
-        identifier = client.post("/api/sessions", json={}).json()["id"]
-        service.sessions[identifier].agent.messages = [Message("user", [Text("x")])]
-        snapshot = client.post(f"/api/sessions/{identifier}/share-preview", json={}).json()[
-            "snapshot"
-        ]
-        assert snapshot["messages"][0] == {
-            "role": "user",
-            "content": [{"type": "text", "text": "[REDACTED]"}],
-        }
-
-
 def test_a_message_starts_with_the_same_step_limit_as_the_terminal_and_can_have_more(tmp_path):
     _, app = setup(tmp_path)
     with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
         login(client)
         view = client.post("/api/sessions", json={}).json()
-        assert view["limits"]["max_iterations"] == parser().parse_args([]).max_iterations == 30
+        assert view["limits"]["max_iterations"] == STEP_LIMIT == 30
+        assert parser().parse_args([]).max_iterations is None  # so the same default is used
         path = "/api/sessions/" + view["id"]
         for steps in (0, 101):
             assert client.patch(path, json={"max_iterations": steps}).status_code == 422
-        changed = client.patch(path, json={"max_iterations": 100})
-        assert changed.json()["limits"]["max_iterations"] == 100
+        limits = {"max_iterations": 100, "budget_tokens": 9000, "budget_usd": 1.5}
+        changed = client.patch(path, json=limits)
+        assert limits.items() <= changed.json()["limits"].items()
+    # They stay with the task when the app starts again.
+    service, app = setup(tmp_path)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        opened = client.post("/api/sessions", json={"resume": view["id"]}).json()
+        assert limits.items() <= opened["limits"].items()
+        # The terminal takes any number, but the page can only save up to 100.
+        service.owned(view["id"]).agent.max_iterations = 500
+        service.owned(view["id"]).agent.save()
+    _, app = setup(tmp_path)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        opened = client.post("/api/sessions", json={"resume": view["id"]}).json()
+        assert opened["limits"]["max_iterations"] == 100
+
+
+def test_a_task_is_named_after_its_request_without_marks_for_code(tmp_path):
+    _, app = setup(tmp_path)
+    prompt = "Explain `__init__.py`\nand every `*.md` file " + "x" * 90
+    name = task_name(prompt)
+    assert name.startswith("Explain __init__.py and every *.md file xxx") and len(name) <= 91
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        login(client)
+        path = "/api/sessions/" + client.post("/api/sessions", json={}).json()["id"]
+        client.post(path + "/actions", json={"action": "prompt", "data": {"prompt": prompt}})
+        view = wait_for(client, path.rsplit("/", 1)[1], lambda view: not view["busy"])
+        assert view["title"] == client.get("/api/sessions").json()[0]["title"] == name
+    assert task_name("") == task_name("``") == task_name(None) == "New session"

@@ -1,7 +1,48 @@
 # Current engineering status
 
-Updated 27 December 2026. These changes are an unreleased working-tree update to
+Updated 28 December 2026. These changes are an unreleased working-tree update to
 0.12.2. Historical phase reports retain their original runtime and results.
+
+## Features removed — 28 December 2026
+
+Smok had grown wider than its main job: give a model a task, check the result, and be
+able to trust it. These parts were removed because nothing showed that anyone used them,
+because another part does the same job, or because they were never tried for real. The
+dated records further down still describe them as they were. Each was removed in its own
+commit. Reverting one brings that part back, once lines that later commits also changed are
+merged by hand and the interface is built again.
+
+- **Project setup** (`python -m smok.project_setup`): a prototype that set up public
+  repositories. Nothing else in Smok used it.
+- **Dictation**: the operating system's own works in the message box. The macOS app no
+  longer asks for the microphone or speech recognition.
+- **Read-only sharing**: its links opened only on the same computer, so there was nobody
+  to share with. Existing links stop working. `smok --cleanup` still lists the copies in
+  `.smok/shares` that have expired.
+- **Shadow comparison** (`--shadow-model`, `team.shadow_model`): a second model answered
+  along with the first, and only the wording of the two answers was compared. That says
+  nothing about which is right. **Compare two models** runs a check on both.
+- **Switching to a stronger model when stuck** (`team.ladder`, `team.stall_threshold`):
+  it could only be set up by editing a file, and it could move your code to a paid model
+  in the middle of a turn. A task that keeps repeating a step still stops by itself and
+  says why, and you can pick another model and go on. Routes per kind of work stay.
+- **The remote runner over SSH** (`--runner`, `--remote-runner`, `--remote-batch`,
+  `team.remote_runners`): it was never tried on a real machine, and it needed Smok, Docker
+  and a model prepared there by hand. Smok also runs on that machine itself over SSH.
+- **Replay** (`--replay` and **Replay an earlier task**): files and tools change between
+  two runs, so a different result said little about the model. **Compare two models** gives
+  both the same start. Smok also no longer takes a separate copy of the project's files at
+  the start of each task, which only replay used. Checkpoints and undo are not affected.
+- **Handing work to Codex or Claude Code** (**Hand off**, and **Run a task inside Codex or
+  Claude Code** in Settings): the other app worked under its own rules, so Smok's approvals,
+  checkpoints, budgets and required checks did not apply to it. Opening that app in the same
+  folder does the same. Their models still work in every Smok task, with your sign-in.
+- **Run an experiment**: a page with seven kinds of trial, from testing two explanations to
+  clicking through your app in a browser. You can ask for such a trial in a normal message,
+  where approvals, checkpoints and checks apply. **Undo just one part** moved to **Review →
+  Changes**, and **Review → Checks** still runs the checks a project keeps. The optional
+  `browser` package is gone too; a browser over MCP still works. Results saved earlier stay
+  in `.smok/workbench`, without a page of their own.
 
 ## Notifications for waiting approvals — 27 December 2026
 
@@ -77,6 +118,26 @@ signing. The tests commit in real repositories and push to a local one. Opening 
 request was tested with a stand-in for `gh`; against GitHub itself, only finding an
 existing one was tried. Not tried: a push over the network, a signing key that asks for a
 passphrase, Windows, and the desktop app. It works with github.com only.
+
+## Seven smaller faults from the fifth trial — 28 December 2026
+
+- A summary of older messages was made without a word, and said that `README.md` had been
+  updated although all ten edits to it had been refused. The conversation now shows the
+  summary, and the model is told what Smok recorded about each edit. The same 167 messages
+  were summarized again with `gemma4:26b`: with the old text six of six summaries reported
+  that change, with the new one none of six, and all six listed it as still to do. That is
+  one conversation and one model.
+- A task that ended after you turned its only change down said **Answered**. It now says
+  **Change turned down** and names the file.
+- A raised step limit fell back to the default when Smok was started again. It stays with
+  the task now, and so do the token and dollar limits with what was used.
+- Required checks were reported as not comparable when a message ended at a limit or with an
+  error, or was stopped. They are now compared with the files.
+- When Smok did not answer, the page said `TypeError: Failed to fetch`. It now says what
+  that means, and the notice goes when the connection is back.
+- A suggested commit message broke off inside a sentence. Its first line now ends where the
+  request has an end of its own, with the full request below it.
+- Task names no longer show backticks.
 
 ## Refused edits, cleared reads and the step limit — 27 December 2026
 
@@ -550,9 +611,8 @@ combined qualification gate failed. The separate known byte-range regression
 passed 3/3. No defaults were promoted, and two genuine validation failures remain
 in the fresh-task evidence.
 
-The project-setup workflow is an experimental, explicit plan/execute/replay CLI for
-public Python and Node repositories. It does not establish general support for
-arbitrary repositories, production services, or unattended setup.
+The experimental project-setup command that belonged to this work has since been
+[removed](#features-removed--28-december-2026).
 
 ## Remaining release gates
 
@@ -562,7 +622,7 @@ arbitrary repositories, production services, or unattended setup.
 - Developer ID signing, hardened runtime, notarization, installers, package naming,
   and wider distribution.
 - Live hosted-provider capability/quality measurements, billing and image behavior;
-  actual OS credential migration on supported platforms; physical microphone use.
+  actual OS credential migration on supported platforms.
 - Docker/SSH runtime integration and platform coverage beyond the local Apple
   Silicon machine. Linked Git worktrees require a standalone clone for Docker shell.
 - Broader fresh-task qualification, interruption/resume model trials, long-duration

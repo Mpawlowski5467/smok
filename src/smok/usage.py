@@ -72,16 +72,6 @@ class Ledger:
     def export(self):
         return asdict(self)
 
-    def merge(self, other):
-        for key, value in other.export().items():
-            if key == "models":
-                for name, row in value.items():
-                    target = self.models.setdefault(name, dict.fromkeys(row, 0))
-                    for field_name, count in row.items():
-                        target[field_name] += count
-            else:
-                setattr(self, key, getattr(self, key) + value)
-
     @classmethod
     def restore(cls, value):
         if not isinstance(value, dict) or set(value) - cls.__dataclass_fields__.keys():
@@ -128,6 +118,7 @@ class RunBudget:
     max_requests: int | None = None
     requests: int = 0
     helper_requests: int = 0  # made by helpers since the latest user turn began
+    for_task: bool = False  # belongs to a saved task, not to one run of the program
     reservations: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
@@ -144,6 +135,18 @@ class RunBudget:
                 or not math.isfinite(number)
             ):
                 raise ValueError("Run limits must be finite positive numbers.")
+
+    def limits(self):
+        return {"tokens": self.tokens, "dollars": self.dollars}
+
+    def restore(self, limits, usage):
+        """The limits a saved task had, with what it used before counting against them."""
+        limits = limits or {}
+        if not isinstance(limits, dict) or limits.keys() - {"tokens", "dollars"}:
+            raise ValueError("Invalid saved limits.")
+        checked = RunBudget(**limits)
+        self.tokens, self.dollars = checked.tokens, checked.dollars
+        self.usage = Ledger.restore(usage.export())
 
     def start_turn(self):
         if self.max_turns is not None and self.turns >= self.max_turns:

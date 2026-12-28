@@ -129,14 +129,6 @@ async def evaluate(model):
             await request(
                 "POST", path + "/context", json={"action": "pin", "target": "calculator.py"}
             )
-            preview = await request("POST", path + "/share-preview", json={})
-            shared = await request("POST", path + "/shares", json={"digest": preview["digest"]})
-            async with httpx.AsyncClient(trust_env=False) as stranger:
-                response = await stranger.get(shared["url"].replace("/share/", "/api/shares/"))
-                stages["readonly_share"] = (
-                    response.status_code == 200 and response.json()["read_only"]
-                )
-            await request("DELETE", "/shares/" + shared["id"])
             checkpoint = view["state"]["last_checkpoint"]
             branch = await request("POST", path + "/branch", json={"checkpoint": checkpoint})
             branch_text = (Path(branch["workspace"]) / "calculator.py").read_text()

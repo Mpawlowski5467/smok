@@ -274,10 +274,10 @@ uv run python evals/phase5.py --model ollama/qwen3.6:27b-mlx --allow-tools
 ```
 
 Runs parallel fresh-context exploration, council repair/check selection, a routed
-primary task, replay of that real task, oracle advice, a shadow comparison, and a
-background process in a disposable Git fixture. The council/shadow profiles are aliases
+primary task, oracle advice, and a
+background process in a disposable Git fixture. The council profiles are aliases
 of the same installed local model so the runner needs no frontier key. This validates
-coordination, not cross-model quality. Reports distinguish the seven checks and retain
+coordination, not cross-model quality. Reports distinguish the five checks and retain
 usage, child sessions/worktrees, patches, and the original session. No live SSH or
 Docker claim is made by this evaluation; the automated suite validates their protocol
 and lifecycle behavior separately.
@@ -287,9 +287,9 @@ and lifecycle behavior separately.
 `uv run python evals/phase6.py --model ollama/qwen3.6:27b-mlx --allow-tools`
 starts a real local HTTP/WebSocket server around a retained fixture. It approves only
 `calculator.py` edits and `python3 -m unittest -q`, then checks streaming, diff review,
-workspace assertions, provider usage, a revoked read-only share, and branch/undo.
-Reports go to `evals/results/*-phase6/report.json`. The verified run is 6/6 with five
-local model requests; details are in `docs/validation.md`.
+workspace assertions, provider usage, and branch/undo.
+Reports go to `evals/results/*-phase6/report.json`. The verified run was 6/6 with five
+local model requests, one stage of it for the since removed read-only share; details are in `docs/validation.md`.
 
 The independent `npm --prefix web test` suite uses a disposable deterministic model
 and installed Chrome on macOS. It does not contact a model provider or record audio.

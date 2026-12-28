@@ -1,8 +1,7 @@
 """Retention for regenerable Smok state. Sessions and checkpoints are never touched.
 
 Team snapshot refs past the retention period are removed as well. They pin the starting
-revision of old team runs and session replays, so only refs older than the cutoff go;
-replaying a session older than that may then need an explicit base revision.
+revision of old team runs, so only refs older than the cutoff go.
 """
 
 import re
@@ -71,6 +70,7 @@ def plan(root, *, days=30, now=None):
     consider("tool output", state_path(root, "outputs"), "*.txt")
     consider("team run", state_path(root, "team", "runs"), "*")
     rows.extend(_snapshot_refs(root, cutoff))
+    # Earlier versions could share a read-only copy; nothing opens these any more.
     shares = state_path(root, "shares")
     if shares.is_dir() and not shares.is_symlink():
         import json

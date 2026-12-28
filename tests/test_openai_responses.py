@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from smok.context import Context, groups, message_tokens
-from smok.gui.history import journal_view, share_projection
+from smok.gui.history import journal_view
 from smok.journal import Journal
 from smok.loop import Agent
 from smok.models.anthropic import serialize_messages as anthropic_messages
@@ -355,9 +355,6 @@ async def test_agent_resume_keeps_opaque_continuation_out_of_public_views_and_ha
     journal.close()
     view = journal_view(tmp_path, journal.id)
     assert "opaque-private-reasoning" not in json.dumps(view)
-    assert "opaque-private-reasoning" not in json.dumps(
-        share_projection(journal_view(tmp_path, journal.id, private=True), include_tools=True)
-    )
     resumed = Journal(tmp_path, resume=journal.id)
     try:
         agent = Agent(

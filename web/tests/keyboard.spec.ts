@@ -195,17 +195,11 @@ test('search opens pages and dialogs, starts tasks and switches to another one',
   // The old name still finds what used to be under it, and one page replaces the other.
   await page.keyboard.press(`${modifier}+k`);
   await search.fill('workbench');
-  for (const label of [
-    'Compare two models',
-    'Get a second opinion',
-    'Run an experiment',
-    'Hand off to another app',
-    'Plans and notes',
-  ])
+  for (const label of ['Compare two models', 'Get a second opinion', 'Plans and notes'])
     await expect(palette.getByRole('option', { name: label })).toBeVisible();
-  await search.fill('experiment');
+  await search.fill('council');
   await page.keyboard.press('Enter');
-  await expect(title).toHaveText('Run an experiment');
+  await expect(title).toHaveText('Compare two models');
   await expect(page.getByRole('main')).toHaveCount(1);
   await run('second opinion');
   await expect(title).toHaveText('Get a second opinion');

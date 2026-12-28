@@ -127,7 +127,7 @@ changed execution scope. These are capability checks, not host OS isolation.
 `secrets` keeps model-provider credentials out of processes that the model or a
 project can start. Host `run_shell` commands, extension hooks, background jobs,
 language servers, the Git commands Smok runs itself (checkpoints, worktrees, review,
-and experiments), and the doctor's Python startup check start without any
+kept checks and partial undo), and the doctor's Python startup check start without any
 environment variable named as a provider `api_key_env`: the bundled profiles, each
 custom profile once it has been resolved, and keys saved in the GUI, plus
 `SMOK_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. Git is included because a repository's own
@@ -137,15 +137,14 @@ matches variable names only. Other variables, such as `GITHUB_TOKEN`, pass throu
 and a provider key exported under a name that no profile declares is not recognized.
 A project's own tests that need a provider key will not see it when Smok runs them.
 A child project server starts from the environment as it was before Smok injected any
-saved key, so one project's saved keys do not reach another project. Native CLIs
-receive a fixed list of variables; when API billing is enabled, Codex additionally
-receives only `OPENAI_API_KEY` and Claude Code only `ANTHROPIC_API_KEY` and
-`ANTHROPIC_AUTH_TOKEN`. Deterministic tests cover shell commands, extension hooks,
+saved key, so one project's saved keys do not reach another project. The official
+Codex and Claude Code CLIs receive a fixed list of variables without any provider key.
+Deterministic tests cover shell commands, extension hooks,
 background jobs, language servers, Smok's own Git commands, the doctor's Python
 startup check, custom and saved key names, the child-server launch environment, and
-native billing keys (`tests/test_secret_environment.py`,
-`tests/test_team_robustness.py`, `tests/test_token_savings.py`). Other helper
-processes still inherit the full environment: ripgrep, the Docker and SSH clients, and
+the official CLIs (`tests/test_secret_environment.py`,
+`tests/test_team_robustness.py`, `tests/test_token_savings.py`, `tests/test_connections.py`). Other helper
+processes still inherit the full environment: ripgrep, the Docker client, and
 the one-time creation of a project `.venv`. This removes keys from the child's
 starting environment; it is not OS isolation, and a host command can still read any
 file your user can read.
@@ -192,14 +191,19 @@ hashes, as do context resets, successful compaction, and session resume. Compact
 appends a notice requiring fresh reads before edits; failed summaries retain the
 original history and hashes. Automatic compaction skips its model call when even
 an empty valid summary and notice could not shrink the retained conversation.
+`context.edit_record` lists which files `write_file` and `edit_file` changed, and which they
+never did, from the results in the summarized messages and any earlier summary. The model
+reads it last, and the program adds it to the summary as a note, with an open to-do for each
+file whose edits all failed. Edits that the user turned down are listed apart and are not
+left to do. A model that summarizes may otherwise report a change that was only asked for.
 Eval runs reuse the same enforced
 `allowed_tools` intersection as workers, exposing only capabilities their approval
 callback can authorize; profile presets cannot widen that restriction.
 
 `reliability.within_deadline` applies a monotonic turn deadline while requesting events
 from the core iterator. No timeout context remains active while a client renders a
-yielded event. The outer routed turn owns one deadline across escalation and shadow
-work. Expiry closes the source iterator and completes cancellation/checkpoint cleanup
+yielded event. The outer routed turn owns one deadline.
+Expiry closes the source iterator and completes cancellation/checkpoint cleanup
 before recording a `time_limit` outcome. Exact denied-action identities are retained
 within a turn before consulting approval policy. An approver that waited in vain returns
 `permissions.Unanswered`, which is false like a refusal, and `permission_resolved` then
@@ -279,8 +283,7 @@ file revision data so segment rotation cannot hide an update with the same recor
 The server binds only 127.0.0.1. A per-launch fragment token bootstraps an HttpOnly,
 SameSite cookie with an origin-specific name. Host and Origin checks apply to
 HTTP/WebSocket requests; there is no wildcard CORS, external script loading, or native
-shell/file IPC grant. Read-only
-share capabilities expose frozen, reviewed text projections, never live session APIs.
+shell/file IPC grant. Only signing in and a health check answer without that cookie.
 Configuration edits validate replacement models/extensions before writing, reject
 stale browser revisions, and serialize with session lifecycle and actions. Failed writes
 attempt rollback and report incomplete recovery. Model source/override metadata and
@@ -299,10 +302,8 @@ checklists are user assertions and remain separate from recorded execution evide
 
 Images are decoded and format/dimension/size checked before entering history.
 Adapters emit native base64 image blocks; local estimates account for pixels rather
-than base64 prose. Text compaction, oracle handoffs, and replay omit image bytes with
-an explicit marker. Read-only shadow runs are skipped for new image input. PNG/JPEG/
-WebP data is retained as private blobs referenced by journal records; it is excluded
-from share projections.
+than base64 prose. Text compaction and oracle handoffs omit image bytes with
+an explicit marker. PNG/JPEG/WebP data is retained as private blobs referenced by journal records.
 
 ## Extension boundary
 
@@ -399,8 +400,7 @@ call is used for an answer. The request carries a message that names the call, t
 a change that was refused, and the files that were edited in the turn; it is not saved,
 and tool calls in the reply are not run. The turn ends as `stalled`, with the `id` of the
 last such call in `call` and the count in `times`. Change review is left out, and required
-checks are reported as interrupted. A team with another model to hand over to uses its own
-`stall_threshold` instead.
+checks are reported as interrupted.
 
 The four behaviors before this one are covered by scripted-model tests
 (`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,
@@ -680,9 +680,8 @@ legacy inline image records remain readable. At 256 MiB the active journal rotat
 to a numbered archive and a new active segment containing the header and current
 state, preserving session identity and locking. All prior segments and image blobs
 are retained; total disk usage is not capped by rotation. GUI history uses a bounded
-recent window, while replay requires the complete archive sequence. Metadata symlinks
-are rejected throughout.
-Archive headers and complete tails are checked before replay. A state-size preflight
+recent window. Metadata symlinks are rejected throughout.
+Archive headers and complete tails are checked before their history is shown. A state-size preflight
 reserves accounting headroom before generation; oversized prompts are rejected
 before history and turn budgets change. Context removal can recover an oversized
 in-memory history without spending another model request.
@@ -708,11 +707,11 @@ selector and endpoint. It can persist in local journal state for resume, but doe
 appear in GUI transcripts, shares, or cross-model handoffs. Compaction and changes
 to the tool/system context can prevent a provider from reusing reasoning or cache.
 
-`connections` hosts separate official-CLI tasks. `gui.connections` exposes authenticated
-setup, model discovery, sign-in, polling, approvals, and cancellation. A shared busy
-guard prevents Smok chat actions or settings changes from overlapping a native run.
-These runs have native permission rules and unknown costs; they do not reuse Smok
-chat budgets, checkpoints, or durable session journals. See [connections](connections.md).
+`connections` signs in to accounts through the official Codex and Claude Code CLIs and
+lists their models. `gui.connections` exposes authenticated setup, model discovery and
+sign-in. `models.native_cli` sends chat requests through those CLIs; their own tools stay
+off, and Smok's permissions, budgets, checkpoints, and journals apply as for any other
+model. See [connections](connections.md).
 
 - [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 - [OpenAI function calling](https://developers.openai.com/api/docs/guides/function-calling)
@@ -744,22 +743,18 @@ in their journals. Clients should attach that callback alongside consuming `Agen
 removes the reservation and records actual or conservative estimated usage. Every role
 shares that budget and a request cap. Child usage also records into the parent session
 ledger. A child cannot reset the parent budget or grant itself tools. Approval callbacks
-are serialized, and denial prevents automatic escalation.
+are serialized.
 
 `team.worktrees` captures private snapshot commits with a temporary index, pins them
 under `refs/smok/snapshots`, and creates detached worktrees for independent edits.
 The main HEAD/index remain unchanged. Git hooks/filters are disabled for capture and
 checkout. `team.lab` validates council candidates, constrains judge selection to eligible
-results, accepts explicitly reviewed patches with baseline/conflict checks, and replays
-recorded user tasks from initial snapshots. Retained reports expose interrupted runs.
+results, and accepts explicitly reviewed patches with baseline/conflict checks. Retained reports expose interrupted runs.
 
 `team.jobs` drains background process output into bounded rings and owns process-group/
-container cleanup. `team.remote` sends a validated snapshot and bounded allocation over
-SSH to a disposable Docker-shell worker; the response is data and a patch, never an
-instruction to apply changes. Unknown remote usage retains the allocated charge.
+container cleanup.
 
-New events include `task_started`, `replay_snapshot`, `model_routed`, `escalation`,
-`worker_started`, `worker_finished`, `shadow_started`, `shadow_finished`, `council_started`,
-`council_finished`, `replay_started`, `replay_finished`, `candidate_accepted`, and
-`team_report`. Internal attempts are labeled in `turn_started`; only user tasks feed
-replay. See [teamwork](teamwork.md) for exact limits and protocol behavior.
+New events include `model_routed`,
+`worker_started`, `worker_finished`, `council_started`,
+`council_finished`, `candidate_accepted`, and
+`team_report`. Workers' own turns are labeled in `turn_started`. See [teamwork](teamwork.md) for exact limits and protocol behavior.

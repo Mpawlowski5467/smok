@@ -10,10 +10,9 @@ from test_phase3_context import SUMMARIZED
 from test_phase3_sessions import create_agent
 
 import smok.journal as journal_module
-from smok.gui.history import journal_view, share_projection
+from smok.gui.history import journal_view
 from smok.images import Image
 from smok.journal import Journal
-from smok.team.lab import replay_source
 from smok.types import Event, Message, Text, messages_to_data
 
 
@@ -50,7 +49,6 @@ def test_journal_deduplicates_images_and_hydrates_resume_and_history(tmp_path):
     view = journal_view(tmp_path, journal.id)
     assert view["state"] == state
     assert view["events"][1]["data"]["images"][0]["data"] == picture.data
-    assert picture.data not in json.dumps(share_projection(view))
     journal.close()
     resumed = Journal(tmp_path, resume=journal.id)
     assert resumed.loaded == state
@@ -188,30 +186,11 @@ def test_failed_atomic_rotation_preserves_original_and_lock(tmp_path, monkeypatc
     journal.close()
 
 
-def test_replay_reads_all_rotated_tasks_and_refuses_missing_segments(tmp_path, monkeypatch):
-    monkeypatch.setattr(journal_module, "MAX_SESSION", 5000)
-    journal = Journal(tmp_path)
-    journal.save(create_agent(tmp_path, []).state())
-    journal.write(Event("replay_snapshot", {"commit": "a" * 40}))
-    journal.write(Event("turn_started", {"prompt": "First task"}))
-    for _ in range(20):
-        journal.write(Event("text_delta", {"text": "x" * 500}))
-    journal.write(Event("turn_started", {"prompt": "Second task"}))
-    tasks, baseline, _ = replay_source(tmp_path, journal.id)
-    assert tasks == ["First task", "Second task"] and baseline == "a" * 40
-    archive = min(journal.path.parent.glob(journal.id + ".part-*.jsonl"))
-    archive.unlink()
-    with pytest.raises(ValueError, match="archive is incomplete"):
-        replay_source(tmp_path, journal.id)
-    journal.close()
-
-
 @pytest.mark.parametrize("damage", ["swapped", "empty", "truncated", "foreign", "schema"])
-def test_replay_rejects_misidentified_or_incomplete_archives(tmp_path, monkeypatch, damage):
+def test_history_rejects_misidentified_or_incomplete_archives(tmp_path, monkeypatch, damage):
     monkeypatch.setattr(journal_module, "MAX_SESSION", 3000)
     journal = Journal(tmp_path)
     journal.save(create_agent(tmp_path, []).state())
-    journal.write(Event("replay_snapshot", {"commit": "a" * 40}))
     for i in range(8):
         journal.write(Event("turn_started", {"prompt": f"Task {i}"}))
         journal.write(Event("text_delta", {"text": "x" * 1500}))
@@ -233,8 +212,10 @@ def test_replay_rejects_misidentified_or_incomplete_archives(tmp_path, monkeypat
         )
         lines[0] = (json.dumps(header) + "\n").encode()
         archives[0].write_bytes(b"".join(lines))
+    monkeypatch.setattr(journal_module, "MAX_SESSION", 1_000_000)  # Every archive is read.
     with pytest.raises(ValueError, match="archive|Archived"):
-        replay_source(tmp_path, journal.id)
+        for segment in Journal.history_paths(journal.path):
+            list(Journal.records(segment, strict=segment != journal.path))
 
 
 @pytest.mark.parametrize("damage", ["contents", "symlink", "missing"])

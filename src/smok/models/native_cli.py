@@ -263,7 +263,7 @@ class NativeCLIAdapter:
             rpc = await native.codex_open(program, root)
             try:
                 account = await native.codex_account(rpc)
-                disabled = await native.codex_disabled_mcp(rpc, root, complete_transports=True)
+                disabled = await native.codex_disabled_mcp(rpc, root)
             finally:
                 await rpc.close()
         else:

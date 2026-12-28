@@ -39,8 +39,8 @@ the approval workflow; it is separate from the live model evaluations.*
 | **Context and budgets** | File pins, context inspection, structured compaction, editable handoffs, token/cost accounting, and request, turn, and time limits. |
 | **Model controls** | Local and hosted API adapters, connected Codex/Claude subscriptions in the same chat, configurable endpoints, prompt/tool/edit presets, optional reasoning and sampling controls, and explicit profile export. |
 | **Extensions** | MCP stdio/HTTP servers, skills, Markdown commands, recipes, approved hooks, web fetching/search, and Playwright MCP integration. |
-| **Team workflows** | Role routing, workers, councils in isolated worktrees, explicit candidate acceptance, background processes, and an optional SSH/Docker runner. |
-| **Interfaces** | Streaming CLI/JSONL, React browser UI, Tauri desktop wrapper, session and review panels, setup diagnostics, image input, and optional browser dictation. |
+| **Team workflows** | Role routing, workers, councils in isolated worktrees, explicit candidate acceptance, and background processes. |
+| **Interfaces** | Streaming CLI/JSONL, React browser UI, Tauri desktop wrapper, session and review panels, setup diagnostics, and image input. |
 | **Evaluation** | 37 tasks across the Phase 7/10/11/12/13 suites, independent graders, final-file verification, bounded runs, paired comparisons, and recorded failures. |
 
 See [architecture](docs/architecture.md), [extensions](docs/extensions.md),
@@ -129,7 +129,7 @@ official Codex or Claude Code installation, then choose that account's model in
 tasks, and workspace tools. Account responses appear when each structured
 model call completes; CLI retries and token/output allowances are not provider hard
 caps, and subscription usage has no Smok dollar price. These account routes never
-fall back to API billing. Separate native runs remain an explicit advanced option. See
+fall back to API billing. See
 [model connections](docs/connections.md) for the full provider list, setup, and billing boundaries.
 
 Use a model ID available at your endpoint. Keys come from environment variables or

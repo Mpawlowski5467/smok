@@ -14,8 +14,14 @@ from smok.types import Event
 NOW, THEN = "a" * 64, "b" * 64
 
 
-def facts(*checks, changed=False, undone=False, unmade=False):
-    return {"changed": changed, "undone": undone, "unmade": unmade, "checks": list(checks)}
+def facts(*checks, changed=False, undone=False, unmade=False, turned_down=False):
+    return {
+        "changed": changed,
+        "undone": undone,
+        "unmade": unmade,
+        "turned_down": turned_down,
+        "checks": list(checks),
+    }
 
 
 @pytest.mark.parametrize(
@@ -30,6 +36,12 @@ def facts(*checks, changed=False, undone=False, unmade=False):
         (facts(unmade=True), None, "interrupted"),
         (facts(("passed", NOW), unmade=True), NOW, "interrupted"),
         (facts(("failed", None), unmade=True), NOW, "failed"),
+        # The person said no and nothing else came of the message.
+        (facts(turned_down=True), None, "declined"),
+        (facts(("passed", NOW), turned_down=True), NOW, "declined"),
+        (facts(("failed", None), turned_down=True), NOW, "failed"),
+        (facts(turned_down=True, unmade=True), None, "interrupted"),
+        (facts(("passed", NOW), changed=True, turned_down=True), NOW, "checked"),
         (facts(("passed", THEN), changed=True), NOW, "stale"),
         (facts(("passed", NOW), ("passed", THEN)), NOW, "stale"),
         # One that never ran counts for more, as it does in the result itself.

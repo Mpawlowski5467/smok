@@ -14,8 +14,6 @@ Use an exact installed or provider-issued model ID and explicit configuration.
 | OpenRouter, Together, Fireworks, Groq, Cerebras, Custom | Compatible gateways with manual model IDs and discovery where available | Shared adapter and mocked discovery tests | Each gateway/model combination and tool support |
 | Codex subscription in Smok chats | Unmodified official CLI as a model transport, built-in CLI tools disabled, structured requests executed by Smok's existing tool and approval loop; normal chat history and workflows | Protocol/session/browser tests and [actual GPT-6.1 Sol Smok tool round trip](evidence/unified-native-transport.json) with Codex 0.162.0 | Representative coding quality, live images, billing ledger and other model entitlement; GPT-5.5 was rejected by this account |
 | Claude subscription in Smok chats | Unmodified CLI as a model transport with the same Smok history, tool, approval, checkpoint, and workflow handling | Protocol/session/browser tests and [actual Sonnet Smok tool round trip](evidence/unified-native-transport.json) with Claude Code 2.1.295 | Representative coding quality, live images and other aliases; Haiku handled plain chat but its tool format failed validation |
-| Advanced native Codex run | Official app-server/CLI, native tools, permissions, bounded tasks, output, approvals and cancellation | Mocked lifecycle/process tests; read-only real account and model-list checks with Codex 0.162.0 | Representative native coding tasks; no native run resume or Smok budget mapping |
-| Advanced native Claude Code run | Unmodified CLI, restricted native file-tool tasks, output and cancellation | Mocked lifecycle/process tests; read-only real subscription status with Claude Code 2.1.295 | Representative native coding tasks; aliases do not establish availability; no native run resume or Smok budget mapping |
 
 The model-list connection check proves discovery only. The explicit generation/tool
 smoke check proves a small structured file-read round trip for its selected profile.
@@ -38,9 +36,8 @@ provider hard caps. Smok does not assign a USD price to subscription usage. Thes
 transports require subscription authentication and do not fall back to API billing.
 
 Provider API keys remain separate from subscription authentication. Both account
-transports and APIs can use the normal Smok chat; advanced native agent runs are
-an explicit separate feature. See [model connections](connections.md) for the
-boundaries. Credentials are not included in profile exports or setup reports.
+transports and APIs use the normal Smok chat. See [model connections](connections.md)
+for the boundaries. Credentials are not included in profile exports or setup reports.
 The [setup guide](setup.md) documents optional OS credential storage.
 
 Use [model results](model-results.md) for dated trial outcomes and

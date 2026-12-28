@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ArrowUp, Clock, ListChecks, ListPlus, MicOff, Square, X } from 'lucide-react';
+import { ArrowUp, Clock, ListChecks, ListPlus, Square, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { StartMenu } from './StartMenu';
 import type { WorkPageName } from './work/WorkPage';
@@ -75,13 +75,11 @@ export function Composer({
   stoppable,
   awaitingApproval,
   vision,
-  voice,
   onPrompt,
   onRemoveAttachment,
   onFiles,
   onSubmit,
   onStop,
-  onVoice,
   onTool,
   onOpen,
   onSendQueued,
@@ -111,14 +109,12 @@ export function Composer({
   stoppable: boolean;
   awaitingApproval: boolean;
   vision: boolean;
-  voice: boolean;
   onPrompt: (value: string) => void;
   onRemoveAttachment: (index: number) => void;
   onFiles: (files: FileList | File[]) => void;
   /** Send now, or queue when a turn is running. */
   onSubmit: () => void;
   onStop: () => void;
-  onVoice: () => void;
   onTool: (choice: ToolChoice) => void;
   /** Opens one of the bigger ways to get something done. */
   onOpen: (page: WorkPageName) => void;
@@ -175,8 +171,7 @@ export function Composer({
         });
   const typed =
     command !== undefined ? `/${command}` : mention ? `${mention.start}:${mention.query}` : '';
-  const open =
-    dismissed !== typed && (command !== undefined ? editable && !voice : !!mention && !!found);
+  const open = dismissed !== typed && (command !== undefined ? editable : !!mention && !!found);
   const active = Math.min(chosen, Math.max(0, suggestions.length - 1));
   // Puts an @ where the caret is and lets the suggestions take over from there.
   const mentionFile = () => {
@@ -247,7 +242,7 @@ export function Composer({
         </div>
       )}
       <div
-        className={'composer ' + (voice ? 'listening' : '')}
+        className="composer"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -442,7 +437,6 @@ export function Composer({
               vision={vision}
               onImage={() => fileInput.current?.click()}
               onMention={mentionFile}
-              onVoice={onVoice}
               onOpen={onOpen}
             />
             {controls}
@@ -461,15 +455,8 @@ export function Composer({
                 {commands.length ? plural(commands.length, 'check') : 'Add a check'}
               </Button>
             )}
-            {voice && (
-              <Button variant="outline" onClick={onVoice}>
-                <MicOff size={18} aria-hidden="true" />
-                Stop dictation
-              </Button>
-            )}
           </div>
           <div className="send-controls">
-            {voice && <span role="status">Listening. Read it before you send it.</span>}
             {busy ? (
               <>
                 {owned && !!prompt.trim() && (

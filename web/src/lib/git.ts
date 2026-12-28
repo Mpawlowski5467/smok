@@ -72,23 +72,54 @@ export const laterStep = (event: SmokEvent) =>
 export const laterSteps = (events: SmokEvent[]) =>
   events.slice(lastTurn(events) + 1).filter(laterStep);
 
-/** The start of a commit message: what was asked for first since the last commit. */
-export function draftMessage(events: SmokEvent[], title = ''): string {
-  const last = events
-    .map((event) => event.type === 'git_step' && event.data.step === 'commit')
-    .lastIndexOf(true);
-  const asked =
-    last < 0 && title && title !== 'New session'
-      ? title
-      : events.slice(last + 1).find(userTurn)?.data.prompt;
-  const line = String(asked || '')
+/** Where a request can end earlier and still read as a whole. */
+const breaks = [
+  /[.!?](?=\s+[\p{Lu}`"'“(])/gu,
+  /[,;:](?=\s)|\s(?=[–—(]|-\s)/gu,
+  /\s(?=(?:and|or|but|because|when|while|where|which|if|with|without)\s)/gu,
+];
+
+/** The first line of a message: at most 72 characters, and not broken off in a phrase. */
+export function subject(text: string): string {
+  const line = text
     .trim()
     .split('\n')[0]
     .replace(/\s+/g, ' ')
     .replace(/[.:…]+$/, '');
   if (line.length <= 72) return line;
-  const cut = line.slice(0, 72);
-  return cut.slice(0, cut.lastIndexOf(' ') > 30 ? cut.lastIndexOf(' ') : 72);
+  const start = line.slice(0, 73);
+  // Not inside of a name in backticks, and not after a word or two.
+  const whole = (at: number) =>
+    at >= 20 && at <= 72 && (line.slice(0, at).split('`').length - 1) % 2 === 0;
+  for (const place of breaks) {
+    const end = [...start.matchAll(place)].map((match) => match.index).filter(whole);
+    if (end.length) return line.slice(0, end.at(-1)).replace(/(?:[,;:]?\s(?:and|or|but|so))+$/, '');
+  }
+  const cut = line.slice(0, 71);
+  const words = cut.slice(0, cut.lastIndexOf(' ') > 30 ? cut.lastIndexOf(' ') : 71);
+  return ((words.split('`').length - 1) % 2 ? words.replaceAll('`', '') : words) + '…';
+}
+
+/** A request as a message. One that is too long for the first line follows it in full. */
+function requested(prompt: string): string {
+  const line = subject(prompt);
+  const whole = prompt.trim();
+  const first = whole.split('\n')[0].replace(/\s+/g, ' ');
+  if (first.replace(/[.:…]+$/, '') === line) return line;
+  return line + '\n\n' + (whole.length > 2000 ? whole.slice(0, 1999) + '…' : whole);
+}
+
+/** The start of a commit message: what was asked for first since the last commit. */
+export function draftMessage(events: SmokEvent[], title = ''): string {
+  const last = events
+    .map((event) => event.type === 'git_step' && event.data.step === 'commit')
+    .lastIndexOf(true);
+  const prompt = String(events.slice(last + 1).find(userTurn)?.data.prompt || '');
+  if (last >= 0 || !title || title === 'New session') return requested(prompt);
+  // The title is the start of the first message, which may not be loaded. It has no backticks.
+  const plain = (text: string) => text.replaceAll('`', '').replace(/\s+/g, ' ').trim();
+  const begins = plain(prompt).startsWith(plain(title).replace(/…$/, ''));
+  return begins ? requested(prompt) : subject(title);
 }
 
 /** A branch name from the first line of the message. */

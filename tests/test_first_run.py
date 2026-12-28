@@ -108,6 +108,17 @@ async def test_first_prompt_uses_an_installed_model_with_its_tested_settings(
     assert not (tmp_path / ".smok/gui.json").exists()
 
 
+async def test_a_setting_of_a_removed_feature_is_named_and_does_not_stop_smok(
+    tmp_path, ollama, capsys
+):
+    ollama(server(INSTALLED))
+    settings = tmp_path / ".smok" / "settings.json"
+    settings.parent.mkdir()
+    settings.write_text(json.dumps({"team": {"shadow_model": GEMMA}}))
+    assert await start(tmp_path, "-p", "Hello", "--model", GEMMA) == 0
+    assert "Smok no longer has it: team.shadow_model." in capsys.readouterr().err
+
+
 async def test_chosen_model_is_saved_with_the_session_and_not_rechosen(tmp_path, ollama):
     configs = ollama(server({"aardvark:7b": CHAT}))
     await start(tmp_path, "-p", "First")

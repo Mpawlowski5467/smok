@@ -19,11 +19,9 @@ import {
   History,
   ListTodo,
   MessageSquare,
-  Mic,
   NotebookText,
   Plus,
   Search,
-  Share2,
   ShieldCheck,
   SlidersHorizontal,
   SquareTerminal,
@@ -34,12 +32,6 @@ import { Button } from './components/ui/button';
 import { Dialog } from './components/ui/dialog';
 const SettingsPage = lazy(() =>
   import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-);
-const ShareDialog = lazy(() =>
-  import('./components/Share').then((m) => ({ default: m.ShareDialog })),
-);
-const SharedSession = lazy(() =>
-  import('./components/Share').then((m) => ({ default: m.SharedSession })),
 );
 const Workflows = lazy(() =>
   import('./components/Workflows').then((m) => ({ default: m.Workflows })),
@@ -83,23 +75,17 @@ import {
   type TaskRow,
 } from './components/SessionList';
 import { ToolLimits } from './components/ToolLimits';
-import {
-  AwayOffer,
-  openQuestion,
-  OtherAppAsks,
-  QuestionCard,
-  RunNotice,
-} from './components/work/Asks';
+import { AwayOffer, openQuestion, QuestionCard, RunNotice } from './components/work/Asks';
 import type { WorkPageName, WorkTarget } from './components/work/WorkPage';
 import { useVerification } from './hooks/useVerification';
 import { useProjectWork, useRunNotice, WorkContext } from './hooks/useProjectWork';
 import { openTaskState, taskMark, taskNote, type TaskState } from './lib/task-state';
 import { allTools, type ToolChoice } from './lib/tools';
-import { running, runState } from './lib/work';
+import { running, runPlace, runState } from './lib/work';
 import type { ModelChoice } from './components/ModelPicker';
 import type { PaletteCommand } from './components/CommandPalette';
 import type { SettingsSection } from './components/SettingsPage';
-import { api, type Data, type SessionView } from './lib/api';
+import { api, unreachable, type Data, type SessionView, type WorkbenchRun } from './lib/api';
 import { restoredWorkspaceSelection } from './lib/project-navigation';
 import { recordedChecks, requiredChecks } from './lib/required-checks';
 import { gaveAnswer, lastUserPrompt } from './lib/turns';
@@ -137,7 +123,6 @@ const onResize = (changed: () => void) => {
 };
 
 export default function App() {
-  const share = location.pathname.match(/^\/share\/([\w-]+)$/);
   return (
     <Suspense
       fallback={
@@ -146,7 +131,7 @@ export default function App() {
         </div>
       }
     >
-      {share ? <SharedSession id={share[1]} /> : <WorkspaceApp />}
+      <WorkspaceApp />
     </Suspense>
   );
 }
@@ -163,7 +148,6 @@ function WorkspaceApp() {
     [checkpointsAsked, setCheckpointsAsked] = useState(false),
     [tool, setTool] = useState<ToolChoice>(),
     [sendingSessions, setSendingSessions] = useState<Set<string>>(new Set()),
-    [voice, setVoice] = useState(false),
     [newMessages, setNewMessages] = useState(false),
     [catalog, setCatalog] = useState<Data>(),
     [catalogLoading, setCatalogLoading] = useState(false),
@@ -227,6 +211,8 @@ function WorkspaceApp() {
     report,
     (scope, finishedNormally) => whenIdle.current(scope, finishedNormally),
     () => void refreshModels(false),
+    // It answers again, so a notice that it does not would be wrong now.
+    () => setError((notice) => (notice === unreachable ? '' : notice)),
   );
   const {
     selected,
@@ -267,11 +253,8 @@ function WorkspaceApp() {
   const scroll = useRef<HTMLDivElement>(null),
     textarea = useRef<HTMLTextAreaElement>(null),
     nearBottom = useRef(true),
-    scrolledTo = useRef(0),
-    recognizer = useRef<any>(null);
+    scrolledTo = useRef(0);
   const openProjects = useCallback(() => {
-    recognizer.current?.abort();
-    setVoice(false);
     setModal('');
     setShowProjects(true);
   }, [setModal]);
@@ -286,8 +269,6 @@ function WorkspaceApp() {
     [current, report],
   );
   const prepareNavigation = useCallback(() => {
-    recognizer.current?.abort();
-    setVoice(false);
     setShowSessions(false);
     setModal('');
     setSettingsSection(undefined);
@@ -412,7 +393,6 @@ function WorkspaceApp() {
     });
     return () => {
       alive = false;
-      recognizer.current?.abort();
     };
   }, [select, newSession, report, queue]);
   // A new launch link opened in this tab changes only what follows the #, which loads nothing.
@@ -546,7 +526,6 @@ function WorkspaceApp() {
           setModal('');
         } else if (!modal && !document.querySelector('[role="dialog"]')) {
           e.preventDefault();
-          recognizer.current?.abort();
           setShowSessions(false);
           setModal('palette');
         }
@@ -915,46 +894,6 @@ function WorkspaceApp() {
       reportFor(scope, e);
     }
   };
-  const startVoice = () => {
-    const scope = capture();
-    const Speech = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!Speech) {
-      setModal('');
-      report('Voice input is unavailable in this browser. Use your system’s dictation shortcut.');
-      return;
-    }
-    const r = new Speech();
-    recognizer.current = r;
-    r.lang = navigator.language;
-    r.interimResults = false;
-    r.continuous = false;
-    r.onresult = (e: any) =>
-      current(scope) &&
-      setPrompt((p) =>
-        (
-          p +
-          ' ' +
-          Array.from(e.results)
-            .map((x: any) => x[0].transcript)
-            .join(' ')
-        ).trim(),
-      );
-    r.onerror = (e: any) => {
-      if (!current(scope)) return;
-      report('Voice input: ' + e.error);
-      setVoice(false);
-    };
-    r.onend = () => {
-      if (current(scope)) setVoice(false);
-    };
-    try {
-      r.start();
-      setVoice(true);
-      setModal('');
-    } catch (e) {
-      report(e);
-    }
-  };
   const editable = !!view?.owned && !view?.busy && !selecting && !changingModel,
     model = view?.state?.model || settings?.default_model || 'Choose model',
     savedModels: Data[] | undefined = settings?.models,
@@ -975,10 +914,12 @@ function WorkspaceApp() {
   /** Nothing has been asked in this task yet. */
   const fresh = !!view && !activeEvents && !comparisonShown && !view.busy;
   const laterRows = useMemo(() => laterSteps(events), [events]);
+  /** Changes when files were changed or taken back, which can be too quick to be seen as busy. */
+  const fileMoment = checkpointRows.map((item) => `${item.id}${item.undone ? 'u' : ''}`).join();
   const verification = useVerification(
     view && !selecting && (!fresh || reviewOpen) ? selected : '',
     !!view?.busy,
-    checkpointRows.map((item) => `${item.id}${item.undone ? 'u' : ''}`).join(),
+    fileMoment,
   );
   const trash = useTrash({
     onChanged: sessionChanged,
@@ -988,14 +929,14 @@ function WorkspaceApp() {
   const projectWork = useProjectWork(
     workspaceReady,
     !!workTarget || (reviewOpen && reviewTab === 'checks'),
-    `${selected}:${!!view?.busy}`,
+    `${selected}:${!!view?.busy}:${fileMoment}`,
   );
   const { snapshot, refresh: refreshWork } = projectWork;
   const {
     run: runNews,
     follow: followRun,
     dismiss: dismissRun,
-  } = useRunNotice(snapshot, selected, workTarget?.page);
+  } = useRunNotice(snapshot, selected, workTarget?.page, reviewOpen ? reviewTab : undefined);
   const launch = useCallback(
     async (path: string, data: Data) => {
       const scope = capture();
@@ -1039,8 +980,6 @@ function WorkspaceApp() {
   );
   const ownRuns = snapshot?.runs.filter((run) => run.session_id === selected) || [];
   const idle = editable && !sending && !ownRuns.some(running);
-  // Codex or Claude Code asks through its own run, not through the chat.
-  const otherApp = ownRuns.find((run) => run.native_id && run.owned && run.pending?.length);
   const modelLabel = (selector?: string) =>
     catalogModels.find((choice) => choice.selector === selector)?.label ||
     selector?.replace(/^native:(codex|claude-code):/, '').replace(/^[^/]+\//, '') ||
@@ -1162,8 +1101,6 @@ function WorkspaceApp() {
       },
       workCommand('compare', 'Compare two models', 'council candidates versions'),
       workCommand('opinion', 'Get a second opinion', 'oracle consult ask another model'),
-      workCommand('experiment', 'Run an experiment', 'lab hypothesis undo browser test'),
-      workCommand('handoff', 'Hand off to another app', 'codex claude code continue'),
       workCommand('tasks', 'Plans and notes', 'open tasks decisions memory scope'),
       {
         id: 'review',
@@ -1271,8 +1208,8 @@ function WorkspaceApp() {
     </div>
   );
   const openedQuestion = openQuestion(snapshot, selected, putOff);
-  const question = idle && !approval.item && !otherApp && !workTarget ? openedQuestion : undefined;
-  const asking = !!approval.item || !!otherApp;
+  const question = idle && !approval.item && !workTarget ? openedQuestion : undefined;
+  const asking = !!approval.item;
   const listed = sessions.find((row) => row.id === selected);
   // What this page sees is newer than the list, which is read every few seconds.
   const seen: ReturnType<typeof openTaskState> = view
@@ -1316,14 +1253,6 @@ function WorkspaceApp() {
   };
   const taskActions: MenuItem[] = [
     {
-      id: 'share',
-      icon: <Share2 size={18} />,
-      title: 'Share a read-only copy',
-      note: 'You see the exact text first',
-      disabled: fresh || !!view?.busy,
-      run: () => setModal('share'),
-    },
-    {
       id: 'terminal',
       icon: <SquareTerminal size={18} />,
       title: 'Continue in the terminal',
@@ -1363,23 +1292,26 @@ function WorkspaceApp() {
     if (tab === 'conversation' || settingsSection) closePage();
     setReviewChoice(tab === 'review' ? true : undefined);
   };
-  const showChanges = () => {
-    setReviewTab('changes');
+  const showReview = (tab: ReviewTab) => {
+    setReviewTab(tab);
     setReviewChoice(true);
+  };
+  const showChanges = () => showReview('changes');
+  const showRun = (run: WorkbenchRun) => {
+    const place = runPlace(run);
+    if (place === 'opinion') openWork({ page: place });
+    else showReview(place);
   };
   // Shown where the person is: above the message box, or on the page that is open.
   const asks = (
-    <>
-      <ApprovalCard
-        review={approval}
-        decide={decide}
-        disabled={connection !== 'Connected' || selecting}
-        soon={requests.some((request) => request.soon && request.id === approval.id)}
-        changesVisible={reviewOpen && reviewTab === 'changes'}
-        onShowChanges={showChanges}
-      />
-      {otherApp && <OtherAppAsks run={otherApp} approval={otherApp.pending![0]} />}
-    </>
+    <ApprovalCard
+      review={approval}
+      decide={decide}
+      disabled={connection !== 'Connected' || selecting}
+      soon={requests.some((request) => request.soon && request.id === approval.id)}
+      changesVisible={reviewOpen && reviewTab === 'changes'}
+      onShowChanges={showChanges}
+    />
   );
   const resumeHere = () => {
     prepareNavigation();
@@ -1634,11 +1566,11 @@ function WorkspaceApp() {
                 onLater={() => setPutOff((ids) => new Set(ids).add(question.id))}
               />
             )}
-            {runNews && !otherApp && (
+            {runNews && (
               <RunNotice
                 run={runNews}
                 name={snapshot?.promises.find((item) => item.id === runNews.promise_id)?.title}
-                onOpen={openWork}
+                onOpen={() => showRun(runNews)}
                 onHide={() => dismissRun(runNews.id)}
               />
             )}
@@ -1715,7 +1647,6 @@ function WorkspaceApp() {
               stoppable={stoppable}
               awaitingApproval={!!view?.busy && !!view.pending?.length}
               vision={!!view?.vision}
-              voice={voice}
               onPrompt={setPrompt}
               onRemoveAttachment={(index) =>
                 setAttachments(attachments.filter((_, j) => j !== index))
@@ -1723,7 +1654,6 @@ function WorkspaceApp() {
               onFiles={addFiles}
               onSubmit={submit}
               onStop={stopTurn}
-              onVoice={() => (voice ? recognizer.current?.stop() : setModal('voice'))}
               onTool={openTool}
               onOpen={(page) => openWork({ page })}
               onSendQueued={sendQueued}
@@ -1880,15 +1810,14 @@ function WorkspaceApp() {
             project={{
               sessionId: selected,
               blocked: !view?.owned
-                ? 'Continue this task here to run a check.'
+                ? 'Continue this task here first.'
                 : !idle
-                  ? 'Checks can run when nothing else is running in this task.'
+                  ? 'Wait until nothing else is running in this task.'
                   : !build
-                    ? 'Switch to Build to run a check.'
+                    ? 'Switch to Build first.'
                     : '',
               launch: (kind, data) =>
                 launch('/workbench/run', { kind, data, session_id: selected }),
-              openExperiment: (id) => openWork({ page: 'experiment', id }),
             }}
             context={
               <ReviewContext
@@ -1963,33 +1892,8 @@ function WorkspaceApp() {
               </div>
             </Dialog>
           )}
-          {modal === 'share' && (
-            <ShareDialog id={selected} onClose={() => setModal('')} onError={report} />
-          )}
           {modal === 'tools' && view && (
             <Workflows view={view} start={tool} onClose={() => setModal('')} run={run} />
-          )}
-          {modal === 'voice' && (
-            <Dialog
-              open
-              onOpenChange={() => setModal('')}
-              title="Dictate a message"
-              description="Speak, then read your words before you send them."
-            >
-              <p className="dialog-copy">
-                Your browser may use an online service to turn speech into text. Smok sends your
-                model only the text you decide to send. Not every browser and microphone works.
-              </p>
-              <div className="dialog-footer">
-                <Button variant="ghost" onClick={() => setModal('')}>
-                  Cancel
-                </Button>
-                <Button onClick={startVoice}>
-                  <Mic size={18} aria-hidden="true" />
-                  Start dictation
-                </Button>
-              </div>
-            </Dialog>
           )}
           {(modal === 'budget' || modal === 'step-limit') && (
             <Budget

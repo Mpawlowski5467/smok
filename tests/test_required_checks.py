@@ -6,7 +6,6 @@ from dataclasses import replace
 
 import pytest
 from test_loop import DONE, STOP, agent, call
-from test_phase5_team import model, setup
 
 from smok.evidence import file_signature
 from smok.permissions import allow
@@ -197,24 +196,6 @@ async def test_shell_override_is_observed_without_persisting_it(tmp_path, monkey
     assert coder.tools.settings.sandbox.backend == "host"
 
 
-async def test_primary_checks_are_shared_across_escalation(tmp_path):
-    local = model(turns=[command("true"), command("false")])
-    frontier = model("frontier/editor", [command("test -d ."), DONE], local=False)
-    coder, _ = setup(
-        tmp_path,
-        primary=local,
-        full_auto=True,
-        settings={"ladder": ["local/main", "frontier/editor"], "stall_threshold": 1},
-        factory=lambda config: frontier if not config.local else local,
-    )
-    events = await run(coder, "true", "test -d .")
-    assert any(e.type == "escalation" for e in events)
-    assert statuses(events) == [["passed", "passed"]]
-    assert events[-1].data["reason"] == "complete"
-    assert "REQUIRED CHECKS" in repr(frontier.histories[0])
-    await coder.tools.close()
-
-
 async def test_plan_rejects_before_model_or_budget_and_closed_turn_clears_checks(tmp_path):
     coder = agent(tmp_path, [DONE])
     coder.set_mode("plan")
@@ -268,51 +249,6 @@ async def test_change_during_checkpoint_completion_withholds_answer(tmp_path):
     assert coder._required_checks is None
 
 
-@pytest.mark.parametrize("changed", [False, True])
-async def test_shadow_reports_only_a_checked_final_response(tmp_path, monkeypatch, changed):
-    from test_phase5_lab import repository
-
-    repository(tmp_path)
-    answer = "Primary response"
-    primary = model(
-        "frontier/main",
-        [command("true"), [Event("text_delta", {"text": answer}), DONE[-1]]],
-        local=False,
-    )
-    coder, team = setup(
-        tmp_path, primary=primary, full_auto=True, settings={"shadow_model": "local/shadow"}
-    )
-    waiting = asyncio.Event()
-
-    async def shadow(*args, **kwargs):
-        await waiting.wait()
-        if changed:
-            (tmp_path / "calc.py").write_text("answer = 1\n")
-        return {"summary": "Shadow response", "reason": "complete"}
-
-    monkeypatch.setattr(team, "worker", shadow)
-    from smok.required_checks import RequiredChecks
-
-    assess = RequiredChecks.assess
-
-    async def reviewed(*args, **kwargs):
-        result = await assess(*args, **kwargs)
-        waiting.set()
-        return result
-
-    monkeypatch.setattr(RequiredChecks, "assess", reviewed)
-    try:
-        events = await asyncio.wait_for(run(coder, "true"), timeout=10)
-        report = next(e.data for e in events if e.type == "shadow_finished")
-        assert report["eligible"] is not changed
-        assert report["primary_summary"] == ("" if changed else answer)
-        assert events[-1].data["reason"] == ("checks_unmet" if changed else "complete")
-        if changed:
-            assert answer not in repr(events) and answer not in repr(coder.state())
-    finally:
-        await coder.tools.close()
-
-
 def test_streaming_hash_compares_large_files_without_relaxing_copy_limits(tmp_path, monkeypatch):
     from smok.workbench import lab
 
@@ -327,9 +263,45 @@ def test_streaming_hash_compares_large_files_without_relaxing_copy_limits(tmp_pa
         output.seek(-1, 2)
         output.write(b"1")
     assert file_signature(root)["signature"] != first
-    with pytest.raises(ValueError, match="Experiment copy exceeds"):
+    with pytest.raises(ValueError, match="The copy exceeds"):
         lab._capture(root, target)
     assert not (target / "trace").exists()
     monkeypatch.setattr(lab, "MAX_BYTES", path.stat().st_size)
     (root / "second").write_text("over total")
     assert "signature" not in file_signature(root)
+
+
+@pytest.mark.parametrize("later,status", [(None, "passed"), ("changed", "stale")])
+async def test_a_turn_that_runs_out_of_steps_still_compares_its_checks(tmp_path, later, status):
+    (tmp_path / "source").write_text("ok")
+    turns = [command("grep -q ok source")]
+    turns.append(command("printf ok-changed > source" if later else "true"))
+    coder = agent(tmp_path, turns, approver=allow, max_iterations=2)
+    events = await run(coder, "grep -q ok source", "test -f never-run")
+    # What passed on the files as they are still counts; the turn itself did not finish.
+    assert events[-1].data["reason"] == "iteration_limit"
+    assert statuses(events) == [[status, "missing"]]
+
+
+async def test_a_turn_that_runs_out_of_time_still_compares_its_checks(tmp_path):
+    waiting = asyncio.Event()
+
+    async def approve(request):
+        if "sleepy" in str(request):
+            waiting.set()
+            await asyncio.Event().wait()
+        return True
+
+    turns = [command("true"), command("echo sleepy")]
+    coder = agent(tmp_path, turns, approver=approve, turn_timeout=3)
+    events = await run(coder, "true")
+    assert waiting.is_set() and events[-1].data["reason"] == "time_limit"
+    assert statuses(events) == [["passed"]]
+
+
+async def test_a_turn_that_ends_with_an_error_still_compares_its_checks(tmp_path):
+    from smok.models.base import ModelError
+
+    coder = agent(tmp_path, [command("true"), [ModelError("gone")]], approver=allow)
+    events = await run(coder, "true")
+    assert events[-1].data["reason"] == "error" and statuses(events) == [["passed"]]

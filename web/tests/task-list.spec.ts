@@ -46,7 +46,7 @@ test('the task moves through the groups as it works, asks and ends', async ({ pa
   await expect(row).toHaveAttribute('aria-current', 'page');
 });
 
-test('the menu beside the title shares, releases and deletes the task', async ({ page }) => {
+test('the menu beside the title releases and deletes the task', async ({ page }) => {
   await liveSession(page);
   const id = await page.locator('.session-row.selected').getAttribute('data-session-id');
   const menu = page.getByRole('button', { name: 'More about this task', exact: true });
@@ -54,11 +54,11 @@ test('the menu beside the title shares, releases and deletes the task', async ({
   await menu.focus();
   await page.keyboard.press('Enter');
   const entries = page.getByRole('menu').getByRole('menuitem');
-  await expect(entries).toHaveCount(4);
+  await expect(entries).toHaveCount(3);
   await expect(page.locator('[role="menuitem"]:not(:disabled)').first()).toBeFocused();
-  // Nothing has been said yet, so there is nothing to share or to go back to.
+  // Nothing has been said yet, so there is nothing to continue or to go back to.
   await expect(
-    page.getByRole('menuitem', { name: 'Share a read-only copy', exact: true }),
+    page.getByRole('menuitem', { name: 'Continue in the terminal', exact: true }),
   ).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
@@ -230,6 +230,9 @@ test('a check that never ran is offered to run, not to run again', async ({ page
   await expect(buttons).toHaveText('Run the checks again');
   await ends(check('pytest -q', 'failed'));
   await expect(buttons).toHaveText('Run the check again');
+  // It passed before the message ran out of steps, so there is nothing to run.
+  await ends(check('pytest -q', 'passed'));
+  await expect(buttons).toHaveCount(0);
 });
 
 test('a change that was never written is named in the result', async ({ page }) => {
@@ -390,3 +393,33 @@ for (const colorScheme of ['light', 'dark'] as const)
     const search = await openSearch(page);
     await expect(search).toBeVisible();
   });
+
+test('a task that ends after you turned its change down is not done', async ({ page }) => {
+  const session = await liveSession(page);
+  const say = await results(page, session.id);
+  const result = page.locator('.result-card');
+  say({ turned_down: ['README.md'] });
+  session.start('Take the line out of the README.');
+  await expect(state(page)).toHaveText('Working');
+  session.emit('text_delta', { text: 'I took the line out.' });
+  session.finish();
+  await expect(state(page)).toHaveText('Change turned down');
+  await expect(
+    group(page, 'Not finished').locator(`[data-session-id="${session.id}"]`),
+  ).toContainText('Change turned down');
+  await expect(result).toContainText('You turned the change down');
+  await expect(result).toContainText(
+    'You turned down the last change to README.md, so it was not made.',
+  );
+  await expect(result.getByRole('button')).toHaveCount(0);
+
+  // Beside other changes that were made it is no news, and the check decides.
+  const passed = [{ command: 'pytest -q', status: 'passed' }];
+  say({ changed_files: ['a.py'], turned_down: ['README.md'], required_checks: passed });
+  session.start('Then change only a.py.');
+  await expect(state(page)).toHaveText('Working');
+  session.emit('text_delta', { text: 'Done.' });
+  session.finish();
+  await expect(state(page)).toHaveText('Checked');
+  await expect(result).not.toContainText('turned down');
+});

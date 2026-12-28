@@ -136,18 +136,6 @@ async function pickerFixture(page: Page) {
     // The test server's fake Model receives every selector; no account CLI or real inference runs.
     await route.continue();
   });
-  await page.route('**/api/connections/runs**', async (route) => {
-    const request = route.request();
-    calls.push({
-      path: new URL(request.url()).pathname,
-      method: request.method(),
-      body: request.postDataJSON(),
-    });
-    return route.fulfill({
-      status: 409,
-      json: { detail: 'Main chat must not create a separate native run.' },
-    });
-  });
   await page.goto('/#token=browser-test');
   await expect(page.locator('.session-row.selected')).toHaveCount(1);
   await waitForIdleSessions(page);
@@ -202,7 +190,6 @@ test('the picker lists every local model and account without warning about unuse
     });
     await expect(page.getByRole('textbox', { name: 'Message Smok', exact: true })).toBeVisible();
   }
-  expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
   await page.screenshot({ path: test.info().outputPath('models-desktop.png'), fullPage: true });
 });
 
@@ -292,7 +279,6 @@ for (const selector of ['native:codex:gpt-fixture', 'native:claude-code:sonnet']
       .then((response) => response.json());
     expect(view.state.model).toBe(selector);
     expect(JSON.stringify(view.state.messages)).toContain(prompt);
-    expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
     await expect(
       page.getByRole('textbox', { name: 'Message connected model', exact: true }),
     ).toHaveCount(0);
@@ -404,7 +390,6 @@ test('account chat tools use normal Smok approval and stop controls', async ({ p
   expect(view.pending).toEqual([]);
   expect(view.busy).toBe(false);
   expect(view.state.model).toBe('native:codex:gpt-fixture');
-  expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
 test('mobile unified chat preserves a newer draft while a previous request starts', async ({

@@ -170,17 +170,9 @@ export function ReviewContext({
           <span>{model.split('/').slice(1).join('/')}</span>
           <span className="small muted">Active</span>
         </div>
-        {(view?.team?.ladder || []).map((m: string, i: number) => (
-          <div className="ladder-row" key={m}>
-            {i + 1}
-            <span>{m}</span>
-          </div>
-        ))}
-        {!view?.team?.ladder?.length && (
-          <p className="muted small">
-            The model you picked does the work. Your settings can name others for some parts of it.
-          </p>
-        )}
+        <p className="muted small">
+          The model you picked does the work. Your settings can name others for some parts of it.
+        </p>
       </section>
       <section className="session-cost">
         <div className="row-between">

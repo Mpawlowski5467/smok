@@ -267,14 +267,13 @@ async def test_connecting_a_server_says_that_nobody_answered(tmp_path):
     await coder.tools.close()
 
 
-async def test_an_experiment_records_it_apart_from_a_refusal(tmp_path):
+async def test_a_kept_check_records_it_apart_from_a_refusal(tmp_path):
     (tmp_path / "a.txt").write_text("a\n")
-    lab = Lab(tmp_path)
-    data = {"command": "true", "timeout_seconds": 5, "variants": [{"label": "a"}, {"label": "b"}]}
-    result = await lab.run("compare", data, nobody([]))
-    assert {row["status"] for row in result["runs"]} == {"unanswered"}
-    assert result["status"] == "inconclusive"
-    assert outcome("compare", result) == "unanswered"
+    data = {"command": "true", "timeout_seconds": 5}
+    result = await Lab(tmp_path).run("promise", data, nobody([]))
+    assert result["result"]["status"] == "unanswered"
+    assert result["status"] == "unverified"
+    assert outcome("promise", result) == "unanswered"
     refused = {"runs": [{"status": "unanswered"}, {"status": "denied"}]}
     assert outcome("compare", refused) == "denied"
 

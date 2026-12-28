@@ -91,15 +91,10 @@ def test_stub_still_satisfies_read_before_edit(tmp_path):
     assert pending.content == "two\n"
 
 
-def test_native_cli_receives_only_its_own_billing_key(monkeypatch):
+def test_native_cli_never_receives_a_billing_key(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "openai-value")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "anthropic-value")
-    assert "OPENAI_API_KEY" not in native_environment() | native_environment(False, "openai")
-    openai = native_environment(True, "openai")
-    assert openai["OPENAI_API_KEY"] == "openai-value" and "ANTHROPIC_API_KEY" not in openai
-    anthropic = native_environment(True, "anthropic")
-    assert anthropic["ANTHROPIC_API_KEY"] == "anthropic-value"
-    assert "OPENAI_API_KEY" not in anthropic
+    assert not {"OPENAI_API_KEY", "ANTHROPIC_API_KEY"} & native_environment().keys()
 
 
 def test_checkpoint_blobs_are_written_without_a_process_per_file(tmp_path, monkeypatch):

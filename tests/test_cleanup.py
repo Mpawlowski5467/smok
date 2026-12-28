@@ -124,7 +124,7 @@ def test_snapshot_refs_older_than_the_retention_are_listed_then_removed(tmp_path
     # Planning lists; nothing is removed until the user applies it.
     assert snapshot_refs(run) == {SNAPSHOTS + old, SNAPSHOTS + recent, SNAPSHOTS + kept}
     assert cleanup.apply(tmp_path, rows) == 0
-    # Snapshots inside the retention still pin the replay base of their sessions.
+    # Snapshots inside the retention still pin the starting revision of their runs.
     assert snapshot_refs(run) == {SNAPSHOTS + recent, SNAPSHOTS + kept}
     assert run("rev-parse", "refs/smok/other/" + old) == old
     assert run("rev-parse", "HEAD") == head and run("status", "--porcelain") == ""

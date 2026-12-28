@@ -111,7 +111,7 @@ The list applies once, including when a turn fails. In interactive mode, the fla
 prepares the next ordinary prompt. Slash commands leave the list pending unless
 you change it with `/checks` or clear the conversation. Switch to Build or use
 `/checks clear` before sending a Plan prompt. Resume starts without pending checks.
-The flag is separate from the `--check` option for council and replay.
+The flag is separate from the `--check` option for the council.
 The built-in `/checks` reserves the name `checks`. If an existing Markdown command
 uses that name, rename it in its front matter or move it into a namespaced plugin.
 
@@ -247,7 +247,7 @@ Schema 3 journals store repeated image data once in private, content-addressed b
 The active JSONL file rotates at 256 MiB while retaining the session ID and writer
 lock; prior segments remain alongside it. Schema 2 sessions remain resumable and
 upgrade on their next write. Keep all segment archives and `.smok/session-images/`
-when copying a session: full replay needs the complete archive sequence, and image
+when copying a session: the archives hold its earlier history, and image
 references require their blobs. Rotation does not delete old data or cap total disk
 usage; the GUI reads a bounded recent history window.
 
@@ -283,7 +283,8 @@ uv run smok --context-window 32768 --max-output-tokens 4096 --max-turns 8 \
 ```
 
 `--max-iterations` caps model requests per user turn, including compaction and review. The
-default is 30.
+default is 30. A limit you give is saved with the session, so `--resume` keeps it until you
+give another.
 `--turn-timeout 180` adds a saved 180-second turn deadline covering routing, approvals,
 and active work. `--turn-timeout 0` clears a saved deadline. Expiry preserves partial
 work and usage and reports an incomplete turn; see [reliability](reliability.md).
@@ -368,7 +369,7 @@ uv run smok -C /path/to/repo --cleanup-apply --older-than 7
 | --- | --- |
 | Tool-output archives (`.smok/outputs/*.txt`) | Last modified more than `--older-than DAYS` ago |
 | Team-run folders (`.smok/team/runs/*`) | Folder last modified more than `--older-than DAYS` ago |
-| Share snapshots (`.smok/shares/*.json`) | Their expiry time has passed, regardless of `--older-than` |
+| Copies left by the [removed](current-status.md#features-removed--28-december-2026) sharing feature (`.smok/shares/*.json`) | Their expiry time has passed, regardless of `--older-than` |
 
 `--older-than` takes a whole number of days from 0 to 3650 and defaults to 30. The
 listing gives a count and size for each kind. Worktrees inside a removed team run are
@@ -470,8 +471,8 @@ commands, hooks, background jobs, language servers, or Git commands it starts; s
 | `local/` | `http://127.0.0.1:1234/v1` | Optional `SMOK_API_KEY` |
 
 **Settings → Accounts and keys** in the app also includes xAI, Mistral, DeepSeek, Moonshot/Kimi,
-Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs. It offers separate
-native runs through your signed-in Codex or Claude Code installation. See
+Z.ai, Together, Fireworks, Groq, Cerebras, and Custom APIs, and the models of your
+signed-in Codex or Claude Code installation. See
 [model connections](connections.md) for the full provider list, setup, and billing boundaries.
 
 ```sh
@@ -557,8 +558,7 @@ Other models keep the general defaults. The evidence is a
 [small set of local runs](model-results.md), not a general recommendation. To opt out
 completely, set the fields yourself, for example `context_mode: auto`, `prompt_style: full`,
 `tool_set: full` and `reasoning_effort: null`. Evaluation commands ignore tested settings,
-so their baselines stay comparable. `--runner` also ignores both features; give it an
-explicit model.
+so their baselines stay comparable.
 
 ## One task or JSON events
 

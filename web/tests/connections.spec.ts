@@ -271,7 +271,6 @@ test('signing in to Codex starts once and uses its model in the chat that is ope
   );
   await expect(page.getByRole('textbox', { name: 'Message Smok', exact: true })).toBeVisible();
   expect(fixture.authorizations()).toHaveLength(1);
-  expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
 test('a sign-in fits a phone, can be cancelled, and leaves API keys as the other way in', async ({
@@ -336,7 +335,6 @@ test('leaving Settings while account models load does not switch the chat later'
     .poll(() => fixture.catalogControl.completed === fixture.catalogControl.requests)
     .toBe(true);
   await expect(picker).toHaveValue(initial);
-  expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
 test('an account without usable models says so in the chat', async ({ page }) => {
@@ -354,7 +352,6 @@ test('an account without usable models says so in the chat', async ({ page }) =>
   await expect(page.getByRole('alert')).toContainText('This account returned no usable models.');
   await expect(page.getByLabel('Active model', { exact: true })).toBeEnabled();
   await expect(picker).toHaveValue(initial);
-  expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
 test('a key is saved on its own or together with a model, replaced and removed', async ({
@@ -501,22 +498,6 @@ test('a sign-in recovers from one failed status check', async ({ page }) => {
   await expect(useAccount(page, 'Codex')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(fixture.authorizations()).toHaveLength(1);
-});
-
-test('a task inside the official app waits for a sign-in that is under way', async ({ page }) => {
-  const fixture = await connectionFixture(page);
-  await page.getByText('Run a task inside Codex or Claude Code', { exact: true }).click();
-  await page.getByLabel('Coding agent', { exact: true }).selectOption('claude-code');
-  await page.getByLabel('Agent task', { exact: true }).fill('Review this fixture.');
-  const start = page.getByRole('button', { name: 'Start agent run', exact: true });
-  await expect(start).toBeEnabled();
-  await signIn(page, 'Codex').click();
-  await expect(cancelButton(page)).toBeEnabled();
-  await expect(start).toBeDisabled();
-  await cancelButton(page).click();
-  await expect(start).toBeEnabled();
-  await expect(page.getByLabel('Agent task', { exact: true })).toHaveValue('Review this fixture.');
-  expect(fixture.calls.filter((call) => call.path === '/api/connections/runs')).toHaveLength(0);
 });
 
 test('a late answer to “open the page” does not bring back a finished sign-in', async ({

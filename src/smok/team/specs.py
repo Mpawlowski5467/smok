@@ -39,30 +39,6 @@ SPECS = [
         True,
     ),
     ToolSpec(
-        "remote_run",
-        "Send a repository snapshot and task to a configured SSH sandbox runner. "
-        "Returns a summary and patch artifact; never applies remote changes automatically.",
-        obj({"runner": {"type": "string"}, "task": TASK}, ["runner", "task"]),
-        True,
-    ),
-    ToolSpec(
-        "remote_batch",
-        "Run 1-3 independent tasks concurrently on configured SSH sandbox runners. "
-        "Each job reserves its own part of the shared budget and returns a patch artifact.",
-        obj(
-            {
-                "jobs": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 3,
-                    "items": obj({"runner": {"type": "string"}, "task": TASK}, ["runner", "task"]),
-                }
-            },
-            ["jobs"],
-        ),
-        True,
-    ),
-    ToolSpec(
         "start_process",
         "Start a session-owned background shell on the selected backend. "
         "Poll output by ID; all jobs stop when Smok exits. Effects can outlive a checkpoint.",
@@ -87,4 +63,4 @@ SPECS = [
         True,
     ),
 ]
-MUTATING = {"start_process", "stop_process", "remote_run", "remote_batch"}
+MUTATING = {"start_process", "stop_process"}

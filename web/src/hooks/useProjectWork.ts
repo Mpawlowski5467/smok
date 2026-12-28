@@ -7,9 +7,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { api, type Data, type WorkbenchSnapshot } from '@/lib/api';
+import { api, type Data, type WorkbenchRun, type WorkbenchSnapshot } from '@/lib/api';
 import { pollWhileVisible } from '@/lib/polling';
-import { running, runPage } from '@/lib/work';
+import { running, runPlace } from '@/lib/work';
 
 /** The project's tasks, questions, notes, kept checks and runs, shared by every place that shows them. */
 export type ProjectWork = {
@@ -151,14 +151,16 @@ export function useDraft<T extends object>(key: string, initial: T) {
 }
 
 /**
- * Something this chat started that is running, or finished while nobody looked at its
- * page. Ones that were already finished when the app was opened are not news.
+ * Something this chat started that is running, or finished, where nobody is looking at it.
+ * Ones that were already finished when the app was opened are not news.
  */
 export function useRunNotice(
   snapshot: WorkbenchSnapshot | undefined,
   chat: string,
   /** The page that is open, if any. */
   page?: string,
+  /** The tab of Review that is open, if any. */
+  tab?: string,
 ) {
   const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
   const change = useCallback((id: string, follow: boolean) => {
@@ -170,13 +172,14 @@ export function useRunNotice(
       return next;
     });
   }, []);
+  const seen = useCallback((run: WorkbenchRun) => [page, tab].includes(runPlace(run)), [page, tab]);
   useEffect(() => {
     for (const run of snapshot?.runs || []) {
       if (running(run)) change(run.id, true);
-      else if (run.session_id === chat && page === runPage(run)) change(run.id, false);
+      else if (run.session_id === chat && seen(run)) change(run.id, false);
     }
-  }, [snapshot, chat, page, followed, change]);
-  const mine = snapshot?.runs.filter((run) => run.session_id === chat) || [];
+  }, [snapshot, chat, seen, followed, change]);
+  const mine = snapshot?.runs.filter((run) => run.session_id === chat && !seen(run)) || [];
   return {
     run: mine.find(running) || mine.find((run) => followed.has(run.id)),
     follow: useCallback((id: string) => change(id, true), [change]),

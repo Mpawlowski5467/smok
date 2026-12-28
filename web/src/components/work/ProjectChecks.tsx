@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, Circle, CircleAlert, CircleX, LoaderCircle, RotateCcw } from 'lucide-react';
 import type { VerificationReport, WorkbenchSnapshot } from '@/lib/api';
 import { parseDiff } from '@/lib/diff';
-import { experimentChecks, isExperiment, lines, running, type CheckEvidence } from '@/lib/work';
+import { lines, runEvidence, running, runState, type CheckEvidence } from '@/lib/work';
 import { useDraft, useStep, useWork, type Step } from '@/hooks/useProjectWork';
 import { FileChanges } from '../DiffView';
 import { Button } from '../ui/button';
@@ -10,16 +10,15 @@ import { Button } from '../ui/button';
 type Promise_ = WorkbenchSnapshot['promises'][number];
 type Outcome = WorkbenchSnapshot['outcomes'][number];
 
-/** What the Review panel needs to run a kept check and to open what was found. */
+/** What the Review panel needs to run a kept check or a partial undo. */
 export type ProjectActions = {
   sessionId: string;
   /** Why nothing can be run now, or empty. */
   blocked: string;
   launch: (kind: string, data: Record<string, unknown>) => Promise<unknown>;
-  openExperiment: (id: string) => void;
 };
 
-function Status({ step }: { step: Step }) {
+export function Status({ step }: { step: Step }) {
   return (
     <>
       {step.issue && (
@@ -55,7 +54,9 @@ function promiseState(item: Promise_, active: boolean): [keyof typeof marks, str
   if (active) return ['working', 'Running'];
   if (!item.approved) return ['missing', 'Turned off'];
   if (!item.receipt) return ['missing', 'Not run yet'];
-  if (item.receipt.result?.ok === false) return ['failed', 'Failed'];
+  const result = item.receipt.result;
+  // One that was not allowed, or ran out of time, says that instead.
+  if (result?.ok === false) return ['failed', runState(result.status || 'failed')];
   if (item.stale) return ['stale', 'Out of date'];
   return item.receipt.status === 'passed' ? ['passed', 'Passed'] : ['stale', 'Not confirmed'];
 }
@@ -250,13 +251,11 @@ function Goal({
   evidence,
   report,
   task,
-  actions,
 }: {
   item: Outcome;
   evidence: CheckEvidence[];
   report?: VerificationReport;
   task?: string;
-  actions: ProjectActions;
 }) {
   const { change } = useWork();
   const step = useStep();
@@ -284,18 +283,7 @@ function Goal({
               <Mark state={state}>{text}</Mark> <code>{command}</code>
             </summary>
             {found.map((check, index) => (
-              <div key={index}>
-                <pre>{check.output || 'It printed nothing.'}</pre>
-                {check.run && isExperiment(check.run) && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => actions.openExperiment(check.run!.id)}
-                  >
-                    Open the experiment
-                  </Button>
-                )}
-              </div>
+              <pre key={index}>{check.output || 'It printed nothing.'}</pre>
             ))}
             {!found.length && <p className="muted">It has not been run for this yet.</p>}
           </details>
@@ -373,9 +361,7 @@ export function Goals({
         stale: check.matches_current_files === false,
         taskId: report?.task_id,
       })),
-      ...snapshot.runs
-        .filter((run) => run.session_id === actions.sessionId)
-        .flatMap(experimentChecks),
+      ...snapshot.runs.filter((run) => run.session_id === actions.sessionId).flatMap(runEvidence),
     ],
     [report, snapshot.runs, actions.sessionId],
   );
@@ -395,7 +381,6 @@ export function Goals({
               evidence={evidence}
               report={report}
               task={snapshot.tasks.find((task) => task.id === item.task_id)?.title}
-              actions={actions}
             />
           ))}
         </ul>

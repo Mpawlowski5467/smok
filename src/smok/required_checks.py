@@ -37,7 +37,6 @@ class RequiredChecks:
         self.reported = False
         self.reminder = ""
         self.answer = None
-        self.shadow = None
 
     def hint(self):
         return (
@@ -74,12 +73,6 @@ class RequiredChecks:
             elif row.get("ok") is True and saved.get("stable") is True and valid_signature(saved):
                 self.signatures[command] = saved["signature"]
             break
-
-    def interrupted(self):
-        # A provisional comparison is not a final observation on an interrupted turn.
-        for command in self.signatures:
-            self.status[command] = "unavailable"
-        return self.report()
 
     def report(self, *, retrying=False):
         return Event(
