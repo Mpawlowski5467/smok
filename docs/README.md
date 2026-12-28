@@ -12,7 +12,6 @@
 | [Model connections](connections.md) | API providers, native Codex and Claude Code sign-in, model discovery, and billing boundaries. |
 | [Tasks, comparisons, experiments and hand-offs](workbench.md) | What used to be the Workbench: durable tasks and questions, comparing models, experiments, browser evidence, kept checks, and reviewed hand-offs. |
 | [Provider capability evidence](provider-capabilities.md) | Implemented routes, tested behavior, and live validation still needed. |
-| [Experimental project setup](project-setup.md) | Review a pinned Python/Node setup plan, execute an explicit functional check, and replay it. |
 | [CLI and configuration](cli.md) | Commands, providers, permissions, context, budgets, sessions, tools, and undo. |
 | [Browser and desktop](gui.md) | Launching the app, approvals, models/keys, images, voice, sharing, and native builds. |
 | [Extensions](extensions.md) | MCP, skills, hooks, commands, recipes, plugins, web tools, and browser integration. |

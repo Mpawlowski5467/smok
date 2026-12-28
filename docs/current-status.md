@@ -1,7 +1,19 @@
 # Current engineering status
 
-Updated 27 December 2026. These changes are an unreleased working-tree update to
+Updated 28 December 2026. These changes are an unreleased working-tree update to
 0.12.2. Historical phase reports retain their original runtime and results.
+
+## Features removed — 28 December 2026
+
+Smok had grown wider than its main job: give a model a task, check the result, and be
+able to trust it. These parts were removed because nothing showed that anyone used them,
+because another part does the same job, or because they were never tried for real. The
+dated records further down still describe them as they were. Each was removed in its own
+commit. Reverting one brings that part back, once lines that later commits also changed are
+merged by hand and the interface is built again.
+
+- **Project setup** (`python -m smok.project_setup`): a prototype that set up public
+  repositories. Nothing else in Smok used it.
 
 ## Notifications for waiting approvals — 27 December 2026
 
@@ -550,9 +562,8 @@ combined qualification gate failed. The separate known byte-range regression
 passed 3/3. No defaults were promoted, and two genuine validation failures remain
 in the fresh-task evidence.
 
-The project-setup workflow is an experimental, explicit plan/execute/replay CLI for
-public Python and Node repositories. It does not establish general support for
-arbitrary repositories, production services, or unattended setup.
+The experimental project-setup command that belonged to this work has since been
+[removed](#features-removed--28-december-2026).
 
 ## Remaining release gates
 
