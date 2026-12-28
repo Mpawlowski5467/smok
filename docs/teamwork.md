@@ -1,8 +1,8 @@
 # Local and frontier teamwork
 
 Phase 5 adds fresh-context workers, role and mode routing, oracle advice, council
-worktrees, background jobs, and replay. All use the existing adapters, permissions, event
-types, and usage accounting. Nothing starts another model merely on discovery.
+worktrees, and background jobs. All use the existing adapters, permissions, event types,
+and usage accounting. Nothing starts another model merely on discovery.
 
 ## Start with one installed model
 
@@ -40,7 +40,7 @@ Only summaries, status, usage, and artifact references return to the parent. The
 
 Workers cannot delegate again, launch background jobs, connect MCP servers, or execute
 extension hooks. These restrictions apply to guessed tool calls as well as advertised
-schemas. Plan mode blocks edit delegation, councils, replay edits, and
+schemas. Plan mode blocks edit delegation, councils, and
 background start/stop. Existing background processes can still be polled; exit always
 cleans them up. Restricted tools are capability checks; approved host shell commands
 are not an OS sandbox. Select Docker for shell isolation.
@@ -79,11 +79,11 @@ Settings of [removed features](current-status.md#features-removed--28-december-2
 left out, so an older file still works. The terminal names the ones it finds.
 
 Token and dollar allowances reserve in-flight requests before awaiting a model, then
-settle to reported usage. Parent, workers, compaction, oracle, judge, and replay
+settle to reported usage. Parent, workers, compaction, oracle, and judge
 share the invocation budget. Failed/cancelled requests without final usage retain a
 conservative allowance charge. `team.max_requests` caps the model requests that all
-helpers together may make for one user turn: workers, oracle, council, judge,
-and replay. The count starts again with the next turn. Requests of the
+helpers together may make for one user turn: workers, oracle, council, and
+judge. The count starts again with the next turn. Requests of the
 primary model are not part of it, so a long conversation does not run into it;
 `--max-iterations` bounds each primary attempt, and `worker_iterations` bounds each child
 turn. Internal turns do not consume extra user turns. Dollar caps require configured
@@ -153,28 +153,9 @@ removal. Background mutations can occur after a turn's checkpoint closes. Stop a
 writer before undo or candidate acceptance; background effects are not fully covered
 by per-turn undo.
 
-## Replay lab and headless mode
-
-With logs and checkpoints enabled, a normal team task records its initial snapshot.
-Replay uses only recorded user tasks, creates a new worktree, and calls the selected
-model with fresh permissions. Logged tool calls/results and saved grants are never
-executed as instructions. Up to 50 tasks / 100,000 prompt characters are supported.
-
-```sh
-uv run smok -C /path/to/repository --sessions --json
-uv run smok -C /path/to/repository --model ollama/NEW_MODEL --json --yes \
-  --replay SESSION_ID --check 'python -m pytest -q'
-```
-
-Old logs, mixed legacy sessions without an initial snapshot, or runs with checkpoints disabled require `--replay-base REVISION`. Choose
-the actual starting revision, not today's checkout. `--replay-system FILE` adds up to
-16 KiB of explicit experimental system guidance. Reports retain the patch, new usage,
-original session usage, final-answer text comparison, and optional check result.
-External services, dependencies, and tool behavior may have changed; replay is a new
-experiment, not deterministic playback. Original session usage can include auxiliary
-workers, so it is not automatically an equivalent cost comparison.
+## Headless mode
 
 `smok -p 'task'` now emits JSONL by default. `--json` does the same for other one-shot
 actions. New approvals are denied in JSON mode; selected policies and saved rules
-remain active. Worker/council/replay failures return a nonzero status. Reports are local
+remain active. Worker/council failures return a nonzero status. Reports are local
 artifacts; no sharing or publication occurs.

@@ -44,7 +44,7 @@ from smok.required_checks import validate_checks
 from smok.settings import ProjectSettings
 from smok.state import state_path, write_json
 from smok.team.coordinator import Team
-from smok.team.lab import accept, council, replay
+from smok.team.lab import accept, council
 from smok.team.worktrees import root_check
 from smok.tools.files import ToolError, Workspace
 from smok.tools.registry import ToolRegistry
@@ -410,16 +410,6 @@ class Session:
                     data["models"],
                     check=data.get("check") or None,
                     judge=data.get("judge") or None,
-                )
-            )
-        elif action == "replay":
-            await self.consume(
-                replay(
-                    self.team,
-                    data["session"],
-                    base=data.get("base") or None,
-                    check=data.get("check") or None,
-                    system=data.get("system", "") + ("\n\n" + context if context else ""),
                 )
             )
         elif action == "accept":

@@ -18,7 +18,7 @@ from smok.models.profiles import resolve_model
 from smok.permissions import PermissionPolicy
 from smok.team.config import TeamConfig
 from smok.team.coordinator import Team
-from smok.team.lab import council, replay
+from smok.team.lab import council
 from smok.team.worktrees import git
 from smok.tools.files import Workspace
 from smok.tools.registry import ToolRegistry
@@ -146,17 +146,6 @@ async def run(args):
             }
         )
         print(json.dumps(rows[-1]), flush=True)
-        events = await consume(replay(team, journal.id, check=check))
-        report = next(e.data for e in events if e.type == "replay_finished")
-        rows.append(
-            {
-                "name": "real_session_replay",
-                "passed": events[-1].data.get("reason") == "complete"
-                and (root / "calc.py").read_text() == original,
-                "report": report["report"],
-            }
-        )
-        print(json.dumps(rows[-1]), flush=True)
         oracle = json.loads(
             await team.execute(
                 "oracle",
@@ -201,7 +190,7 @@ async def run(args):
             ),
             "seconds": round(time.monotonic() - started, 2),
             "checks": rows,
-            "passed": len(rows) == 6 and all(r["passed"] for r in rows),
+            "passed": len(rows) == 5 and all(r["passed"] for r in rows),
             "usage": agent.budget.usage.export(),
             "session": journal.id,
             "workspace": str(root),

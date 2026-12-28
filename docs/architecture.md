@@ -298,9 +298,8 @@ checklists are user assertions and remain separate from recorded execution evide
 
 Images are decoded and format/dimension/size checked before entering history.
 Adapters emit native base64 image blocks; local estimates account for pixels rather
-than base64 prose. Text compaction, oracle handoffs, and replay omit image bytes with
-an explicit marker. PNG/JPEG/
-WebP data is retained as private blobs referenced by journal records.
+than base64 prose. Text compaction and oracle handoffs omit image bytes with
+an explicit marker. PNG/JPEG/WebP data is retained as private blobs referenced by journal records.
 
 ## Extension boundary
 
@@ -677,9 +676,8 @@ legacy inline image records remain readable. At 256 MiB the active journal rotat
 to a numbered archive and a new active segment containing the header and current
 state, preserving session identity and locking. All prior segments and image blobs
 are retained; total disk usage is not capped by rotation. GUI history uses a bounded
-recent window, while replay requires the complete archive sequence. Metadata symlinks
-are rejected throughout.
-Archive headers and complete tails are checked before replay. A state-size preflight
+recent window. Metadata symlinks are rejected throughout.
+Archive headers and complete tails are checked before their history is shown. A state-size preflight
 reserves accounting headroom before generation; oversized prompts are rejected
 before history and turn budgets change. Context removal can recover an oversized
 in-memory history without spending another model request.
@@ -747,14 +745,12 @@ are serialized.
 under `refs/smok/snapshots`, and creates detached worktrees for independent edits.
 The main HEAD/index remain unchanged. Git hooks/filters are disabled for capture and
 checkout. `team.lab` validates council candidates, constrains judge selection to eligible
-results, accepts explicitly reviewed patches with baseline/conflict checks, and replays
-recorded user tasks from initial snapshots. Retained reports expose interrupted runs.
+results, and accepts explicitly reviewed patches with baseline/conflict checks. Retained reports expose interrupted runs.
 
 `team.jobs` drains background process output into bounded rings and owns process-group/
 container cleanup.
 
-New events include `task_started`, `replay_snapshot`, `model_routed`,
+New events include `model_routed`,
 `worker_started`, `worker_finished`, `council_started`,
-`council_finished`, `replay_started`, `replay_finished`, `candidate_accepted`, and
-`team_report`. Internal attempts are labeled in `turn_started`; only user tasks feed
-replay. See [teamwork](teamwork.md) for exact limits and protocol behavior.
+`council_finished`, `candidate_accepted`, and
+`team_report`. Workers' own turns are labeled in `turn_started`. See [teamwork](teamwork.md) for exact limits and protocol behavior.

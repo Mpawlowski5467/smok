@@ -47,7 +47,6 @@ class Action(Body):
         "command",
         "mcp",
         "council",
-        "replay",
         "accept",
         "oracle",
         "delegate",

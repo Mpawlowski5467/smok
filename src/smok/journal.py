@@ -379,7 +379,7 @@ class Journal:
         sync_directory(self.path.parent)
 
     @classmethod
-    def history_paths(cls, path, *, bounded=True):
+    def history_paths(cls, path):
         """Newest bounded history window, returned in chronological order."""
         first = next(cls.records(path), (None, 0))[0]
         if not first or first.get("type") != "session_started":
@@ -387,7 +387,7 @@ class Journal:
         segment = first["data"].get("segment", 0)
         if not isinstance(segment, int) or isinstance(segment, bool) or segment < 0:
             raise ValueError("Invalid session segment number.")
-        paths, total, indices = [path], path.stat().st_size, []
+        paths, total = [path], path.stat().st_size
         for archived in sorted(path.parent.glob(path.stem + ".part-*.jsonl"), reverse=True):
             match = re.fullmatch(re.escape(path.stem) + r"\.part-([0-9]{12})\.jsonl", archived.name)
             if not match or int(match[1]) >= segment:
@@ -395,7 +395,7 @@ class Journal:
             if archived.is_symlink():
                 raise ValueError("Session archive must not be a symlink.")
             size = archived.stat().st_size
-            if bounded and total + size > MAX_SESSION:
+            if total + size > MAX_SESSION:
                 break
             archived_first = next(cls.records(archived, strict=True), (None, 0))[0]
             if (
@@ -413,12 +413,7 @@ class Journal:
                 if stream.read(1) != b"\n":
                     raise ValueError("Archived session contains an incomplete record.")
             paths.append(archived)
-            indices.append(int(match[1]))
             total += size
-        if not bounded and (
-            len(indices) != segment or any(i != value for i, value in enumerate(reversed(indices)))
-        ):
-            raise ValueError("Session archive is incomplete; cannot replay only part of its tasks.")
         return list(reversed(paths))
 
     def write(self, event: Event) -> None:

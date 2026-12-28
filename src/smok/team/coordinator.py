@@ -1,10 +1,9 @@
-"""Small fresh-context workers, explicit routes, and isolated comparisons."""
+"""Small fresh-context workers and explicit routes."""
 
 import asyncio
 import contextlib
 import json
 from contextlib import aclosing
-from difflib import SequenceMatcher
 from uuid import uuid4
 
 from smok.journal import Journal
@@ -32,15 +31,6 @@ def final_text(agent):
     return ""
 
 
-def comparison(expected, actual):
-    a, b = " ".join(expected.split()), " ".join(actual.split())
-    return {
-        "exact_match": bool(a) and a == b,
-        "text_similarity": round(SequenceMatcher(None, a, b, autojunk=False).ratio(), 4),
-        "basis": "Text similarity only; not a correctness or test-pass score.",
-    }
-
-
 class WorkerPolicy(PermissionPolicy):
     def __init__(self, settings, parent):
         self.settings, self.parent = settings, parent
@@ -61,7 +51,6 @@ class Team:
         self.approval_lock = asyncio.Lock()
         self.worker_limits, self.paused, self.pauses = set(), {}, 0
         self.driving = False
-        self.snapshot_recorded = False
         self.primary = agent.config
         self.active_config = self.primary
         # A model the user picked for one action, ahead of the configured routes.
@@ -224,8 +213,6 @@ class Team:
         root=None,
         tools=None,
         check=None,
-        extra_system="",
-        prompts=None,
         token_share=None,
     ):
         async with self.semaphore:
@@ -263,8 +250,7 @@ class Team:
                 self_check=role == "edit",
                 extra_system="\nWorker role: "
                 + role
-                + ". Return a concise evidence-backed summary.\n"
-                + extra_system,
+                + ". Return a concise evidence-backed summary.\n",
             )
             result = {
                 "id": identifier,
@@ -282,35 +268,29 @@ class Team:
             try:
                 async with asyncio.timeout(self.config.timeout_seconds) as limit:
                     self.worker_limits.add(limit)
-                    for prompt in prompts or [task]:
-                        async with aclosing(child.run(prompt, internal=True)) as events:
-                            async for event in events:
-                                if journal:
-                                    journal.write(event)
-                                if event.type in {"diff", "permission_resolved"}:
-                                    self.emit(
-                                        Event(
-                                            event.type,
-                                            {
-                                                **event.data,
-                                                "worker": identifier,
-                                                "workspace": str(root),
-                                            },
-                                        )
+                    async with aclosing(child.run(task, internal=True)) as events:
+                        async for event in events:
+                            if journal:
+                                journal.write(event)
+                            if event.type in {"diff", "permission_resolved"}:
+                                self.emit(
+                                    Event(
+                                        event.type,
+                                        {
+                                            **event.data,
+                                            "worker": identifier,
+                                            "workspace": str(root),
+                                        },
                                     )
-                                if event.type == "turn_finished":
-                                    result["reason"] = event.data["reason"]
-                                if (
-                                    event.type == "permission_resolved"
-                                    and not event.data["approved"]
-                                ):
-                                    result["denied"] = True
-                                    if event.data.get("unanswered"):
-                                        result["unanswered"] = True
-                                if event.type in {"error", "budget_exhausted"}:
-                                    result["errors"].append(event.data["message"][:2000])
-                        if result["reason"] != "complete" or result["denied"]:
-                            break
+                                )
+                            if event.type == "turn_finished":
+                                result["reason"] = event.data["reason"]
+                            if event.type == "permission_resolved" and not event.data["approved"]:
+                                result["denied"] = True
+                                if event.data.get("unanswered"):
+                                    result["unanswered"] = True
+                            if event.type in {"error", "budget_exhausted"}:
+                                result["errors"].append(event.data["message"][:2000])
                     if check and result["reason"] == "complete" and not result["denied"]:
                         try:
                             output = await self.action(
@@ -447,23 +427,11 @@ class Team:
         self.driving = True
         try:
             self.agent.budget.start_turn()
-            introductions = []
-            if not self.snapshot_recorded and self.agent.checkpoints:
-                try:
-                    commit, tree = await checkpoint_operation(lambda: snapshot(self.root))
-                    introductions.append(Event("replay_snapshot", {"commit": commit, "tree": tree}))
-                except (ToolError, OSError, ValueError):
-                    introductions.append(Event("replay_snapshot", {"unavailable": True}))
-                self.snapshot_recorded = True
-            introductions.append(
-                Event("task_started", {"prompt": prompt, "mode": self.agent.tools.mode})
-            )
             role = "plan" if self.agent.tools.mode == "plan" else "edit"
             model = self.routed(role)
             if self.active_config != model:
                 self.agent.model = self.factory(model)
                 self.active_config = model
-            introductions.append(Event("model_routed", {"role": role, "model": model.name}))
             final = None
             async with aclosing(
                 self.agent.run(prompt, images=images, internal=True, _team_entry=True)
@@ -471,8 +439,7 @@ class Team:
                 async for event in events:
                     if event.type == "turn_started":
                         yield Event(event.type, {**event.data, "internal": False})
-                        for introduction in introductions:
-                            yield introduction
+                        yield Event("model_routed", {"role": role, "model": model.name})
                     elif event.type == "turn_finished":
                         final = event
                     else:

@@ -29,6 +29,10 @@ merged by hand and the interface is built again.
 - **The remote runner over SSH** (`--runner`, `--remote-runner`, `--remote-batch`,
   `team.remote_runners`): it was never tried on a real machine, and it needed Smok, Docker
   and a model prepared there by hand. Smok also runs on that machine itself over SSH.
+- **Replay** (`--replay` and **Replay an earlier task**): files and tools change between
+  two runs, so a different result said little about the model. **Compare two models** gives
+  both the same start. Smok also no longer takes a separate copy of the project's files at
+  the start of each task, which only replay used. Checkpoints and undo are not affected.
 
 ## Notifications for waiting approvals — 27 December 2026
 

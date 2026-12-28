@@ -111,7 +111,7 @@ The list applies once, including when a turn fails. In interactive mode, the fla
 prepares the next ordinary prompt. Slash commands leave the list pending unless
 you change it with `/checks` or clear the conversation. Switch to Build or use
 `/checks clear` before sending a Plan prompt. Resume starts without pending checks.
-The flag is separate from the `--check` option for council and replay.
+The flag is separate from the `--check` option for the council.
 The built-in `/checks` reserves the name `checks`. If an existing Markdown command
 uses that name, rename it in its front matter or move it into a namespaced plugin.
 
@@ -247,7 +247,7 @@ Schema 3 journals store repeated image data once in private, content-addressed b
 The active JSONL file rotates at 256 MiB while retaining the session ID and writer
 lock; prior segments remain alongside it. Schema 2 sessions remain resumable and
 upgrade on their next write. Keep all segment archives and `.smok/session-images/`
-when copying a session: full replay needs the complete archive sequence, and image
+when copying a session: the archives hold its earlier history, and image
 references require their blobs. Rotation does not delete old data or cap total disk
 usage; the GUI reads a bounded recent history window.
 

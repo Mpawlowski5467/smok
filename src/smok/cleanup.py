@@ -1,8 +1,7 @@
 """Retention for regenerable Smok state. Sessions and checkpoints are never touched.
 
 Team snapshot refs past the retention period are removed as well. They pin the starting
-revision of old team runs and session replays, so only refs older than the cutoff go;
-replaying a session older than that may then need an explicit base revision.
+revision of old team runs, so only refs older than the cutoff go.
 """
 
 import re

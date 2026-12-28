@@ -23,7 +23,7 @@ async def test_cli_worker_reports_and_json_default(tmp_path, monkeypatch, capsys
     [
         ["--council", "Task", "-p", "Other"],
         ["--check", "true", "-p", "Task"],
-        ["--replay-base", "HEAD", "--oracle", "Question"],
+        ["--judge", "local/judge", "--oracle", "Question"],
     ],
 )
 async def test_cli_conflicting_team_options_fail(tmp_path, args):

@@ -33,7 +33,7 @@ from smok.required_checks import validate_checks
 from smok.settings import PERMISSION_MODES, ProjectSettings
 from smok.team.config import TeamConfig, removed_settings
 from smok.team.coordinator import Team
-from smok.team.lab import accept, council, replay
+from smok.team.lab import accept, council
 from smok.tools.files import ToolError, Workspace, bounded
 from smok.tools.registry import PreparedTool, ToolRegistry
 from smok.tuning import TOOL_SET_LIMITS
@@ -278,7 +278,6 @@ class Terminal:
                 | "extension_report"
                 | "team_report"
                 | "council_finished"
-                | "replay_finished"
                 | "candidate_accepted"
             ):
                 self.console.print(
@@ -291,13 +290,7 @@ class Terminal:
                 self.console.print(
                     Text(f"Recipe {data['name']} · step {data['step']}/{data['total']}", style=BONE)
                 )
-            case (
-                "worker_started"
-                | "worker_finished"
-                | "model_routed"
-                | "council_started"
-                | "replay_started"
-            ):
+            case "worker_started" | "worker_finished" | "model_routed" | "council_started":
                 self.end_text()
                 self.console.print(
                     Text(terminal_text(event.type + ": " + json.dumps(data)), style=BONE)
@@ -483,16 +476,9 @@ def parser():
         "--council", metavar="TASK", help="Compare two or three isolated implementations"
     )
     cli.add_argument("--council-model", action="append", default=[], metavar="MODEL")
-    cli.add_argument("--check", help="Explicit validation command for council or replay")
+    cli.add_argument("--check", help="Explicit validation command for the council")
     cli.add_argument("--judge", help="Model that selects among eligible council candidates")
     cli.add_argument("--accept", metavar="RUN:INDEX", help="Accept a retained council candidate")
-    cli.add_argument(
-        "--replay", metavar="SESSION", help="Replay logged user tasks in an isolated worktree"
-    )
-    cli.add_argument("--replay-base", help="Starting Git revision for logs without a snapshot")
-    cli.add_argument(
-        "--replay-system", type=Path, help="Additional system instructions for a replay experiment"
-    )
     cli.add_argument(
         "--no-checkpoints", action="store_true", help="Explicitly disable turn snapshots and undo"
     )
@@ -563,7 +549,6 @@ async def run_cli(args):
             bool(args.oracle),
             bool(args.council),
             bool(args.accept),
-            bool(args.replay),
         ]
     )
     if args.require_check and actions:
@@ -571,15 +556,8 @@ async def run_cli(args):
     required_checks = validate_checks(args.require_check)
     if actions > 1 or actions and args.prompt is not None:
         raise ValueError("Choose one prompt or one one-shot action.")
-    if (
-        args.check
-        and not (args.council or args.replay)
-        or (args.judge or args.council_model)
-        and not args.council
-        or (args.replay_base or args.replay_system)
-        and not args.replay
-    ):
-        raise ValueError("Council/replay options require their matching action.")
+    if (args.check or args.judge or args.council_model) and not args.council:
+        raise ValueError("--check, --judge and --council-model require --council.")
     if args.json and args.prompt is None and not actions:
         raise ValueError("--json requires a prompt or one-shot action.")
     if (args.param or args.arguments) and not (args.command or args.skill or args.recipe):
@@ -885,15 +863,6 @@ async def run_cli(args):
         if args.council:
             return await consume(
                 council(team, args.council, args.council_model, check=args.check, judge=args.judge)
-            )
-        if args.replay:
-            system = ""
-            if args.replay_system:
-                if args.replay_system.stat().st_size > 16000:
-                    raise ValueError("Replay system additions must be at most 16,000 bytes.")
-                system = args.replay_system.read_text()
-            return await consume(
-                replay(team, args.replay, base=args.replay_base, check=args.check, system=system)
             )
         if args.compact:
             return await consume(agent.compact())

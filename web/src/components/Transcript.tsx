@@ -124,7 +124,6 @@ const stateIcons: Record<ToolState, typeof Check> = {
 };
 const resultNames: Record<string, string> = {
   action_result: 'Result',
-  replay_finished: 'Result of the replay',
   handoff_exported: 'Summary written',
 };
 

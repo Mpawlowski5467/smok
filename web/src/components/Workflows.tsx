@@ -19,7 +19,6 @@ export function Workflows({
   const [action, setAction] = useState(start?.action || 'review'),
     [text, setText] = useState(''),
     [role, setRole] = useState('explore'),
-    [check, setCheck] = useState(''),
     [name, setName] = useState(start?.name || ''),
     [base, setBase] = useState(''),
     [values, setValues] = useState<Data>({});
@@ -33,7 +32,6 @@ export function Workflows({
     if (action === 'start_process') data = { command: text };
     if (action === 'mcp') data = { name };
     if (['skill', 'recipe', 'command'].includes(action)) data = { name, arguments: text, values };
-    if (action === 'replay') data = { session: name, base, check };
     run(action, data);
     onClose();
   };
@@ -83,26 +81,10 @@ export function Workflows({
             </select>
           </label>
         )}
-        {['review', 'replay'].includes(action) && (
+        {action === 'review' && (
           <label>
             Base Git revision (optional)
             <input value={base} onChange={(e) => setBase(e.target.value)} />
-          </label>
-        )}
-        {action === 'replay' && (
-          <label>
-            Task ID
-            <input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-        )}
-        {action === 'replay' && (
-          <label>
-            Check command (optional)
-            <input
-              value={check}
-              onChange={(e) => setCheck(e.target.value)}
-              placeholder="python -m pytest"
-            />
           </label>
         )}
         {action === 'mcp' && (

@@ -11,9 +11,8 @@ from test_loop import DONE, STOP, call
 from test_phase5_lab import repository
 from test_phase5_team import model, setup
 
-from smok.journal import Journal
 from smok.team import worktrees as module
-from smok.team.lab import accept, council, replay
+from smok.team.lab import accept, council
 from smok.team.worktrees import PATCH_LIMIT, Worktrees, git, patch_bytes, patch_text
 from smok.tools.files import ToolError
 from smok.types import Event
@@ -173,19 +172,4 @@ async def test_judge_evidence_reads_a_non_utf8_patch(tmp_path):
         if e.type == "council_finished"
     ][0]
     assert report["selected"] == 1 and report["selection_basis"] == "judge"
-    await agent.tools.close()
-
-
-async def test_replay_keeps_its_result_when_the_patch_is_too_large(tmp_path):
-    baseline = repository(tmp_path)
-    journal = Journal(tmp_path)
-    journal.write(Event("replay_snapshot", {"commit": baseline}))
-    journal.write(Event("task_started", {"prompt": "Generate data", "mode": "build"}))
-    journal.close()
-    agent, team = setup(tmp_path, full_auto=True, factory=lambda c: shell(WRITE_LARGE))
-    events = [e async for e in replay(team, journal.id)]
-    report = next(e.data for e in events if e.type == "replay_finished")
-    assert report["result"]["reason"] == "complete" and report["result"]["summary"] == "Done."
-    assert report["patch"] is None and "no patch file was saved" in report["patch_error"]
-    assert events[-1].data["reason"] == "complete"
     await agent.tools.close()

@@ -17,7 +17,6 @@ export const tools: Tool[] = [
   { action: 'command', title: 'Run a custom command', note: 'A prompt your project keeps' },
   { action: 'compact', title: 'Shorten the conversation', note: 'Sum up the older messages' },
   { action: 'handoff', title: 'Write a summary', note: 'To continue somewhere else' },
-  { action: 'replay', title: 'Replay an earlier task', note: 'See if it still comes out the same' },
   { action: 'mcp', title: 'Connect an MCP server', note: 'Use its tools in this task' },
   { action: 'reload', title: 'Reload extensions', note: 'After you changed their files' },
 ];

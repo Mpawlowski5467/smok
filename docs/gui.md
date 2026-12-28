@@ -169,7 +169,7 @@ the top of the conversation, and the list is grouped by what matters first:
   hand off to Codex or Claude Code. Each opens a page over the conversation; see
   [tasks, comparisons, experiments and hand-offs](workbench.md).
 - Typing `/` at the start of a message lists the tools: reviewing a change, helpers,
-  skills, recipes, your own commands, MCP servers, replays and background commands.
+  skills, recipes, your own commands, MCP servers and background commands.
 - Typing `@` suggests workspace files (ignore rules apply) and inserts
   the chosen path as plain text. It does not pin the file.
 - The line under the message box says when Smok asks before it acts, and changes it.
@@ -442,7 +442,7 @@ and it has no automatic merge-back. Branch lineage and session mapping persist.
 
 Typing `/` in the message box, or Command/Ctrl+K, reaches review, shortening the
 conversation, summaries, skills, recipes, custom commands, MCP connection, extension
-reload, helpers, replay, and background commands. Comparing
+reload, helpers, and background commands. Comparing
 models (a council), using one of the versions, and asking for a second opinion (the oracle)
 are under **+** beside the message box. Core approvals still apply. Team configuration
 continues to use the Phase 5 settings described in [teamwork](teamwork.md). Helpers
@@ -533,8 +533,7 @@ A text-only profile refuses image history before a model request.
 
 Image estimates use pixels rather than base64 length; they are not provider-specific
 billing formulas. Text handoffs and oracle evidence omit image bytes with a marker.
-Images are not silently forwarded
-to delegated text-only workers or reconstructed by session replay.
+Images are not silently forwarded to delegated text-only workers.
 
 Provider vision interpretation remains a manual runtime check. To speak a message, use
 your operating system's dictation; it types into the message box like any other text.
