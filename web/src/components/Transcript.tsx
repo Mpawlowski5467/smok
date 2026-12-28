@@ -22,7 +22,6 @@ import {
   SlidersHorizontal,
   Undo2,
   Upload,
-  Zap,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { CodeBlock, CopyButton } from './CodeBlock';
@@ -414,19 +413,6 @@ const Row = memo(function Row({
       </details>
     );
   }
-  if (e.type === 'escalation')
-    return (
-      <div className={'event-banner' + entrance}>
-        <Zap size={16} />
-        <div>
-          Switched to <strong>{e.data.to}</strong>
-          <div className="small muted">
-            Because of: {e.data.reason?.replaceAll('_', ' ')}. It goes on with what was found so
-            far.
-          </div>
-        </div>
-      </div>
-    );
   if (e.type === 'model_retry')
     return (
       <div role="status" className={'event-banner' + entrance}>
@@ -645,7 +631,6 @@ function GitStepRow({ data }: { data: Data }) {
 /** Events that are only heard of through the rows around them. */
 const shown = new Set([
   'history_restored',
-  'escalation',
   'model_retry',
   'error',
   'budget_exhausted',

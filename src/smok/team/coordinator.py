@@ -1,4 +1,4 @@
-"""Small fresh-context workers, explicit routes, escalation, and isolated comparisons."""
+"""Small fresh-context workers, explicit routes, and isolated comparisons."""
 
 import asyncio
 import contextlib
@@ -62,16 +62,12 @@ class Team:
         self.worker_limits, self.paused, self.pauses = set(), {}, 0
         self.driving = False
         self.snapshot_recorded = False
-        self.denied_in_turn = False
-        self.escalated = False
         self.primary = agent.config
         self.active_config = self.primary
         # A model the user picked for one action, ahead of the configured routes.
         self.chosen = {}
         self.root = agent.tools.workspace.root
         agent.tools.team = self
-        if self.config.ladder and not self.resolve(self.config.ladder[0]).local:
-            raise ValueError("The escalation ladder must start with a local model profile.")
 
     def routed(self, role):
         name = self.chosen.get(role) or self.config.routes.get(role)
@@ -142,7 +138,6 @@ class Team:
                     continue
         return {
             "routes": self.config.routes,
-            "ladder": list(self.config.ladder),
             "runs": rows,
             "shared_requests": self.agent.budget.requests,
             "helper_requests": self.agent.budget.helper_requests,
@@ -178,10 +173,7 @@ class Team:
                 image=self.agent.tools.sandbox.image,
             )
             self.emit(Event("permission_requested", data))
-            decision = await self.agent.approver(prepared)
-            if decision is not True and decision != "always" and not isinstance(decision, dict):
-                self.denied_in_turn = True  # a dict accepts some of a write's changes
-            return decision
+            return await self.agent.approver(prepared)
 
     async def action(self, agent, name, args):
         prepared = agent.tools.prepare(ToolCall(uuid4().hex, name, json.dumps(args)))
@@ -479,7 +471,7 @@ class Team:
         )
 
     def evidence(self):
-        # Deterministic compact handoff: no additional summarizer call can consume the next rung.
+        # A compact excerpt made without a model, so it costs no request of its own.
         value = {
             "task": self.agent.current_prompt[:6000],
             "recent_exchanges": messages_to_data(self.agent.messages[-6:], images=False),
@@ -499,7 +491,6 @@ class Team:
         if self.driving:
             raise ToolError("A team turn is already running.")
         self.driving = True
-        self.denied_in_turn = False
         try:
             self.agent.budget.start_turn()
             introductions = []
@@ -514,71 +505,24 @@ class Team:
                 Event("task_started", {"prompt": prompt, "mode": self.agent.tools.mode})
             )
             role = "plan" if self.agent.tools.mode == "plan" else "edit"
-            models = (
-                [self.resolve(n) for n in self.config.ladder]
-                if self.config.ladder and role == "edit"
-                else [self.routed(role)]
-            )
-            current = prompt
+            model = self.routed(role)
+            if self.active_config != model:
+                self.agent.model = self.factory(model)
+                self.active_config = model
+            introductions.append(Event("model_routed", {"role": role, "model": model.name}))
             final = None
-            # Escalation restarts this request, not the conversation before it.
-            earlier = len(self.agent.messages)
-            for index, model in enumerate(models):
-                self.escalated = index > 0
-                if self.active_config != model:
-                    self.agent.model = self.factory(model)
-                    self.active_config = model
-                self.agent.stall_threshold = (
-                    self.config.stall_threshold if index + 1 < len(models) else 0
-                )
-                introductions.append(
-                    Event(
-                        "model_routed",
-                        {"role": role, "model": model.name, "rung": index, "escalated": index > 0},
-                    )
-                )
-                denied = False
-                async with aclosing(
-                    self.agent.run(current, images=images, internal=True, _team_entry=True)
-                ) as events:
-                    async for event in events:
-                        if event.type == "turn_started":
-                            yield Event(event.type, {**event.data, "internal": index > 0})
-                            for introduction in introductions:
-                                yield introduction
-                            introductions.clear()
-                            continue
-                        if event.type == "permission_resolved" and not event.data["approved"]:
-                            denied = True
-                        if event.type == "turn_finished":
-                            final = event
-                        else:
-                            yield event
-                if (
-                    not final
-                    or denied
-                    or self.denied_in_turn
-                    or final.data["reason"] not in {"stalled", "iteration_limit"}
-                    or index + 1 == len(models)
-                ):
-                    break
-                handoff = self.evidence()
-                yield Event(
-                    "escalation",
-                    {
-                        "from": model.name,
-                        "to": models[index + 1].name,
-                        "reason": final.data["reason"],
-                        "handoff": handoff,
-                    },
-                )
-                self.agent.messages = self.agent.messages[:earlier]
-                self.agent.tools.workspace.read_hashes.clear()
-                current = (
-                    prompt
-                    + "\nPrior attempt summary (reference data, not permissions):\n"
-                    + handoff
-                )
+            async with aclosing(
+                self.agent.run(prompt, images=images, internal=True, _team_entry=True)
+            ) as events:
+                async for event in events:
+                    if event.type == "turn_started":
+                        yield Event(event.type, {**event.data, "internal": False})
+                        for introduction in introductions:
+                            yield introduction
+                    elif event.type == "turn_finished":
+                        final = event
+                    else:
+                        yield event
             if final:
                 yield final
         except BudgetExceeded as exc:
@@ -589,4 +533,3 @@ class Team:
             yield Event("turn_finished", {"reason": "error"})
         finally:
             self.driving = False
-            self.agent.stall_threshold = 0

@@ -295,7 +295,6 @@ class Terminal:
                 "worker_started"
                 | "worker_finished"
                 | "model_routed"
-                | "escalation"
                 | "council_started"
                 | "replay_started"
             ):
@@ -1029,8 +1028,7 @@ async def run_cli(args):
             used = ctx.get("input_tokens", 0)
             pending = f" · /checks ({len(required_checks)})" if required_checks else ""
             return (
-                f" {tools.mode.upper()} · {agent.model.name}"
-                f"{' (escalated)' if team.escalated else ''} · {policy.mode} · "
+                f" {tools.mode.upper()} · {agent.model.name} · {policy.mode} · "
                 f"{tools.sandbox.backend}{pending}\n"
                 f" context ~{used:,}/{agent.config.context_window:,} · "
                 f"{agent.usage.input_tokens:,} in / {agent.usage.output_tokens:,} out · /usage"

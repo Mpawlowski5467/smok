@@ -62,7 +62,7 @@ async def run(args):
 
     def emit(event):
         journal.write(event)
-        if event.type in {"worker_started", "worker_finished", "escalation"}:
+        if event.type in {"worker_started", "worker_finished"}:
             print(json.dumps(event.to_dict()), flush=True)
 
     team = Team(

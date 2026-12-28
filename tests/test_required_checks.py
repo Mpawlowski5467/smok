@@ -6,7 +6,6 @@ from dataclasses import replace
 
 import pytest
 from test_loop import DONE, STOP, agent, call
-from test_phase5_team import model, setup
 
 from smok.evidence import file_signature
 from smok.permissions import allow
@@ -195,24 +194,6 @@ async def test_shell_override_is_observed_without_persisting_it(tmp_path, monkey
     observed = coder.tools.shell_evidence[0]["file_evidence"]["signature"]
     assert observed != file_signature(tmp_path)["signature"]
     assert coder.tools.settings.sandbox.backend == "host"
-
-
-async def test_primary_checks_are_shared_across_escalation(tmp_path):
-    local = model(turns=[command("true"), command("false")])
-    frontier = model("frontier/editor", [command("test -d ."), DONE], local=False)
-    coder, _ = setup(
-        tmp_path,
-        primary=local,
-        full_auto=True,
-        settings={"ladder": ["local/main", "frontier/editor"], "stall_threshold": 1},
-        factory=lambda config: frontier if not config.local else local,
-    )
-    events = await run(coder, "true", "test -d .")
-    assert any(e.type == "escalation" for e in events)
-    assert statuses(events) == [["passed", "passed"]]
-    assert events[-1].data["reason"] == "complete"
-    assert "REQUIRED CHECKS" in repr(frontier.histories[0])
-    await coder.tools.close()
 
 
 async def test_plan_rejects_before_model_or_budget_and_closed_turn_clears_checks(tmp_path):

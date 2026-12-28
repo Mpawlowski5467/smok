@@ -1,4 +1,4 @@
-import{c as fe,r as g,z as ke,E as ve,a as z,ao as ye,ap as we,j as e,B as N,aq as oe,ar as Ne,K as F,as as Ce,at as Se,au as _e,R as Te,C as qe,L as Pe,av as $e}from"./index-ykQoHZFy.js";const ze=fe("ArrowUpRight",[["path",{d:"M7 7h10v10",key:"1tivn9"}],["path",{d:"M7 17 17 7",key:"1vkiza"}]]),ce=n=>String(n).replace(/^Error: /,"");function _({text:n}){const[o,...c]=n.split(`
+import{c as fe,r as g,z as ke,E as ve,a as z,ao as ye,ap as we,j as e,B as N,aq as oe,ar as Ne,K as F,as as Ce,at as Se,au as _e,R as Te,C as qe,L as Pe,av as $e}from"./index-Caty7TWp.js";const ze=fe("ArrowUpRight",[["path",{d:"M7 7h10v10",key:"1tivn9"}],["path",{d:"M7 17 17 7",key:"1vkiza"}]]),ce=n=>String(n).replace(/^Error: /,"");function _({text:n}){const[o,...c]=n.split(`
 
 `);return e.jsxs("div",{role:"alert",className:"git-problem",children:[e.jsx("p",{className:"text-danger",children:o}),!!c.length&&e.jsx("pre",{children:c.join(`
 

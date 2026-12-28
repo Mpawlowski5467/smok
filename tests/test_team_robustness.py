@@ -1,4 +1,4 @@
-"""Escalation, worker time limits, and job slots behave over a long session."""
+"""Worker time limits, reference excerpts, and job slots behave over a long session."""
 
 import asyncio
 import json
@@ -7,30 +7,7 @@ import pytest
 
 from smok.tools.files import ToolError
 from smok.types import Message, Text
-from tests.test_phase5_team import DONE, STOP, call, model, setup
-
-
-async def test_escalation_keeps_earlier_turns_and_valid_handoff(tmp_path):
-    local = model(turns=[[call("run_shell", {"command": "exit 1"}), STOP]])
-    frontier = model("frontier/editor", [DONE], local=False)
-    agent, _team = setup(
-        tmp_path,
-        primary=local,
-        full_auto=True,
-        settings={"ladder": ["local/main", "frontier/editor"], "stall_threshold": 1},
-        factory=lambda c: frontier if not c.local else local,
-    )
-    agent.messages = [
-        Message("user", [Text("Earlier request: keep the API stable.")]),
-        Message("assistant", [Text("Understood.")]),
-    ]
-    events = [e async for e in agent.run("Fix failure")]
-    history = frontier.histories[0]
-    assert "keep the API stable" in history[0].content[0].text
-    assert "Prior attempt summary" in history[-1].content[0].text
-    handoff = json.loads(next(e for e in events if e.type == "escalation").data["handoff"])
-    assert handoff["task"] == "Fix failure"
-    await agent.tools.close()
+from tests.test_phase5_team import setup
 
 
 async def test_oversized_handoff_evidence_stays_parseable_and_keeps_the_task(tmp_path):

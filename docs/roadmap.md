@@ -181,8 +181,8 @@ environments. Publish the broader supported-project matrix separately.
 ## Phase 15: controlled teamwork and repeatable work — proposed 0.15
 
 - [ ] Pilot Codex as an external execution backend using the integration contract above.
-- [ ] Expose existing local-first escalation in the UI: reason for switching, destination,
-      context to be sent, and budget impact; retain explicit user controls and a local-only mode.
+- Dropped: showing local-first escalation in the UI. The escalation itself was
+  [removed](current-status.md#features-removed--28-december-2026).
 - [ ] Add a task queue and worktree dashboard for progress, checks, conflicts, candidate
       comparison, cancellation, and explicit acceptance of changes.
 - [ ] Package useful workflows such as “fix failing tests”, “review this change”, and

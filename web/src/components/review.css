@@ -569,14 +569,12 @@
   color: var(--ink);
   text-decoration: underline;
 }
-.routing-row,
-.ladder-row {
+.routing-row {
   display: flex;
   align-items: center;
   gap: 9px;
 }
-.routing-row > span:nth-child(2),
-.ladder-row span {
+.routing-row > span:nth-child(2) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

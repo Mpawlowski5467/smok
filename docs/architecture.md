@@ -198,7 +198,7 @@ callback can authorize; profile presets cannot widen that restriction.
 
 `reliability.within_deadline` applies a monotonic turn deadline while requesting events
 from the core iterator. No timeout context remains active while a client renders a
-yielded event. The outer routed turn owns one deadline across escalation.
+yielded event. The outer routed turn owns one deadline.
 Expiry closes the source iterator and completes cancellation/checkpoint cleanup
 before recording a `time_limit` outcome. Exact denied-action identities are retained
 within a turn before consulting approval policy. An approver that waited in vain returns
@@ -397,8 +397,7 @@ call is used for an answer. The request carries a message that names the call, t
 a change that was refused, and the files that were edited in the turn; it is not saved,
 and tool calls in the reply are not run. The turn ends as `stalled`, with the `id` of the
 last such call in `call` and the count in `times`. Change review is left out, and required
-checks are reported as interrupted. A team with another model to hand over to uses its own
-`stall_threshold` instead.
+checks are reported as interrupted.
 
 The four behaviors before this one are covered by scripted-model tests
 (`tests/test_phase12_runtime.py`, `tests/test_context_pruning.py`,
@@ -742,7 +741,7 @@ in their journals. Clients should attach that callback alongside consuming `Agen
 removes the reservation and records actual or conservative estimated usage. Every role
 shares that budget and a request cap. Child usage also records into the parent session
 ledger. A child cannot reset the parent budget or grant itself tools. Approval callbacks
-are serialized, and denial prevents automatic escalation.
+are serialized.
 
 `team.worktrees` captures private snapshot commits with a temporary index, pins them
 under `refs/smok/snapshots`, and creates detached worktrees for independent edits.
@@ -756,7 +755,7 @@ container cleanup. `team.remote` sends a validated snapshot and bounded allocati
 SSH to a disposable Docker-shell worker; the response is data and a patch, never an
 instruction to apply changes. Unknown remote usage retains the allocated charge.
 
-New events include `task_started`, `replay_snapshot`, `model_routed`, `escalation`,
+New events include `task_started`, `replay_snapshot`, `model_routed`,
 `worker_started`, `worker_finished`, `council_started`,
 `council_finished`, `replay_started`, `replay_finished`, `candidate_accepted`, and
 `team_report`. Internal attempts are labeled in `turn_started`; only user tasks feed

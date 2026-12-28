@@ -361,11 +361,7 @@ class Session:
         images = [Image(**image) for image in raw_images]
         validate_images(self.agent.messages, images)
         role = "plan" if self.agent.tools.mode == "plan" else "edit"
-        config = (
-            self.team.resolve(self.team.config.ladder[0])
-            if self.team.config.ladder and role == "edit"
-            else self.team.routed(role)
-        )
+        config = self.team.routed(role)
         has_images = images or any(
             isinstance(block, Image) for message in self.agent.messages for block in message.content
         )

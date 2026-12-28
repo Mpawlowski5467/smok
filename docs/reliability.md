@@ -10,7 +10,7 @@ for multi-file work, as described below.
 
 The [CLI](cli.md#required-checks) and [composer](gui.md#writing-a-message)
 can require specific checks before the harness accepts an answer. The list travels
-with each task request, including after compaction and primary model escalation.
+with each task request, including after compaction.
 Workers, hooks, background jobs and results from earlier prompts cannot satisfy it.
 The list leaves the active request when the turn ends.
 
@@ -149,8 +149,7 @@ The timeout is saved with the session and works across CLI/GUI continuation.
 ![Turn deadline control](screenshots/turn-limits.png)
 
 The deadline covers the user turn, including routing, approval waits, model generation,
-and tool calls. It does not restart at each escalation rung. Expiry cancels
-active work, closes pending approvals and streams, finalizes checkpoints, and saves
+and tool calls. Expiry cancels active work, closes pending approvals and streams, finalizes checkpoints, and saves
 history and usage. Cleanup can finish after the deadline; it is not abandoned halfway
 through a checkpoint. Event consumers are not cancelled while rendering between events.
 

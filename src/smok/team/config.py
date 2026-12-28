@@ -8,7 +8,7 @@ READ_TOOLS = frozenset({"read_file", "list_dir", "grep", "glob", "repo_map", "re
 EDIT_TOOLS = READ_TOOLS | {"write_file", "edit_file", "run_shell", "write_todos"}
 # Settings of features that Smok no longer has. A project file may still hold them, and
 # they must not stop Smok from starting, so they are left out and named once instead.
-REMOVED = ("shadow_model",)
+REMOVED = ("shadow_model", "ladder", "stall_threshold")
 
 
 def removed_settings(data):
@@ -19,12 +19,10 @@ def removed_settings(data):
 @dataclass(frozen=True)
 class TeamConfig:
     routes: dict = field(default_factory=dict)
-    ladder: tuple = ()
     max_workers: int = 3
     worker_iterations: int = 8
     max_requests: int = 48
     timeout_seconds: int = 600
-    stall_threshold: int = 3
     remote_runners: dict = field(default_factory=dict)
 
     @classmethod
@@ -41,21 +39,11 @@ class TeamConfig:
             or any(not isinstance(v, str) or not v for v in routes.values())
         ):
             raise ValueError("Team routes map explore, plan, edit, review, or oracle to models.")
-        ladder = values.get("ladder", [])
-        if (
-            not isinstance(ladder, (list, tuple))
-            or len(ladder) > 3
-            or any(not isinstance(v, str) or not v for v in ladder)
-            or len(set(ladder)) != len(ladder)
-        ):
-            raise ValueError("The ladder needs up to three distinct model selectors.")
-        values["ladder"] = tuple(ladder)
         for key, maximum in {
             "max_workers": 3,
             "worker_iterations": 40,
             "max_requests": 500,
             "timeout_seconds": 1800,
-            "stall_threshold": 10,
         }.items():
             value = values.get(key, getattr(cls(), key))
             if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= maximum:

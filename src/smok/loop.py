@@ -34,7 +34,7 @@ from smok.reliability import (
     validate_timeout,
     within_deadline,
 )
-from smok.repeats import LOOKUPS, Repeats, signature
+from smok.repeats import LOOKUPS, Repeats
 from smok.required_checks import RequiredChecks, validate_checks
 from smok.state import state_path, write_json
 from smok.todos import validate_todos
@@ -147,7 +147,6 @@ class Agent:
         self.current_prompt = ""
         self.shared_usage = shared_usage
         self.extra_system = extra_system
-        self.stall_threshold = 0
         self.map_warning_sent = False
         self.turn_timeout = validate_timeout(turn_timeout)
         self._required_checks: RequiredChecks | None = None
@@ -734,13 +733,12 @@ class Agent:
     async def run(
         self, prompt: str, *, images=None, required_checks=None, internal=False, _team_entry=False
     ) -> AsyncIterator[Event]:
-        # The outer routed turn already owns the deadline, including all rungs.
-        # Avoid nested timers cancelling cleanup a second time.
+        # The outer routed turn already owns the deadline. Avoid nested timers
+        # cancelling cleanup a second time.
         timeout = None if _team_entry else validate_timeout(self.turn_timeout)
         started = asyncio.get_running_loop().time()
         deadline = started + timeout if timeout is not None else None
-        # Only the outer request owns the checks. The primary agent keeps them
-        # across escalation, while independent workers get their own Agent.
+        # Only the outer request owns the checks; independent workers get their own Agent.
         commands = validate_checks(required_checks) if required_checks is not None else ()
         checks = None
         if self._required_checks and not _team_entry:
@@ -1029,9 +1027,7 @@ class Agent:
         review_message = None
         denied = {}  # each refused action, and whether a person refused it
         missed = set()
-        repeats = {}
         vain, stuck = Repeats(), None  # the call it does not get away from, and how often
-        failed_commands = 0
         empty_retries = 0
         truncated_retries = 0
 
@@ -1400,25 +1396,7 @@ class Agent:
                     },
                 )
                 vain.add(call, result, self.turn_requests, denied=permission_denied)
-                if self.stall_threshold:
-                    key = (*signature(call), self.tools.revision)
-                    repeats[key] = repeats.get(key, 0) + 1
-                    if (
-                        call.name == "run_shell"
-                        and result.is_error
-                        and ("Exit code:" in result.content or "Timed out after" in result.content)
-                    ):
-                        failed_commands += 1
-            if self.stall_threshold and (
-                failed_commands >= self.stall_threshold
-                or max(repeats.values(), default=0) >= self.stall_threshold
-            ):
-                yield Event(
-                    "turn_finished", {"reason": "stalled", "iterations": self.turn_requests}
-                )
-                return
-            if not self.stall_threshold:  # Another model takes over there.
-                stuck = vain.stuck(self.max_iterations - self.turn_requests)
+            stuck = vain.stuck(self.max_iterations - self.turn_requests)
         yield Event(
             "turn_finished", {"reason": "iteration_limit", "iterations": self.max_iterations}
         )

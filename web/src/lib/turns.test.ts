@@ -18,7 +18,7 @@ describe('lastUserPrompt', () => {
     expect(
       lastUserPrompt([
         started('Fix the bug'),
-        started('Escalated attempt', { internal: true }),
+        started('Second attempt', { internal: true }),
         started('Worker task', { worker: 'w1' }),
       ]),
     ).toEqual({ prompt: 'Fix the bug', images: [] });
@@ -91,14 +91,14 @@ describe('recoveryRow', () => {
     ).toBe(-1);
   });
 
-  it('follows an escalation to its outcome', () => {
-    const escalated = [
+  it('follows a second attempt inside a turn to its outcome', () => {
+    const again = [
       started('Fix it'),
       finished('stalled'),
-      started('Escalated', { internal: true }),
+      started('Second attempt', { internal: true }),
     ];
-    expect(recoveryRow([...escalated, event('text_delta'), finished('complete')])).toBe(-1);
-    expect(recoveryRow([...escalated, event('error'), finished('error')])).toBe(3);
+    expect(recoveryRow([...again, event('text_delta'), finished('complete')])).toBe(-1);
+    expect(recoveryRow([...again, event('error'), finished('error')])).toBe(3);
   });
 
   it('does not offer to resend a prompt that completed before another action failed', () => {

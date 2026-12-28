@@ -22,6 +22,10 @@ merged by hand and the interface is built again.
 - **Shadow comparison** (`--shadow-model`, `team.shadow_model`): a second model answered
   along with the first, and only the wording of the two answers was compared. That says
   nothing about which is right. **Compare two models** runs a check on both.
+- **Switching to a stronger model when stuck** (`team.ladder`, `team.stall_threshold`):
+  it could only be set up by editing a file, and it could move your code to a paid model
+  in the middle of a turn. A task that keeps repeating a step still stops by itself and
+  says why, and you can pick another model and go on. Routes per kind of work stay.
 
 ## Notifications for waiting approvals — 27 December 2026
 

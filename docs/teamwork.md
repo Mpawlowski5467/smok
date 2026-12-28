@@ -1,8 +1,7 @@
 # Local and frontier teamwork
 
-Phase 5 adds fresh-context workers, role and mode routing, a local-first escalation
-ladder, oracle advice, council worktrees, background jobs, SSH
-runners, and replay. All use the existing adapters, permissions, event types, and
+Phase 5 adds fresh-context workers, role and mode routing, oracle advice, council
+worktrees, background jobs, SSH runners, and replay. All use the existing adapters, permissions, event types, and
 usage accounting. Nothing starts another model or remote runner merely on discovery.
 
 ## Start with one installed model
@@ -46,7 +45,7 @@ background start/stop. Existing background processes can still be polled; exit a
 cleans them up. Restricted tools are capability checks; approved host shell commands
 are not an OS sandbox. Select Docker for shell isolation.
 
-## Routes and escalation
+## Routes
 
 Put a `team` object in `.smok/settings.json`. See the runnable local example in
 [settings.phase5.json](../examples/settings.phase5.json). Settings are read at startup;
@@ -62,12 +61,10 @@ Put a `team` object in `.smok/settings.json`. See the runnable local example in
       "review": "anthropic/YOUR_FRONTIER_MODEL",
       "oracle": "anthropic/YOUR_FRONTIER_MODEL"
     },
-    "ladder": ["ollama/qwen3.6:27b-mlx", "anthropic/YOUR_FRONTIER_MODEL"],
     "max_workers": 3,
     "worker_iterations": 8,
     "max_requests": 48,
-    "timeout_seconds": 600,
-    "stall_threshold": 3
+    "timeout_seconds": 600
   }
 }
 ```
@@ -78,19 +75,8 @@ in the environment. An omitted role uses the selected primary model. Normal plan
 tasks use the `plan` route; build-mode tasks use `edit`. Explicit `/model` changes the
 fallback model. Configured routes still take precedence on the next task.
 
-An enabled ladder takes precedence over the build route and starts each user task at
-its first, locally marked profile. There are at most three distinct rungs. Smok moves
-up after the configured number of failed shell commands, repeated identical tool calls,
-or an iteration limit. Failure detection is mechanical: a nonzero shell command is a
-failure signal, not proof that a test failed. An attempt that recovers before the
-threshold stays local. Permission denial, exhausted budgets, and provider errors do
-not trigger escalation.
-
-The next model gets the original task and a bounded excerpt of actual attempts,
-results, and command evidence. Full earlier history remains in the session log, while
-the new request starts compact. Read grants are cleared. The toolbar flags escalation,
-and JSON events contain the reason and handoff. Each rung retains its own checkpoint;
-undo restores the most recent changed attempt.
+Settings of [removed features](current-status.md#features-removed--28-december-2026) are
+left out, so an older file still works. The terminal names the ones it finds.
 
 Token and dollar allowances reserve in-flight requests before awaiting a model, then
 settle to reported usage. Parent, workers, compaction, oracle, judge, and replay
